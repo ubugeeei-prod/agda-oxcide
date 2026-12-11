@@ -24,19 +24,39 @@ jobs:
       - uses: useblacksmith/begin-testbox@d5b883fecd6a7581c3f7467543b819abf8b80bbf
         with:
           testbox_id: ${{ inputs.testbox_id }}
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      # Sessions read the toolchain disks that CI keeps; their own changes are
+      # never committed.
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: false
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+          key: agx-nix-v1-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          path: /nix
+          commit: 'false'
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Plan the pinned developer environment
+        run: mkdir -p .tools && nix run .#x -- --plan setup > .tools/setup_plan
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.opam
-            _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
-          restore-keys: |
-            opam-${{ runner.os }}-${{ runner.arch }}-
+          key: agx-opam-v2-${{ runner.arch }}-${{ hashFiles('.tools/setup_plan', 'flake.nix', 'flake.lock') }}
+          path: ~/.agx_opam
+          commit: 'false'
+      # One disk holds the opam root and the local switch. opam refuses to
+      # create a switch in an existing directory and treats a switch inside
+      # its root as a global one, so both are linked from beside the root.
+      - name: Link the retained opam root and local switch
+        run: |
+          mkdir -p ~/.agx_opam/root
+          ln -s ~/.agx_opam/root ~/.opam
+          test ! -d ~/.agx_opam/_opam || ln -s ~/.agx_opam/_opam _opam
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: agx-cargo-registry-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock') }}
+          path: ~/.cargo/registry
+          commit: 'false'
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: agx-cranelift-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          path: .tools/cranelift
+          commit: 'false'
       - name: Hydrate the exact toolchain and compile the test tools
         run: |
           nix run .#x -- setup

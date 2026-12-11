@@ -32,35 +32,54 @@ jobs:
     runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 45
     env:
-      BINARYEN: github:NixOS/nixpkgs/718f670e845328e9c2cecdd832835712b2cbd065#binaryen
+      BINARYEN_NIXPKGS: 718f670e845328e9c2cecdd832835712b2cbd065
+      # js_of_ocaml's build reads WASM_OF_OCAML as a boolean, so avoid that name.
+      WASM_OF_OCAML_PACKAGE: wasm_of_ocaml-compiler.6.4.1+ox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      # The Wasm store and switch hold more than CI's, so they have their own
+      # disks, committed once by the first successful run that formats them.
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: agx-wasm-nix-v1-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ env.BINARYEN_NIXPKGS }}
+          path: /nix
+          commit: if-missing
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Plan the pinned OxCaml switch
+        run: mkdir -p .tools && nix run .#x -- --plan setup > .tools/setup_plan
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.opam
-            _opam
-          key: wasm-opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock', '.github/workflows/wasm_editor_pages.yml') }}
-          restore-keys: |
-            opam-${{ runner.os }}-${{ runner.arch }}-
+          key: agx-wasm-opam-v2-${{ runner.arch }}-${{ hashFiles('.tools/setup_plan', 'flake.nix', 'flake.lock') }}-${{ env.WASM_OF_OCAML_PACKAGE }}
+          path: ~/.agx_opam
+          commit: if-missing
+      # One disk holds the opam root and the local switch. opam refuses to
+      # create a switch in an existing directory and treats a switch inside
+      # its root as a global one, so both are linked from beside the root.
+      - name: Link the retained opam root and local switch
+        run: |
+          mkdir -p ~/.agx_opam/root
+          ln -s ~/.agx_opam/root ~/.opam
+          test ! -d ~/.agx_opam/_opam || ln -s ~/.agx_opam/_opam _opam
       - name: Prepare the pinned OxCaml switch
         run: nix run .#x -- setup
       - name: Install Wasm_of_ocaml and build agx
         run: |
-          nix develop -c nix shell "$BINARYEN" -c wasm-opt --version
-          nix develop -c nix shell "$BINARYEN" -c opam install --switch=. --yes --assume-depexts 'wasm_of_ocaml-compiler.6.4.1+ox'
-          nix develop -c nix shell "$BINARYEN" -c opam exec --switch=. -- dune build --profile wasm apps/wasm_editor/agx_worker.bc.wasm.js
+          nix develop -c nix shell "github:NixOS/nixpkgs/$BINARYEN_NIXPKGS#binaryen" -c wasm-opt --version
+          nix develop -c nix shell "github:NixOS/nixpkgs/$BINARYEN_NIXPKGS#binaryen" -c opam install --switch=. --yes --assume-depexts "$WASM_OF_OCAML_PACKAGE"
+          nix develop -c nix shell "github:NixOS/nixpkgs/$BINARYEN_NIXPKGS#binaryen" -c opam exec --switch=. -- dune build --profile wasm apps/wasm_editor/agx_worker.bc.wasm.js
+      - name: Retain a freshly built local switch
+        run: test -L _opam || cp -a _opam ~/.agx_opam/
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.2'
           package-manager-cache: false
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: agx-playwright-v1-${{ runner.arch }}-${{ hashFiles('apps/wasm_editor/pnpm-lock.yaml') }}
+          path: ~/.cache/ms-playwright
+          commit: if-missing
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/wasm_editor/package.json

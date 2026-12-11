@@ -20,27 +20,41 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: agx-nix-v1-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          path: /nix
+          commit: if-missing
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Plan the pinned developer environment
+        run: mkdir -p .tools && nix run .#x -- --plan setup > .tools/setup_plan
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.opam
-            _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
-          restore-keys: |
-            opam-${{ runner.os }}-${{ runner.arch }}-
+          key: agx-opam-v2-${{ runner.arch }}-${{ hashFiles('.tools/setup_plan', 'flake.nix', 'flake.lock') }}
+          path: ~/.agx_opam
+          commit: if-missing
+      # One disk holds the opam root and the local switch. opam refuses to
+      # create a switch in an existing directory and treats a switch inside
+      # its root as a global one, so both are linked from beside the root.
+      - name: Link the retained opam root and local switch
+        run: |
+          mkdir -p ~/.agx_opam/root
+          ln -s ~/.agx_opam/root ~/.opam
+          test ! -d ~/.agx_opam/_opam || ln -s ~/.agx_opam/_opam _opam
       - name: Build and retain the pinned developer environment
         run: nix run .#x -- setup
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Retain a freshly built local switch
+        run: test -L _opam || cp -a _opam ~/.agx_opam/
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.cargo/registry
-            .tools/cranelift
-          key: cranelift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          key: agx-cargo-registry-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock') }}
+          path: ~/.cargo/registry
+          commit: if-missing
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: agx-cranelift-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          path: .tools/cranelift
+          commit: if-missing
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.2'
