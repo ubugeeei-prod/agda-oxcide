@@ -78,7 +78,9 @@ offsets of UTF-16 range edits leaves the UTF-8 of the client's text, so a
 sequence of edits gives what a full replacement would send. A randomized
 differential test in `sync_test.ml` checks the native edits against an
 independent reference. `document_imports` models overlay precedence and
-ordered search. `wire` proves that bounded text stays within its budget, is a prefix of
+ordered search, and proves that re-checking only the documents whose
+recorded paths include an edited one leaves every document with a fresh
+check's result, and that those documents import the edited one. `wire` proves that bounded text stays within its budget, is a prefix of
 the text, and is the whole text when it fits. `outline` proves that the flat
 outline preserves source order and lists every declared name once. `edits`
 proves that editor positions are strictly ordered and that overlap is
