@@ -556,7 +556,47 @@ find (there {x} inside) =
         "unsolved metavariable";
       rejects ~options
         (witness "append [] ys = ys\nappend (x ∷ xs) ys = x ∷ append ys xs\n")
-        "unsolved metavariable");
+        "unsolved metavariable";
+      (* Each cons clause that does not copy the head onto the recursive
+         append is refused, as Agda 2.8.0 refuses it. *)
+      List.iter
+        (fun cons ->
+          rejects ~options
+            (witness ("append [] ys = ys\nappend (x ∷ xs) ys = " ^ cons ^ "\n"))
+            "")
+        [ "x ∷ append xs xs"; "true ∷ append xs ys"; "append xs ys"; "x ∷ ys" ];
+      (* Nothing depends on the order in which the list type declares its
+         constructors. *)
+      accepts ~options
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+data L : Set where
+  _∷'_ : Bool → L → L
+  nil : L
+
+append : L → L → L
+append nil ys = ys
+append (x ∷' xs) ys = x ∷' append xs ys
+
+data Pointwise : L → L → Set where
+  empty : Pointwise nil nil
+  step : ∀ {x y xs ys} → x ≡ y → Pointwise xs ys → Pointwise (x ∷' xs) (y ∷' ys)
+
+data Inside : L → Set where
+  here : Inside (true ∷' nil)
+  there : ∀ {x xs} → Inside xs → Inside (x ∷' xs)
+
+Witness : L → Set
+Witness source = Σ L λ before → Σ L λ after →
+                 Σ Bool λ selected → Pointwise source (append before (selected ∷' after))
+
+find : ∀ {xs} → Inside xs → Witness xs
+find here = nil , nil , true , step refl empty
+find (there {x} inside) =
+  let before , _ , _ , proof = find inside
+  in x ∷' before , _ , _ , step refl proof
+|});
   it "should infer parameter scope through nested datatypes" (fun () ->
       accepts
         {|
