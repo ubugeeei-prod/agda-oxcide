@@ -750,7 +750,11 @@
 (test
  (name positivity_test)
  (modules positivity_test)
- (libraries agx-source-cases agx-semantics.check agx-test))
+ (libraries
+  agx-source-cases
+  agx-semantics.check
+  agx-semantics.positivity
+  agx-test))
 
 (test
  (name termination_test)

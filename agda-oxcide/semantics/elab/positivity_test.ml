@@ -1,4 +1,4 @@
-let describe = Test.describe
+let describe, assert_eq = Test.(describe, assert_eq)
 
 open Source_cases
 
@@ -192,6 +192,40 @@ data Bad where
       rejects (block d_of_e e_of_d) "not strictly positive";
       rejects (block e_of_d d_of_e) "not strictly positive";
       accepts (block "  data D : Set where\n    d : D → D\n" e_of_d));
+  it "should label components as the component specification requires"
+    (fun () ->
+      (* [Graph.Components] in positivity.agda (decision 0458) assumes that
+         two nodes share a label exactly when each reaches the other. Check
+         Tarjan's labelling against that on every graph of up to four
+         nodes, self-loops included. *)
+      for count = 1 to 4 do
+        for edges = 0 to (1 lsl (count * count)) - 1 do
+          let arc a b = edges land (1 lsl ((a * count) + b)) <> 0 in
+          let successors =
+            Array.init count (fun a ->
+                List.filter (arc a) (List.init count Fun.id))
+          in
+          let reach = Array.init count (fun a -> Array.init count (arc a)) in
+          for a = 0 to count - 1 do
+            reach.(a).(a) <- true
+          done;
+          for k = 0 to count - 1 do
+            for a = 0 to count - 1 do
+              for b = 0 to count - 1 do
+                if reach.(a).(k) && reach.(k).(b) then reach.(a).(b) <- true
+              done
+            done
+          done;
+          let component = Positivity.components count successors in
+          for a = 0 to count - 1 do
+            for b = 0 to count - 1 do
+              assert_eq
+                ~expected:(reach.(a).(b) && reach.(b).(a))
+                (component.(a) = component.(b))
+            done
+          done
+        done
+      done);
   it "should follow occurrences through functions of the group" (fun () ->
       rejects {|
 data D : Set
