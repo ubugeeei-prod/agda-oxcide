@@ -117,6 +117,46 @@ let () =
       let point = Index.position (Workspace.positions document) ~offset:7 in
       equal_int ~expected:5 point.#character;
       equal_int ~expected:0 point.#line);
+  it "should admit changes exactly up to the source byte limit" (fun () ->
+      (* Conformance with `change-within`, `change-accounted`, and
+         `close-accounted` in workspace.agda: a change is admitted exactly
+         when it fits `source_byte_limit`, and closing a document returns
+         its bytes to the others. *)
+      let workspace =
+        Workspace.create ~max_documents:2 ~max_source_bytes:60
+          ~max_total_bytes:100 ()
+      in
+      let text bytes = Source.of_string (String.make bytes ' ') in
+      let exhausted resource run =
+        raises ~expected:"a resource error"
+          ~matches:(function
+            | Workspace.Resource_exhausted actual -> actual = resource
+            | _ -> false)
+          run
+      in
+      let first =
+        Workspace.open_document workspace ~uri:"file:///a.agda" ~version:1
+          (text 30)
+      in
+      let second =
+        Workspace.open_document workspace ~uri:"file:///b.agda" ~version:1
+          (text 50)
+      in
+      exhausted Workspace.Documents (fun () ->
+          ignore
+            (Workspace.open_document workspace ~uri:"file:///c.agda" ~version:1
+               (text 0)));
+      equal_int ~expected:50 (Workspace.source_byte_limit workspace first);
+      exhausted Workspace.Total_bytes (fun () ->
+          Workspace.change workspace first ~version:2 (text 51));
+      Workspace.change workspace first ~version:2 (text 50);
+      equal_int ~expected:50 (Workspace.source_byte_limit workspace second);
+      Workspace.close workspace second;
+      equal_int ~expected:60 (Workspace.source_byte_limit workspace first);
+      exhausted Workspace.Source_bytes (fun () ->
+          Workspace.change workspace first ~version:3 (text 61));
+      Workspace.change workspace first ~version:3 (text 60);
+      equal_int ~expected:60 (Source.length (Workspace.source first)));
   it "should reject each negative limit" (fun () ->
       List.iter
         (fun create -> invalid_argument (fun () -> ignore (create ())))
