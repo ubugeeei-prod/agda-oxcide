@@ -2019,26 +2019,6 @@ let resume st (equation : postponed) (retried @ local) =
       st.inversion_depth <- depth;
       raise error
 
-(* Upstream's [solveAwakeConstraints], run where a trial has just solved
-   metavariables: a postponed equation that is now definitely false makes
-   the trial fail. [awake] selects the equations that the solved
-   metavariables woke, as upstream wakes only those. A guarded equation sleeps until its
-   metavariable is solved. What a retried equation solves is kept with the
-   trial; an equation that still waits is left as it was. *)
-let wake ?(awake = fun _ -> true) st =
-  List.iter
-    (fun (equation : postponed) ->
-      tick st;
-      if awake equation && not (waits_on_guard st equation) then
-        match
-          trial ~commit:true st (fun () ->
-              resume st equation (fun () ->
-                  unify st true equation.level equation.left equation.right))
-        with
-        | Different -> raise Mismatch
-        | Fits | Waits -> ())
-    (List.rev st.postponed)
-
 let try_equate_mode ~commit st level left right =
   trial ~commit st (fun () -> unify st true level left right)
 
@@ -2271,6 +2251,57 @@ let equate_types st ~(variable_type @ local) level left right =
         st.depth <- depth;
         raise Mismatch)
 
+(* Upstream retries a postponed equation at its type. The unifier does not
+   record that type, but two applications of one global head, or two calls
+   stuck on variables, have the head's type: when the untyped comparison
+   fails, their arguments are compared at the head's domains, as
+   [equate_argument] does. A variable head has no recorded type here. *)
+let equate_retried st (equation : postponed) =
+  let level = equation.level in
+  match equate st level equation.left equation.right with
+  | () -> ()
+  | exception Mismatch -> (
+      let depth = st.depth in
+      try
+        let left_value = force st equation.left
+        and right_value = force st equation.right in
+        match (left_value, right_value) with
+        | VDef (head, left), VDef (other, right)
+        | VBlocked (head, left, _), VBlocked (other, right, _)
+          when head = other
+               &&
+               match (left_value, right_value) with
+               | VBlocked (_, _, left), VBlocked (_, _, right) ->
+                   left = rigid && right = rigid
+               | _ -> true ->
+            ignore
+              (equate_spine st
+                 ~variable_type:(fun _ -> raise Mismatch)
+                 level (global st head).type_value left right)
+        | _ -> raise Mismatch
+      with Mismatch ->
+        st.depth <- depth;
+        raise Mismatch)
+
+(* Upstream's [solveAwakeConstraints], run where a trial has just solved
+   metavariables: a postponed equation that is now definitely false makes
+   the trial fail. [awake] selects the equations that the solved
+   metavariables woke, as upstream wakes only those. A guarded equation sleeps until its
+   metavariable is solved. What a retried equation solves is kept with the
+   trial; an equation that still waits is left as it was. *)
+let wake ?(awake = fun _ -> true) st =
+  List.iter
+    (fun (equation : postponed) ->
+      tick st;
+      if awake equation && not (waits_on_guard st equation) then
+        match
+          trial ~commit:true st (fun () ->
+              resume st equation (fun () -> equate_retried st equation))
+        with
+        | Different -> raise Mismatch
+        | Fits | Waits -> ())
+    (List.rev st.postponed)
+
 (* Retry postponed equations until none makes progress. A definite failure
    returns the offending equation; undecided ones stay postponed. *)
 let retry st =
@@ -2287,9 +2318,7 @@ let retry st =
         else if !failed = None then (
           let origin = st.origin in
           st.origin <- equation.origin;
-          (try
-             resume st equation (fun () ->
-                 equate st equation.level equation.left equation.right)
+          (try resume st equation (fun () -> equate_retried st equation)
            with Mismatch -> failed := Some equation);
           st.origin <- origin))
       pending;

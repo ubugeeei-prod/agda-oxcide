@@ -299,6 +299,34 @@ bad : (g : S → Bool) (s : S) (u : ⊤) → g s ≡ g (mkS (a s) u)
 bad g s u = refl
 |};
         ]);
+  it "should retry a postponed equation at its head's type" (fun () ->
+      (* [H _n y ≡ H _n z] waits for [_n]. Once [fix] solves it, the
+         equation is [g y = g z], and upstream compares [y] and [z] at
+         [g]'s domain. *)
+      let program domain =
+        Printf.sprintf
+          {|
+open import Agda.Builtin.Unit using (⊤)
+
+postulate g : %s → Bool
+
+H : ℕ → %s → Bool
+H zero t = g t
+H (suc n) t = g t
+
+record Box (y z : %s) : Set where
+  field
+    n : ℕ
+    eq : H n y ≡ H n z
+    fix : n ≡ zero
+
+test : (y z : %s) → Box y z
+test y z = record { n = _ ; eq = refl ; fix = refl }
+|}
+          domain domain domain domain
+      in
+      accepts (program "⊤");
+      rejects (program "Bool") "!=<");
   it "should compare proofs of a proposition as equal" (fun () ->
       (* Upstream's [compareIrrelevant]: any two proofs agree, and a
          metavariable among them is solved when it can be. *)

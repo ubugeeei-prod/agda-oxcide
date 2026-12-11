@@ -2410,6 +2410,47 @@ let () =
       let blocker = fresh_meta st in
       mismatch (fun () ->
           compare (call blocker (variable 1)) (call blocker (variable 2))));
+  it "should retry an equation of one global head at the head's type" (fun () ->
+      (* As upstream, which retries a postponed equation at its type: once
+         [H _n y = H _n z] reduces to [p y = p z], the arguments are
+         compared at [p]'s domain [⊤]. Slots 1 and 2 are of type [⊤]. *)
+      let st = create ~max_steps:4096 () in
+      let unit, _ = unit_record st in
+      let nat, _, _ = naturals st in
+      let axiom name domain =
+        let type_ = Pi (explicit "u", domain, Def nat) in
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) Axiom
+      in
+      let p = axiom "p" (Def unit) and q = axiom "q" (Def nat) in
+      let postpone left right =
+        st.postponed <-
+          [
+            {
+              level = 3;
+              left;
+              right;
+              origin = 0;
+              inversion = 0;
+              guarded = false;
+            };
+          ]
+      in
+      let call head argument = VDef (head, [ EApp argument ]) in
+      postpone (call p (variable 1)) (call p (variable 2));
+      assert_eq ~expected:Unify.Fits
+        (Unify.trial ~commit:false st (fun () -> Unify.wake st));
+      assert_eq ~expected:None (Unify.retry st);
+      postpone
+        (VBlocked (p, [ EApp (variable 1) ], Term.rigid))
+        (VBlocked (p, [ EApp (variable 2) ], Term.rigid));
+      assert_eq ~expected:None (Unify.retry st);
+      (* Arguments of a type with more than one value still differ. *)
+      postpone (call q (VLit (Nat 0))) (call q (VLit (Nat 1)));
+      assert_eq ~expected:Unify.Different
+        (Unify.trial ~commit:false st (fun () -> Unify.wake st));
+      require (Unify.retry st <> None) "a false retried equation was accepted";
+      postpone (VDef (p, [])) (VLit (Nat 0));
+      require (Unify.retry st <> None) "a false retried equation was accepted");
   it "should take proofs of a proposition as equal" (fun () ->
       let st = create ~max_steps:4096 () in
       let prop = Sort (Proposition (Def level_zero)) in

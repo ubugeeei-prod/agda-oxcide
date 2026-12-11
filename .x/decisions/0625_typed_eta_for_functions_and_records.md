@@ -54,8 +54,42 @@ metavariable outside the proof case of
   without eta. Pinned Agda 2.8.0 accepts and rejects the same programs,
   with `UnequalTerms` for each rejection.
 
+## Retried equations
+
+A postponed equation was retried without a type, so
+
+```agda
+record Box (y z : ⊤) : Set where
+  field
+    n : ℕ
+    eq : H n y ≡ H n z
+    fix : n ≡ zero
+
+test y z = record { n = _ ; eq = refl ; fix = refl }
+```
+
+with `H zero t = g t` for a postulate `g : ⊤ → Bool`, failed with
+`g y !=< g z` once `fix` had solved `_n`. Pinned Agda 2.8.0 accepts it,
+because upstream retries the constraint at its type and `compareElims`
+compares `y` and `z` at `⊤`.
+
+The unifier does not store the type of an equation where it postpones
+one. When the untyped retry of an equation fails and both sides apply one
+global head, or are calls stuck on variables, `equate_retried` compares
+their arguments at the head's type with `equate_spine`. `retry` and
+`wake` both use it. A variable head has no recorded type, so it still
+fails.
+
+- `expression_test` "should retry a postponed equation at its head's
+  type" accepts the program above and rejects it at `Bool`, as Agda does
+  with `UnequalTerms`.
+- `unify_test` "should retry an equation of one global head at the head's
+  type" covers `retry` and `wake` with a definition and a rigidly stuck
+  call, and arguments of `ℕ` and different heads that still differ.
+
 ## Open questions
 
-- Postponed equations are still retried without their types. A typed
-  retry needs the type stored with the equation, which the unifier does not
-  have where it postpones.
+- A retried equation whose head is a variable, or whose difference is
+  nested under a constructor or a binder, is still compared without its
+  type. That needs the context types and the equation's type stored where
+  the unifier postpones.
