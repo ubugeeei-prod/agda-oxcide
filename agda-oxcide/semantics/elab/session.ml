@@ -541,18 +541,40 @@ let mixfix_fixity associativity level =
   in
   { Mixfix.associativity; level }
 
-let rec declared_fixities e initial (declarations : Parse.declaration list) =
-  List.fold_left
-    (fun fixities (declaration : Parse.declaration) ->
-      match declaration.decl with
-      | Parse.Fixity { associativity; level; names } ->
-          let fixity = mixfix_fixity associativity level in
-          List.fold_left
-            (fun fixities name -> Names.add (text e name) fixity fixities)
-            fixities names
-      | Parse.Block (_, inner) -> declared_fixities e fixities inner
-      | _ -> fixities)
-    initial declarations
+(* The fixities declared in one block, including its nested [private],
+   [mutual], and similar blocks, over those of the enclosing blocks. As in
+   Agda's [plusFixities], a name of the block takes at most one fixity
+   declaration and at most one [syntax] declaration; one declaration may
+   list a name twice. *)
+let declared_fixities e initial (declarations : Parse.declaration list) =
+  let fixed = Hashtbl.create 8 and notated = Hashtbl.create 8 in
+  let once table token =
+    let name = text e token in
+    if Hashtbl.mem table name then
+      fail e token ("multiple fixity or syntax declarations for " ^ name);
+    Hashtbl.replace table name ()
+  in
+  let rec block initial declarations =
+    List.fold_left
+      (fun fixities (declaration : Parse.declaration) ->
+        match declaration.decl with
+        | Parse.Fixity { associativity; level; names } ->
+            let fixity = mixfix_fixity associativity level in
+            List.iter (once fixed)
+              (List.sort_uniq
+                 (fun left right -> String.compare (text e left) (text e right))
+                 names);
+            List.fold_left
+              (fun fixities name -> Names.add (text e name) fixity fixities)
+              fixities names
+        | Parse.Syntax { name; _ } ->
+            once notated name;
+            fixities
+        | Parse.Block (_, inner) -> block fixities inner
+        | _ -> fixities)
+      initial declarations
+  in
+  block initial declarations
 
 let merge_synonyms added existing =
   if added == existing then added

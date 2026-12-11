@@ -633,6 +633,21 @@ open M
 b : 1 ∙ 2 ∙ 3 ≡ 6
 b = refl
 |});
+  it "should ensure that a name takes one fixity in its block" (fun () ->
+      let operator = "_⊕_ : ℕ → ℕ → ℕ\nm ⊕ n = m\n" in
+      let conflict = "multiple fixity or syntax declarations for _⊕_" in
+      rejects (operator ^ "infixl 5 _⊕_\ninfixr 6 _⊕_\n") conflict;
+      rejects (operator ^ "infixl 5 _⊕_\ninfixl 5 _⊕_\n") conflict;
+      (* Nested blocks of the same level count, and so does an undeclared
+         name. *)
+      rejects (operator ^ "infixl 5 _⊕_\nprivate\n  infixl 6 _⊕_\n") conflict;
+      rejects "infixl 5 _⊕_\ninfixl 6 _⊕_\n" conflict;
+      (* One declaration may list a name twice, and a module is another
+         block. *)
+      accepts (operator ^ "infixl 5 _⊕_ _⊕_\n");
+      accepts
+        (operator
+       ^ "infixl 5 _⊕_\nmodule M where\n  infixr 6 _⊕_\n  x : ℕ\n  x = 0\n"));
   it "should ensure that blocks accept only what belongs in them" (fun () ->
       rejects "postulate\n  x : ℕ\n  x = 0\n"
         "only type signatures can be postulated";
