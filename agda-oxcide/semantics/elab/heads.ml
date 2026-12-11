@@ -372,17 +372,19 @@ let principal_record e ctx token type_ =
    value is an ordinary function, which Agda tries with the parameters of
    the modules it is defined in: it matches when its first argument has the
    record type, or, as a projection-like function, when the arguments
-   before one of the record type are that type's parameters. Copies of one
+   before one of the record type are that type's parameters. A copy made
+   under --no-projection-like is never projection-like. Copies of one
    projection count once, as the first of them. *)
 let projection_for_record e token candidates record =
-  let rec projection_like level type_ =
+  let rec projection_like like level type_ =
     match Core.force e.core type_ with
     | VPi (_, domain, closure) ->
         (match Core.force e.core domain with
         | VDef (data, spine) when record_origin e data = Some record ->
             let arguments = arguments_of_spine spine in
             level = 0
-            || List.length arguments = level
+            || like
+               && List.length arguments = level
                && List.for_all2
                     (fun value expected ->
                       match Core.force e.core value with
@@ -390,7 +392,7 @@ let projection_for_record e token candidates record =
                       | _ -> false)
                     arguments (List.init level Fun.id)
         | _ -> false)
-        || projection_like (level + 1)
+        || projection_like like (level + 1)
              (Core.instantiate e.core closure (VRigid (level, [])))
     | _ -> false
   in
@@ -402,7 +404,9 @@ let projection_for_record e token candidates record =
             | Some (found, _) when found = record -> Some origin
             | _ -> None)
         | None ->
-            if projection_like 0 (Core.global e.core id).type_value then Some id
+            let like = not (Ids.mem e.session.not_projection_like id) in
+            if projection_like like 0 (Core.global e.core id).type_value then
+              Some id
             else None)
     | _ -> None
   in

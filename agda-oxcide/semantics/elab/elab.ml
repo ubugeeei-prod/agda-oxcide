@@ -94,6 +94,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     applied_copies = Ids.create 16;
     field_names = Ids.create 64;
     field_origins = Ids.create 16;
+    not_projection_like = Ids.create 8;
     inline = Ids.create 16;
     overlap = Ids.create 8;
     unmatchable = Ids.create 8;
@@ -192,6 +193,7 @@ end = struct
       applied_copies = Ids.copy state.applied_copies;
       field_names = Ids.copy state.field_names;
       field_origins = Ids.copy state.field_origins;
+      not_projection_like = Ids.copy state.not_projection_like;
       inline = Ids.copy state.inline;
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;

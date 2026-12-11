@@ -97,6 +97,8 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
               Ids.replace e.session.irrelevant copy ();
             if Ids.mem e.session.field_names member then
               Ids.replace e.session.field_names copy ();
+            if not (Options.projection_like e.options) then
+              Ids.replace e.session.not_projection_like copy ();
             (* The record value is an instance argument: the copy projects. *)
             (match projection_site e member with
             | Some (origin, position) ->
@@ -219,6 +221,8 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                 Ids.replace e.session.irrelevant copy ();
               if Ids.mem e.session.field_names member then
                 Ids.replace e.session.field_names copy ();
+              if not (Options.projection_like e.options) then
+                Ids.replace e.session.not_projection_like copy ();
               (* Without its record value the copy still projects. Its own
                  arguments come first, then those the member still takes. *)
               (match projection_site e member with

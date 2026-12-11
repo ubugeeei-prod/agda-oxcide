@@ -71,6 +71,10 @@ val erased_matches : t -> bool
 (** Whether a match on an erased argument with one case is allowed without K,
     [--erased-matches]. *)
 
+val projection_like : t -> bool
+(** Whether a copy made by applying a module may become projection-like, as
+    Agda's [makeProjection] decides with [--projection-like]. *)
+
 val qualified_instances : t -> bool
 (** Whether instances in scope only under a qualified name are candidates. *)
 

@@ -203,7 +203,10 @@ let () =
       assert_eq ~expected:true (Options.erasure (options [ "--erasure" ]));
       assert_eq ~expected:false
         (Options.erased_matches (options [ "--erasure --without-K" ]));
-      assert_eq ~expected:None (unsupported [ "--with-K --without-K" ]));
+      assert_eq ~expected:None (unsupported [ "--with-K --without-K" ]);
+      assert_eq ~expected:true (Options.projection_like Options.default);
+      assert_eq ~expected:false
+        (Options.projection_like (options [ "--no-projection-like" ])));
 
   it "should start from Agda's default for every pragma flag" (fun () ->
       (* Pinned Agda 2.8.0's defaults. Spelling the default changes nothing;
@@ -227,6 +230,7 @@ let () =
           ("main", true);
           ("caching", true);
           ("print-pattern-synonyms", true);
+          ("projection-like", true);
         ]
       and refused =
         [
@@ -250,7 +254,6 @@ let () =
           ("hidden-argument-puns", false);
           ("eta-equality", true);
           ("forcing", true);
-          ("projection-like", true);
           ("rewriting", false);
           ("guarded", false);
           ("lossy-unification", false);

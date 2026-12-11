@@ -243,6 +243,7 @@ let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
 let erasure options = value options Erasure
 let erased_matches options = value options Erased_matches
+let projection_like options = value options Projection_like
 
 let backtracking_instance_search options =
   value options Backtracking_instance_search
@@ -513,14 +514,17 @@ let unsafe options =
    ([recheckBecausePragmaOptionsChanged]). --sized-types only enables
    constructs that agx refuses separately, termination checking reads
    --guardedness, and --exact-split adds only benign warnings, which agx does
-   not report. *)
+   not report. agx never drops the parameters of a defined function, so the
+   only effect of --projection-like that it models is on overloaded
+   projections made by applying a module. *)
 let honoured = function
   | Safe | Without_k | Cubical_compatible | Sized_types | Guardedness
   | Level_universe | Universe_polymorphism | Import_sorts | Exact_split
   | Postfix_projections | Show_implicit | Show_irrelevant
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
-  | Backtracking_instance_search | Prop | Erasure | Erased_matches ->
+  | Backtracking_instance_search | Prop | Erasure | Erased_matches
+  | Projection_like ->
       true
   | _ -> false
 

@@ -925,7 +925,56 @@ module _ (X : Set) where
   open Box
   get : Box ℕ → ℕ
   get b = from b
-|});
+|};
+      (* A copy from a record value that takes the record's parameters
+         first is projection-like, unless the module that made it turned
+         that off: its parameters then come before the principal argument. *)
+      let copied =
+        {|
+record Box (A : Set) : Set where
+  field from : A
+record Other : Set where
+  field from : ℕ
+module M {A : Set} (b : Box A) (n : ℕ) where
+  open Box b public
+open M
+open Other
+get : Box ℕ → ℕ
+get b = from b 0
+|}
+      in
+      accepts copied;
+      accepts ~options:"{-# OPTIONS --projection-like #-}\n" copied;
+      rejects ~options:"{-# OPTIONS --no-projection-like #-}\n" copied
+        "no matching candidate found";
+      (* The options of the module that makes the copy decide, not those of
+         the module that uses it. *)
+      let boxes options =
+        options
+        ^ {|module Boxes where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+record Box (A : Set) : Set where
+  field from : A
+module M {A : Set} (b : Box A) (n : ℕ) where
+  open Box b public
+|}
+      in
+      let use =
+        {|open import Boxes
+record Other : Set where
+  field from : ℕ
+open M
+open Other
+get : Box ℕ → ℕ
+get b = from b 0
+|}
+      in
+      accepts ~options:"{-# OPTIONS --no-projection-like #-}\n"
+        ~modules:[ ("Boxes", boxes "") ]
+        use;
+      rejects
+        ~modules:[ ("Boxes", boxes "{-# OPTIONS --no-projection-like #-}\n") ]
+        use "no matching candidate found");
   it "should quote a defined name as a literal of the QNAME builtin" (fun () ->
       let reflection = "open import Agda.Builtin.Reflection\n" in
       let string = "open import Agda.Builtin.String\n" in

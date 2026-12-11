@@ -201,6 +201,10 @@ type session = {
      original, and how many arguments the copy takes before the record
      value. *)
   field_origins : (int * int) Ids.t;
+  (* Copies made by applying a module under --no-projection-like. Agda's
+     [makeProjection] never makes them projection-like, so their parameters
+     are not read off the type of a principal argument. *)
+  not_projection_like : unit Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
