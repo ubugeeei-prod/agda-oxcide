@@ -19,9 +19,13 @@ strictly inside the search range:
   `assert false` branch is unreachable.
 
 A checked example runs the native midpoint `low + (high - low) / 2` on
-widths 2, 0, 3 and skips the empty child. The model does not prove that
-the native midpoint lies inside the range, model the arrays, or model the
-loop over levels; each level repeats the modelled step on a relative
+widths 2, 0, 3 and skips the empty child. `halve-picks` proves that the
+native midpoint, with `/` modelled by Agda's builtin `div-helper` on
+natural numbers, lies inside every non-empty range, so `at-byte-native`
+instantiates `at-byte` with it. That OCaml's `high - low` and `/` agree
+with the natural-number operations follows from `0 <= low < high`, which
+the model assumes rather than proves about machine integers. The model
+does not model the arrays or the loop over levels; each level repeats the modelled step on a relative
 position. The executable conformance test "should find the token holding
 each byte past zero-width children" checks every position of every node
 with up to five children of widths 0, 1, and 2.

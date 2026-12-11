@@ -492,3 +492,38 @@ halve low high = low + div-helper 0 1 (high - low) 1
 
 _ : search (starts-before (2 ∷ 0 ∷ 3 ∷ []) 2) halve 3 0 3 ≡ 3
 _ = refl
+
+------------------------------------------------------------------------
+-- The native midpoint stays inside the range
+
+-- `div-helper 0 1 n 1` is Agda's builtin for n / 2, which is OCaml's `/` on
+-- the non-negative operands the search passes. OCaml computes `high - low`
+-- without wrapping because 0 ≤ low < high ≤ max_int; that range argument,
+-- not this model, covers machine integers.
+div-bounded : ∀ k m n j → div-helper k m n j ≤ k + n
+div-bounded k m zero j = ≡-≤ (sym (+-zero k))
+div-bounded k m (suc n) zero =
+  ≤-trans (div-bounded (suc k) m n m) (≡-≤ (sym (+-suc k n)))
+div-bounded k m (suc n) (suc j) =
+  ≤-trans (div-bounded k m n j) (≤-trans (≤-step (≤-refl (k + n)))
+    (≡-≤ (sym (+-suc k n))))
+
+half-below : ∀ n → div-helper 0 1 (suc n) 1 < suc n
+half-below zero = s≤s z≤n
+half-below (suc n) = s≤s (div-bounded 1 1 n 1)
+
+halve-picks : Picks halve
+halve-picks low zero ()
+halve-picks zero (suc high) inside = z≤n , half-below high
+halve-picks (suc low) (suc high) (s≤s inside)
+  with halve-picks low high inside
+... | from , below = s≤s from , s≤s below
+
+-- So the search with the native midpoint finds the child holding every
+-- position inside a node.
+at-byte-native : ∀ widths relative →
+  relative < start widths (length widths) →
+  Child widths relative
+    (search (starts-before widths relative) halve (length widths) zero
+      (length widths))
+at-byte-native widths relative = at-byte widths relative halve halve-picks
