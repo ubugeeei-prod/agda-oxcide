@@ -29,21 +29,26 @@ let normalize path =
   in
   components [] (String.split_on_char '/' path)
 
+(* The offset of the absolute path in a local file URI, or the URI length for
+   any other URI. *)
+let path_start uri =
+  if String.starts_with ~prefix:"file:///" uri then 7
+  else if String.starts_with ~prefix:"file://localhost/" uri then 16
+  else String.length uri
+
+let hex = function
+  | '0' .. '9' as digit -> Char.code digit - Char.code '0'
+  | 'a' .. 'f' as digit -> Char.code digit - Char.code 'a' + 10
+  | 'A' .. 'F' as digit -> Char.code digit - Char.code 'A' + 10
+  | _ -> -1
+
+(* Percent-decode a local file URI into a normalized absolute path. Queries,
+   fragments, NUL bytes, and invalid UTF-8 are refused. *)
 let file_path uri =
-  let start =
-    if String.starts_with ~prefix:"file:///" uri then 7
-    else if String.starts_with ~prefix:"file://localhost/" uri then 16
-    else String.length uri
-  in
+  let start = path_start uri in
   let length = String.length uri in
   if start = length || length > 8192 then None
   else
-    let hex = function
-      | '0' .. '9' as digit -> Char.code digit - Char.code '0'
-      | 'a' .. 'f' as digit -> Char.code digit - Char.code 'a' + 10
-      | 'A' .. 'F' as digit -> Char.code digit - Char.code 'A' + 10
-      | _ -> -1
-    in
     let path = Buffer.create (length - start) in
     let rec decode index =
       if index = length then
