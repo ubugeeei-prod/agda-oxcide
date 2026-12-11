@@ -110,8 +110,9 @@ let () =
         (Intern.spelling table (intern table vacant));
       same original (intern table "a"));
   it "should keep each hash's old bucket when the table doubles" (fun () ->
-      (* Conformance with the `split` hypothesis of `Growth` in intern.agda:
-         masking the new bucket index to the old size gives the old index. *)
+      (* Conformance with `mask-mask` in intern.agda, which discharges the
+         `split` parameter of `Growth`: masking the new bucket index to the
+         old size gives the old index. *)
       let words =
         [ 0; 1; -1; 2; -2; min_int; max_int; 0x5555_5555_5555_5555 ]
         @ List.init 63 (fun shift -> 1 lsl shift)

@@ -21,11 +21,19 @@ and it proves:
 - `grow-findable`: every moved symbol is in the new chain its new index
   selects.
 
-For power-of-two sizes, `down j = j land (s - 1)`. The model assumes
-`(h land (2s - 1)) land (s - 1) = h land (s - 1)` rather than proving it.
-The executable conformance test "should keep each hash's old bucket when
-the table doubles" checks that identity on edge words at every width
-whose doubled size is a positive `int`. The model leaves out array sizes,
+For power-of-two sizes, `down j = j land (s - 1)`. The model first
+assumed `(h land (2s - 1)) land (s - 1) = h land (s - 1)`. Module
+`Doubling` now discharges that parameter. On n-bit words, bits least
+significant first with `land` bitwise, the file proves `mask-mask`, the
+identity itself, and `bits-value`, which reads a word's value back as the
+same bits. `doubled-split` combines them into the `Growth` parameter for
+`bucket n k h = h land (2^k - 1)`, and `doubling-bounded` and
+`doubling-findable` restate the two results for that instance. The model
+still assumes that OCaml's `land` is this bitwise operation on the
+two's-complement bits of an `int`. The executable conformance test
+"should keep each hash's old bucket when the table doubles" checks the
+identity on edge words at every width whose doubled size is a positive
+`int`. The model leaves out array sizes,
 the growth trigger, hashing, and allocation failure during growth. This
 is a specification proof about the model. It is not a refinement proof
 of `intern.ml`.

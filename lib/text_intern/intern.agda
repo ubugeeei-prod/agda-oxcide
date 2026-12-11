@@ -224,8 +224,8 @@ charge-refused remaining requested refused rewrite refused = refl
 -- chains in index order, and the new array as a function from index to
 -- chain. It takes the old and new bucket functions and a `down` map with
 -- `old h ≡ down (new h)` as inputs: for power-of-two sizes s and 2s,
--- `(h land (2s - 1)) land (s - 1) = h land (s - 1)`, which this file
--- assumes and the conformance test checks. It proves that if every old
+-- `(h land (2s - 1)) land (s - 1) = h land (s - 1)`, which module
+-- `Doubling` at the end of the file proves on a word model. It proves that if every old
 -- chain holds only symbols of its own bucket, each new chain is no longer
 -- than the old chain it came from, every symbol stays findable in the chain
 -- its new index selects, and so growth keeps the collision-chain limit. The
@@ -467,3 +467,135 @@ module Growth (old new down : ℕ → ℕ) (split : ∀ h → old h ≡ down (ne
 
   grow-findable : ∀ h cs → h ∈∈ cs → h ∈ grow cs (new h)
   grow-findable h cs inside = move-adds h cs (λ _ → []) inside
+
+------------------------------------------------------------------------
+-- The doubled mask keeps the old bucket
+
+-- `Growth` above takes `old h ≡ down (new h)` as a parameter. With bucket
+-- arrays of 2^k and 2^(k+1) entries, `old h = h land (2^k - 1)`,
+-- `new h = h land (2^(k+1) - 1)`, and `down = old`. The model below
+-- represents an n-bit machine word by its bits, least significant first,
+-- so a negative `int` is the word of its unsigned value, with `land`
+-- bitwise and the mask `2^k - 1` as k low ones. It proves the identity
+-- `(h land (2s - 1)) land (s - 1) = h land (s - 1)` on words, proves that
+-- reading a word's value back as bits returns the word, and so
+-- instantiates `Growth` with no assumption left. It does not show that
+-- OCaml's `land` is this bitwise operation; the conformance test checks the
+-- identity on edge words at every width.
+
+data Word : ℕ → Set where
+  [] : Word zero
+  _∷_ : ∀ {n} → Bool → Word n → Word (suc n)
+
+land : ∀ {n} → Word n → Word n → Word n
+land [] [] = []
+land (a ∷ as) (b ∷ bs) = (a ∧ b) ∷ land as bs
+
+-- k low ones in an n-bit word: the mask `2^k - 1`.
+ones : (k n : ℕ) → Word n
+ones k zero = []
+ones zero (suc n) = false ∷ ones zero n
+ones (suc k) (suc n) = true ∷ ones k n
+
+bit : Bool → ℕ
+bit true = 1
+bit false = 0
+
+value : ∀ {n} → Word n → ℕ
+value [] = 0
+value (b ∷ w) = bit b + (value w + value w)
+
+-- The n low bits of a natural number, least significant first.
+odd : ℕ → Bool
+odd zero = false
+odd (suc zero) = true
+odd (suc (suc m)) = odd m
+
+half : ℕ → ℕ
+half zero = zero
+half (suc zero) = zero
+half (suc (suc m)) = suc (half m)
+
+bits : (n : ℕ) → ℕ → Word n
+bits zero m = []
+bits (suc n) m = odd m ∷ bits n (half m)
+
+private
+  cong′ : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+  cong′ f refl = refl
+
+  trans′ : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+  trans′ refl q = q
+
+  sym′ : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym′ refl = refl
+
+  +-suc′ : ∀ m n → m + suc n ≡ suc (m + n)
+  +-suc′ zero n = refl
+  +-suc′ (suc m) n = cong′ suc (+-suc′ m n)
+
+land-assoc : ∀ {n} (a b c : Word n) → land (land a b) c ≡ land a (land b c)
+land-assoc [] [] [] = refl
+land-assoc (true ∷ a) (b ∷ bs) (c ∷ cs) = cong′ ((b ∧ c) ∷_) (land-assoc a bs cs)
+land-assoc (false ∷ a) (b ∷ bs) (c ∷ cs) = cong′ (false ∷_) (land-assoc a bs cs)
+
+blank-blank : ∀ n → land (ones zero n) (ones zero n) ≡ ones zero n
+blank-blank zero = refl
+blank-blank (suc n) = cong′ (false ∷_) (blank-blank n)
+
+-- The wider mask keeps the bits of the narrower one.
+narrow : ∀ k n → land (ones (suc k) n) (ones k n) ≡ ones k n
+narrow k zero = refl
+narrow zero (suc n) = cong′ (false ∷_) (blank-blank n)
+narrow (suc k) (suc n) = cong′ (true ∷_) (narrow k n)
+
+-- `(h land (2s - 1)) land (s - 1) = h land (s - 1)` with s = 2^k.
+mask-mask : ∀ k {n} (w : Word n) → land (land w (ones (suc k) n)) (ones k n) ≡ land w (ones k n)
+mask-mask k {n} w = trans′ (land-assoc w (ones (suc k) n) (ones k n)) (cong′ (land w) (narrow k n))
+
+odd-even : ∀ v → odd (v + v) ≡ false
+odd-even zero = refl
+odd-even (suc v) rewrite +-suc′ v v = odd-even v
+
+odd-odd : ∀ v → odd (suc (v + v)) ≡ true
+odd-odd zero = refl
+odd-odd (suc v) rewrite +-suc′ v v = odd-odd v
+
+half-even : ∀ v → half (v + v) ≡ v
+half-even zero = refl
+half-even (suc v) rewrite +-suc′ v v = cong′ suc (half-even v)
+
+half-odd : ∀ v → half (suc (v + v)) ≡ v
+half-odd zero = refl
+half-odd (suc v) rewrite +-suc′ v v = cong′ suc (half-odd v)
+
+-- Reading a word's value back as bits returns the word.
+bits-value : ∀ {n} (w : Word n) → bits n (value w) ≡ w
+bits-value [] = refl
+bits-value (false ∷ w) rewrite odd-even (value w) | half-even (value w) =
+  cong′ (false ∷_) (bits-value w)
+bits-value (true ∷ w) rewrite odd-odd (value w) | half-odd (value w) =
+  cong′ (true ∷_) (bits-value w)
+
+-- The bucket of hash h in an array of 2^k entries, on n-bit words.
+bucket : (n k : ℕ) → ℕ → ℕ
+bucket n k h = value (land (bits n h) (ones k n))
+
+doubled-split : ∀ n k h → bucket n k h ≡ bucket n k (bucket n (suc k) h)
+doubled-split n k h =
+  sym′ (cong′ value
+    (trans′ (cong′ (λ w → land w (ones k n)) (bits-value (land (bits n h) (ones (suc k) n))))
+      (mask-mask k (bits n h))))
+
+-- So `Growth` holds for doubling masked arrays without its parameter
+-- assumed.
+module Doubling (n k : ℕ) = Growth (bucket n k) (bucket n (suc k)) (bucket n k) (doubled-split n k)
+
+doubling-bounded : ∀ n k limit cs j →
+  Doubling.Placed n k 0 cs → Doubling.Bounded n k limit cs →
+  Doubling.length n k (Doubling.grow n k cs j) ≤ limit
+doubling-bounded n k = Doubling.grow-bounded n k
+
+doubling-findable : ∀ n k h cs →
+  Doubling._∈∈_ n k h cs → Doubling._∈_ n k h (Doubling.grow n k cs (bucket n (suc k) h))
+doubling-findable n k = Doubling.grow-findable n k
