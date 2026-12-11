@@ -437,7 +437,16 @@ module Only where
         "not in scope: R";
       (* and a module is not a name. *)
       rejects ~modules "open import Rec using (Only)\n"
-        "the module does not export Only");
+        "the module does not export Only";
+      (* [hiding (module R)] leaves the name without its module, so an alias
+         of the same name is the only module [R]. *)
+      accepts ~modules
+        "open import Rec as R using (R) hiding (module R)\n\
+         y : ℕ\n\
+         y = R.Only.x\n";
+      rejects ~modules
+        "open import Rec using (R) hiding (module R)\nf : R → ℕ\nf r = R.n r\n"
+        "not in scope: R.n");
   it "should ensure that a name brought twice is ambiguous where it is used"
     (fun () ->
       let both = two_modules ^ "open A\nopen B\n" in

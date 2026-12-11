@@ -169,8 +169,12 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
       fail e item.name ("the module does not export " ^ name);
     name
   in
+  let hidden_modules =
+    List.map (fun (item : Parse.item) -> text e item.name) directive.hiding
+  in
   (* A name that is used or renamed takes the module of the same name with
-     it, if there is one; [module x] is the module alone. *)
+     it, if there is one, unless that module is hidden; [module x] is the
+     module alone. *)
   let add result (item : Parse.item) target fixity =
     let name = find item in
     if item.module_ then
@@ -193,8 +197,9 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
       | _ -> ());
       let result = Scope.add result target entry in
       match Scope.find_module contents [ name ] with
-      | Some inner -> Scope.add_module result [ target ] inner
-      | None -> result
+      | Some inner when not (List.mem name hidden_modules) ->
+          Scope.add_module result [ target ] inner
+      | _ -> result
   in
   let renamed =
     List.map
@@ -208,9 +213,6 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
       (fun (item : Parse.item) ->
         if item.module_ then None else Some (find item))
       directive.hiding
-  in
-  let hidden_modules =
-    List.map (fun (item : Parse.item) -> text e item.name) directive.hiding
   in
   List.iter
     (fun (item : Parse.item) -> if item.module_ then ignore (find item))

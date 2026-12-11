@@ -193,8 +193,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Base.agda:160:19: \
-            typing: the module does not export pos\n") );
+           ".x/fixtures/git/standard_library/src/Data/Integer/Properties.agda:1344:15: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
