@@ -1951,6 +1951,7 @@ let () =
           (suc a, fun x _ -> x + 1);
           (join one a, fun x _ -> max 1 x);
           (join one (suc a), fun x _ -> x + 1);
+          (join (suc one) a, fun x _ -> max 2 x);
           (join a b, max);
           (join b a, max);
           (join a (suc b), fun x y -> max x (y + 1));

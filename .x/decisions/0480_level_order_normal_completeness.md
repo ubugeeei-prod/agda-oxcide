@@ -44,3 +44,20 @@ accepts. The proof avoids both:
 - `cons (λ ()) none` where the index of the absurd lambda's domain comes
   from the constructor's result type. agx checks the argument before it
   learns that index.
+
+## Conformance tests
+
+Two executable tests compare `unify.ml` with the model's answers. They are
+conformance tests on finite samples, not refinement proofs.
+
+- `unify_test.ml`, "should compare open levels by their constants and
+  shifted variables", checks `sort_leq` and `convertible` on fourteen
+  levels in two variables, now including `a ⊔ 2`, against the order on
+  valuations where one variable at a time is large. The large value
+  exceeds every constant and offset in the sample, as `escape` requires.
+- `datatypes_test.ml`, "should fit index sorts with several variables as
+  the level order model", runs the index rule from commit `0119615e`
+  under `--without-K`. It accepts `a ⊔ b` in `b ⊔ a`, `a ⊔ 1` in `a ⊔ 2`,
+  and `a ⊔ b` in `suc a ⊔ b`, and rejects `a ⊔ 2` in `a ⊔ 1` and `a ⊔ b`
+  in `a`. Pinned Agda 2.8.0 gives the same answers, rejecting the last two
+  with `NotLeqSort`.

@@ -180,6 +180,35 @@ data Large : Set → Set₁ where
 data Vec (A : Set) : ℕ → Set where
   [] : Vec A zero
 |});
+  (* Conformance with LevelNormalCompleteness in core/unify.agda (records
+     0465 and 0480): on normal levels the index rule admits exactly the
+     sorts below the data sort in every environment, including sorts with
+     two variables or a variable and a constant. *)
+  it "should fit index sorts with several variables as the level order model"
+    (fun () ->
+      let without_k =
+        "{-# OPTIONS --without-K #-}\n\
+         open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)\n"
+      in
+      accepts ~options:without_k
+        {|
+data Swapped {a b} {A : Set (a ⊔ b)} (x : A) : A → Set (b ⊔ a) where
+  same : Swapped x x
+data Raised {a} {A : Set (a ⊔ lsuc lzero)} (x : A)
+  : A → Set (a ⊔ lsuc (lsuc lzero)) where
+  same : Raised x x
+data Shifted {a b} {A : Set (a ⊔ b)} (x : A) : A → Set (lsuc a ⊔ b) where
+  same : Shifted x x
+|};
+      rejects ~options:without_k
+        {|
+data Lowered {a} {A : Set (a ⊔ lsuc (lsuc lzero))} (x : A)
+  : A → Set (a ⊔ lsuc lzero) where
+|}
+        "does not fit in the datatype's sort";
+      rejects ~options:without_k
+        "data Dropped {a b} {A : Set (a ⊔ b)} (x : A) : A → Set a where\n"
+        "does not fit in the datatype's sort");
   it "should ensure that a signature can precede the constructors" (fun () ->
       accepts
         {|
