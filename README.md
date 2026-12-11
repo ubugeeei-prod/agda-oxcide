@@ -49,13 +49,13 @@ outcomes. [Run](.x/bench/history/2026_12_11_branch_coverage_dd5fbe1/README.md)
 
 Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 
-| Module and its imports | agx | Agda 2.8.0 |
+| Module and its imports | agx (s) | Agda 2.8.0 (s) |
 | --- | ---: | ---: |
-| `Data.Nat.Properties` | 412–424 ms | 43.01 s |
-| `Data.Fin.Properties` | 507 ms | 56.28 s |
-| `Data.Nat.DivMod` | 544 ms | 63.89 s |
-| `Data.List.Properties` | 659 ms | 75.47 s |
-| `Categories.Morphism` | 146 ms | 17.27 s |
+| `Data.Nat.Properties` | 0.41–0.42 | 43.01 |
+| `Data.Fin.Properties` | 0.51 | 56.28 |
+| `Data.Nat.DivMod` | 0.54 | 63.89 |
+| `Data.List.Properties` | 0.66 | 75.47 |
+| `Categories.Morphism` | 0.15 | 17.27 |
 
 Conditions, samples, and more workloads are in the
 [benchmark history](.x/bench/README.md).
