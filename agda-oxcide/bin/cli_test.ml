@@ -357,6 +357,98 @@ let () =
       (* The same library file is read once for several modules. *)
       let status, _ = check [ "--jobs"; "1"; "/w/W.agda"; "/w/W.agda" ] in
       equal_int ~expected:0 status);
+  it "should check an import from another library by each module's own options"
+    (fun () ->
+      (* Root.agda belongs to /c/c.agda-lib, which includes the directory of a
+         second library, /c/b/b.agda-lib, that owns Dep.agda. Each case gives
+         the flags of the two libraries, the pragma of Dep.agda, and the
+         verdict of pinned Agda 2.8.0 on the same files. *)
+      let check (root_flags, dep_flags, dep_pragma) =
+        let files =
+          [
+            ("/c/c.agda-lib", "name: c\ninclude: a b\n" ^ root_flags);
+            ("/c/a/Root.agda", "module Root where\nopen import Dep\n");
+            ("/c/b/b.agda-lib", "name: b\n" ^ dep_flags);
+            ("/c/b/Dep.agda", dep_pragma ^ "module Dep where\n");
+          ]
+        in
+        let directories =
+          [
+            ("/c", (None, [ "c.agda-lib" ]));
+            ("/c/a", (Some "/c", []));
+            ("/c/b", (Some "/c", [ "b.agda-lib" ]));
+          ]
+        in
+        let read : type a. a input -> limit:int -> (a, read_error) result =
+         fun input ~limit:_ ->
+          match input with
+          | Stdin -> Error (Io_error "unexpected standard input")
+          | File path -> (
+              match List.assoc_opt path files with
+              | Some text -> Ok (Source.of_string text)
+              | None -> Error (Io_error "missing in-memory file"))
+          | Import path ->
+              Ok (Option.map Source.of_string (List.assoc_opt path files))
+          | Directory path ->
+              Ok
+                (Option.map
+                   (fun (parent, library_files) ->
+                     { Agda_lib.path; parent; library_files })
+                   (List.assoc_opt path directories))
+        in
+        let out = Buffer.create 128 in
+        let console = console (fun _ text -> Buffer.add_string out text) in
+        let status =
+          Cli.run ~reader:{ read } ~console
+            [|
+              "agx";
+              "check";
+              "--diagnostics";
+              "compact";
+              "--color";
+              "never";
+              "/c/a/Root.agda";
+            |]
+        in
+        (status, Buffer.contents out)
+      in
+      let accepts case =
+        let status, output = check case in
+        equal_string ~expected:"checked /c/a/Root.agda (0 definitions)\n" output;
+        equal_int ~expected:0 status
+      in
+      let rejects case fragment =
+        let status, output = check case in
+        require (Test.contains output fragment) output;
+        equal_int ~expected:1 status
+      in
+      let safe = "flags: --safe\n" and prop = "flags: --prop\n" in
+      rejects (safe, "", "")
+        "[CoInfectiveImport] Importing module Dep not using the --safe flag";
+      accepts (safe, safe, "");
+      accepts ("", safe, "");
+      (* Dep's own pragma supplies what its library leaves out. *)
+      accepts (safe, "", "{-# OPTIONS --safe #-}\n");
+      rejects ("", prop, "")
+        "[InfectiveImport] Importing module Dep using the --prop flag";
+      accepts (prop, "", "");
+      (* Dep's pragma comes after its library's flags and takes --prop back. *)
+      accepts ("", prop, "{-# OPTIONS --no-prop #-}\n");
+      rejects
+        ( "flags: --without-K\n",
+          "flags: --without-K\n",
+          "{-# OPTIONS --with-K #-}\n" )
+        "[CoInfectiveImport] Importing module Dep not using the --without-K";
+      (* --safe is checked after the flags and after each pragma, in either
+         order. *)
+      rejects
+        ("", safe, "{-# OPTIONS --allow-unsolved-metas #-}\n")
+        "[SafeFlagPragma] The --safe mode does not allow OPTIONS pragma \
+         --allow-unsolved-metas";
+      rejects
+        ("", "flags: --allow-unsolved-metas\n", "{-# OPTIONS --safe #-}\n")
+        "[SafeFlagPragma] The --safe mode does not allow OPTIONS pragma \
+         --allow-unsolved-metas");
   it "should report an output failure as an I/O error" (fun () ->
       let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
       let err = Buffer.create 32 in
