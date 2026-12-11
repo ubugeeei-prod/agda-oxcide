@@ -208,6 +208,10 @@ let rec expression output depth role (value : Parse.expr) =
     node kind;
     nested "body" body
   in
+  let field (name, body) =
+    token_ref output (depth + 1) "field" name;
+    expression output (depth + 2) "value" body
+  in
   match value.form with
   | Ident -> node "ident"
   | Literal -> node "literal"
@@ -261,17 +265,13 @@ let rec expression output depth role (value : Parse.expr) =
   | Absurd -> node "absurd"
   | Record_expr fields ->
       node "record_expr";
-      List.iter
-        (fun (name, body) ->
-          token_ref output (depth + 1) "field" name;
-          expression output (depth + 2) "value" body)
-        fields
+      List.iter field fields
+  | Record_update (original, fields) ->
+      node "record_update";
+      nested "base" original;
+      List.iter field fields
   | Record_from_modules (fields, modules) ->
       node "record_expr";
-      let field (name, body) =
-        token_ref output (depth + 1) "field" name;
-        expression output (depth + 2) "value" body
-      in
       let module_fields (entry : Parse.module_assignment) =
         row output (depth + 1) "module_fields";
         expression output (depth + 2) "module" entry.module_name;

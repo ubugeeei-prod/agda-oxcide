@@ -1010,8 +1010,8 @@ let check_unused_record_fields e = function
 
 (* A record expression, checked field by field in declaration order.
    Explicit assignments take precedence over fields supplied by a module. *)
-let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
-    expected =
+let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
+    fields modules expected =
   let module_field name =
     let rec find found = function
       | [] -> found
@@ -1033,6 +1033,15 @@ let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
   let check_field domain = function
     | Written_field value -> check e ctx value domain
     | Module_field (token, member) -> check_member e ctx token member domain
+  in
+  let missing_field (binder : binder) projection domain =
+    match (inherit_field, binder.visibility) with
+    | Some inherited, Explicit -> inherited projection domain
+    | Some _, Instance ->
+        Instances.resolve e ctx expr.first ~irrelevant:binder.irrelevant domain
+    | _ ->
+        Core.set_origin e.core expr.first;
+        typed_meta e ctx expr.first domain
   in
   match Core.force e.core expected with
   | VDef (data, spine) -> (
@@ -1062,17 +1071,17 @@ let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
                       e.erasing <- e.erasing + 1;
                       ignore (check_field domain value);
                       e.erasing <- e.erasing - 1
+                  | None when Option.is_some inherit_field ->
+                      ignore (missing_field binder projection domain)
                   | None -> ());
                   term := App (!term, Def Core.erased);
                   type_ :=
                     Core.instantiate e.core closure (VDef (Core.erased, []))
-              | VPi (_, domain, closure), value ->
+              | VPi (binder, domain, closure), value ->
                   let checked =
                     match value with
                     | Some value -> check_field domain value
-                    | None ->
-                        Core.set_origin e.core expr.first;
-                        typed_meta e ctx expr.first domain
+                    | None -> missing_field binder projection domain
                   in
                   term := App (!term, checked);
                   type_ := Core.instantiate e.core closure (eval e ctx checked)

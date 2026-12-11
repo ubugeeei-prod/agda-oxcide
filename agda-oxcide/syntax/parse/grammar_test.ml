@@ -166,6 +166,31 @@ let () =
       match atom "record { a = x ; b = y }" with
       | Concrete.Record_expr [ _; _ ] -> ()
       | _ -> fail "record");
+  it "should keep a record update base and its field assignments" (fun () ->
+      let cursor = cursor "record (make x) { first = y ; second = z }" in
+      let update = Grammar.expression cursor in
+      (match update.form with
+      | Concrete.Record_update (original, [ (first, _); (second, _) ]) ->
+          equal_string ~expected:"(make x)"
+            (Concrete.name_text cursor.tokens original);
+          equal_string ~expected:"first" (Lex.text cursor.tokens first);
+          equal_string ~expected:"second" (Lex.text cursor.tokens second)
+      | _ -> fail "the update did not retain its base and fields");
+      (match (expression "record old {}").form with
+      | Concrete.Record_update ({ form = Ident; _ }, []) -> ()
+      | _ -> fail "the update did not keep the empty field list");
+      rejects "record make x { a = y }" "expected left_brace";
+      rejects "record old { Fields }" "expected a field assignment";
+      rejects "record old { R.a = y }" "expected an unqualified field name");
+  it "should bound nesting through record update bases" (fun () ->
+      let tokens =
+        Lex.scan (Source.of_string "record (record (record old {}) {}) {}")
+      in
+      let parse max_depth = Grammar.atom (Cursor.cursor_of ~max_depth tokens) in
+      ignore (parse 32);
+      match parse 3 with
+      | _ -> fail "a record update exceeded its depth limit"
+      | exception Concrete.Resource_exhausted -> ());
   it "should preserve instance visibility and the original delimiters"
     (fun () ->
       let parse text expected =

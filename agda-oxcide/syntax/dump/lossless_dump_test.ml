@@ -239,6 +239,7 @@ idiomatic = ⦇ f x ⦈
 goal = ?
 
 syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B
+updated = record (make x) { first = y }
 |}
       in
       Snap.check ~file:".snap/structured_syntax.snap"

@@ -106,8 +106,8 @@ let cases =
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda:353:27: \
-            syntax: unsupported syntax: record update expression\n") );
+           ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:134:29: \
+            typing: expected right_paren\n") );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
@@ -228,6 +228,9 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Relation/Binary/Properties/StrictTotalOrder.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 111) );
+    ( ".x/fixtures/git/standard_library/src/Text/Regex/Base.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 35) );
     ("agda-oxcide/semantics/elab/binders.agda", [], Check (Ok 25));
     ( ".x/fixtures/git/standard_library/src/Data/List/Kleene/AsList.agda",
       [ ".x/fixtures/git/standard_library/src" ],

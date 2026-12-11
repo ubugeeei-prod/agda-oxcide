@@ -703,6 +703,139 @@ b = refl
       rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
       rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type");
 
+  it "should infer and check updates without changing record parameters"
+    (fun () ->
+      accepts
+        {|
+record Pair (A : Set) : Set where
+  field first second : A
+
+make : ℕ → Pair ℕ
+make n = record { first = n ; second = 7 }
+
+edit : Pair ℕ → Pair ℕ
+edit old = record (record old {}) { first = Pair.second old }
+
+from-expected : Pair ℕ
+from-expected = record (record { first = 1 ; second = 2 }) { second = 3 }
+
+inferred = record (make 3) { first = 5 }
+
+changed : Pair.first inferred ≡ 5
+changed = refl
+
+retained : Pair.second inferred ≡ 7
+retained = refl
+
+outer-scope : Pair.first (edit (make 4)) ≡ 7
+outer-scope = refl
+
+base-literal : Pair.first from-expected ≡ 1
+base-literal = refl
+|});
+  it "should recheck inherited fields and infer new hidden fields" (fun () ->
+      let sized =
+        {|
+data Size : ℕ → Set where
+  here : (n : ℕ) → Size n
+
+record Sized : Set where
+  field
+    {length} : ℕ
+    size : Size length
+
+original : Sized
+original = record { size = here 2 }
+|}
+      in
+      accepts
+        (sized
+       ^ {|
+short : Sized
+short = record original { size = here 1 }
+
+updated-index : Sized.length short ≡ 1
+updated-index = refl
+|}
+        );
+      rejects
+        (sized ^ "bad : Sized\nbad = record original { length = 1 }\n")
+        "!=<");
+  it "should infer a fresh instance for an omitted instance field" (fun () ->
+      let box =
+        {|
+record Box : Set where
+  constructor box
+  field
+    ⦃ hidden ⦄ : ℕ
+    value : ℕ
+
+old : Box
+old = box ⦃ 2 ⦄ 3
+|}
+      in
+      accepts
+        (box
+       ^ {|
+instance
+  chosen : ℕ
+  chosen = 1
+
+edit : Box
+edit = record old { value = 4 }
+
+inferred-instance : Box.hidden edit ≡ 1
+inferred-instance = refl
+|}
+        );
+      rejects
+        (box ^ "bad : Box\nbad = record old { value = 4 }\n")
+        "no instance found");
+  it "should check omitted irrelevant fields in an update" (fun () ->
+      let box field =
+        "data Empty : Set where\nrecord Box : Set where\n  field\n    " ^ field
+        ^ " : Empty\n    value : ℕ\n"
+      in
+      let edit fields = "edit : Box → Box\nedit old = record old " ^ fields in
+      rejects
+        (box ".erased" ^ edit "{ value = 4 }\n")
+        "projection of an irrelevant field";
+      rejects (box ".{erased}" ^ edit "{ value = 4 }\n") "unsolved metavariable");
+  it "should check termination through the base of a record update" (fun () ->
+      let box = "record Box : Set where\n  field first second : ℕ\n" in
+      accepts
+        (box
+       ^ {|
+loop : ℕ → Box
+loop zero = record { first = 1 ; second = 2 }
+loop (suc n) = record (loop n) { first = n }
+
+computes : Box.second (loop 2) ≡ 2
+computes = refl
+|}
+        );
+      rejects
+        (box ^ "loop : Box\nloop = record loop {}\n")
+        "termination checking failed");
+  it "should require a valid base and distinct unqualified field names"
+    (fun () ->
+      let box =
+        {|
+record Box (A : Set) : Set where
+  field value : A
+
+old : Box ℕ
+old = record { value = 1 }
+|}
+      in
+      rejects
+        (box ^ "bad : Box Bool\nbad = record old { value = true }\n")
+        "!=<";
+      rejects (box ^ "bad : Box ℕ\nbad = record 0 { value = 2 }\n") "!=<";
+      rejects (box ^ "bad = record 0 {}\n") "is not a record type";
+      rejects (box ^ "bad = record old { other = 2 }\n") "not a field";
+      rejects (box ^ "bad = record old { value = 2 ; value = 3 }\n") "duplicate");
+
   it "should infer a qualified record and check its dependent fields" (fun () ->
       accepts
         {|

@@ -25,6 +25,7 @@ and form =
   | Absurd
   | Record_expr of (int * expr) list
   | Record_from_modules of (int * expr) list * module_assignment list
+  | Record_update of expr * (int * expr) list
   | Ellipsis
   (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
   | Idiom of expr

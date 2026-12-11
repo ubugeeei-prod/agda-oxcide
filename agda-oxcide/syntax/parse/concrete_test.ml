@@ -50,6 +50,9 @@ let () =
         | Concrete.Lambda (_, body) | Concrete.Pi (_, body) -> inside body
         | Concrete.Record_expr fields ->
             List.iter (fun (_, value) -> inside value) fields
+        | Concrete.Record_update (original, fields) ->
+            inside original;
+            List.iter (fun (_, value) -> inside value) fields
         | Concrete.Record_from_modules (fields, modules) ->
             List.iter (fun (_, value) -> inside value) fields;
             List.iter
@@ -71,6 +74,7 @@ let () =
           "f : {x y : A} → (g (h x) y ≡ z) → .(w : B) → C";
           "f : ∀ {n} m → P (λ k → k + m) n";
           "f : R (record { a = x ; b = y z })";
+          "f : R (record (make x) { a = y z })";
           "f : {@0 A : Set} → @erased {{ A }} → A";
         ]);
   it "should ensure that declarations point at their first token" (fun () ->

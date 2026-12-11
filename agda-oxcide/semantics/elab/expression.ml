@@ -108,6 +108,8 @@ let rec check e ctx (expr : Parse.expr) expected =
               record_expression e ctx expr fields [] expected
           | Parse.Record_from_modules (fields, modules) ->
               record_expression e ctx expr fields modules expected
+          | Parse.Record_update (original, fields) ->
+              check_record_update e ctx expr original fields expected
           | Parse.Ident | Parse.Raw_app _ ->
               check_tree e ctx (tree_of e ctx expr) expected
           | _ ->
@@ -329,6 +331,8 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Record_expr fields -> infer_record_expression e ctx expr fields []
   | Parse.Record_from_modules (fields, modules) ->
       infer_record_expression e ctx expr fields modules
+  | Parse.Record_update (original, fields) ->
+      infer_record_update e ctx expr original fields
   | Parse.Braces _ | Parse.Double_braces _ | Parse.Named _ ->
       fail e expr.first "a hidden argument is not expected here"
   | Parse.Dot _ | Parse.As _ | Parse.Absurd | Parse.Ellipsis ->
@@ -844,6 +848,58 @@ and infer_record_expression e ctx (expr : Parse.expr) fields modules =
   let type_ = infer_record_type e ctx expr.first fields in
   (construct_record e ctx expr fields modules type_, type_)
 
+and check_record_update e ctx (expr : Parse.expr) original fields expected =
+  match expected with
+  | VFlex _ | VBlocked _ ->
+      let term, inferred = infer_record_update e ctx expr original fields in
+      unify e ctx expr.first inferred expected;
+      term
+  | _ ->
+      let original = check e ctx original expected in
+      update_record e ctx expr fields original expected
+
+and infer_record_update e ctx expr original fields =
+  let term, type_ = infer e ctx original in
+  let term, type_ = insert_implicit e ctx term type_ in
+  (update_record e ctx expr fields term type_, type_)
+
+and update_record e ctx (expr : Parse.expr) fields original type_ =
+  let construct ctx slot =
+    let inherit_field projection expected =
+      let head ctx =
+        let record = Var (ctx.level - 1 - slot) in
+        let term, type_ =
+          postfix_projection e ctx expr.first record type_ projection
+        in
+        Head_term (term, type_)
+      in
+      check_record_operand e ctx expr.first head expected
+    in
+    check_record ~inherit_field ~check ~check_member:check_record_member e ctx
+      expr fields [] type_
+  in
+  match original with
+  | Var index -> construct ctx (ctx.level - 1 - index)
+  | _ ->
+      (* Bind the original once and make the let visible to term checking
+         and termination through a typed auxiliary. *)
+      let inner =
+        define e ctx "" (Core.explicit "") type_ (eval e ctx original)
+      in
+      let body = construct inner ctx.level in
+      e.auxiliaries <- e.auxiliaries + 1;
+      let name = Printf.sprintf "update-%d" e.auxiliaries in
+      let id = add_function e ctx name (quote e ctx type_) in
+      let rec bind_prefix count tree =
+        if count = 0 then tree else bind_prefix (count - 1) (Bind tree)
+      in
+      install e id (bind_prefix ctx.level (Bound (original, Body body)));
+      e.group <- (id, expr.first) :: e.group;
+      (match e.generalizing with
+      | Some generalizing -> capture_reference generalizing id
+      | None -> ());
+      fst (global_reference e ctx id ctx.level)
+
 and construct_record e ctx expr fields modules type_ =
   let modules = List.map (record_module e ctx) modules in
   check_record ~check ~check_member:check_record_member e ctx expr fields
@@ -864,17 +920,21 @@ and record_module e ctx (entry : Parse.module_assignment) =
       fail e token ("no module " ^ Parse.name_text e.tokens name ^ " in scope")
 
 and check_record_member e ctx token member expected =
+  check_record_operand e ctx token
+    (fun ctx -> head_of_entity e ctx token member)
+    expected
+
+and check_record_operand e ctx token head expected =
   match Core.force e.core expected with
   | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
       let inner = bind e ctx "" binder domain in
       let result = Core.instantiate e.core closure (VRigid (ctx.level, [])) in
-      Lam (binder, check_record_member e inner token member result)
+      Lam (binder, check_record_operand e inner token head result)
   | expected ->
-      let head = head_of_entity e ctx token member in
       let origin =
         Mixfix.Leaf { Parse.first = token; last = token; form = Ident }
       in
-      check_application_head e ctx origin token head [] expected
+      check_application_head e ctx origin token (head ctx) [] expected
 
 let resolve_constructor e obligation =
   let ctx = obligation.constructor_ctx in

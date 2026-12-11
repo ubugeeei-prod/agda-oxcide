@@ -676,42 +676,51 @@ and atom cursor =
           if not (starts_atom cursor) then fail cursor "expected a dotted term";
           let inner = atom cursor in
           node cursor first (Dot inner))
-    | Lex.Keyword when word cursor "record" ->
-        ignore (take cursor);
-        if kind cursor <> Lex.Left_brace then
-          unsupported cursor "record update expression";
-        ignore (take cursor);
-        let fields = ref [] in
-        let modules = ref [] in
-        while kind cursor <> Lex.Right_brace do
-          if kind cursor <> Lex.Name then
-            fail cursor "expected a record field or module name";
-          (if raw_kind cursor (cursor.position + 1) = Lex.Equals then (
-             let field = take cursor in
-             expect cursor Lex.Equals;
-             let value = expression cursor in
-             fields := (field, value) :: !fields)
-           else
-             let name = qualified_name cursor in
-             if kind cursor = Lex.Equals then
-               fail_at name.first "expected an unqualified field name";
-             let arguments = module_arguments cursor in
-             let directive = Directives.directive cursor in
-             modules := { module_name = name; arguments; directive } :: !modules);
-          if kind cursor <> Lex.Right_brace then expect cursor Lex.Semicolon
-        done;
-        ignore (take cursor);
-        let fields = List.rev !fields in
-        let form =
-          match !modules with
-          | [] -> Record_expr fields
-          | modules -> Record_from_modules (fields, List.rev modules)
-        in
-        node cursor first form
+    | Lex.Keyword when word cursor "record" -> record cursor first
     | _ -> fail cursor "expected an expression"
   in
   leave cursor;
   result
+
+and record cursor first =
+  ignore (take cursor);
+  let base =
+    match kind cursor with
+    | Lex.Left_brace -> None
+    | Lex.Left_instance -> fail cursor "expected a record update base"
+    | _ -> Some (atom cursor)
+  in
+  expect cursor Lex.Left_brace;
+  let fields = ref [] in
+  let modules = ref [] in
+  while kind cursor <> Lex.Right_brace do
+    if kind cursor <> Lex.Name then
+      fail cursor "expected a record field or module name";
+    (if raw_kind cursor (cursor.position + 1) = Lex.Equals then (
+       let field = take cursor in
+       expect cursor Lex.Equals;
+       let value = expression cursor in
+       fields := (field, value) :: !fields)
+     else
+       let name = qualified_name cursor in
+       if kind cursor = Lex.Equals then
+         fail_at name.first "expected an unqualified field name";
+       if Option.is_some base then
+         fail_at name.first "expected a field assignment in a record update";
+       let arguments = module_arguments cursor in
+       let directive = Directives.directive cursor in
+       modules := { module_name = name; arguments; directive } :: !modules);
+    if kind cursor <> Lex.Right_brace then expect cursor Lex.Semicolon
+  done;
+  ignore (take cursor);
+  let fields = List.rev !fields in
+  let form =
+    match (base, !modules) with
+    | Some original, _ -> Record_update (original, fields)
+    | None, [] -> Record_expr fields
+    | None, modules -> Record_from_modules (fields, List.rev modules)
+  in
+  node cursor first form
 
 and braced cursor =
   let first = token_at cursor cursor.position in

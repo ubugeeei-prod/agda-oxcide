@@ -137,3 +137,12 @@
     notation 665..666
     notation 667..668
     notation 669..670
+  clause anchor 671..678
+    lhs/ident 671..678
+    rhs/record_update 681..710
+      base/paren 688..696
+        body/raw_app 689..695
+          argument/ident 689..693
+          argument/ident 694..695
+      field 699..704
+        value/ident 707..708
