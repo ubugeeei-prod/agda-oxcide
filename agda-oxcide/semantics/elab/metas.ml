@@ -428,14 +428,18 @@ let adopt_record_fields e ~covered obligation solution =
         | _ -> ())
     | VFlex (meta, _), _ -> (
         (* A metavariable with an obligation already has a type, such as
-           the [Set a] of a generalized [A]. *)
+           the [Set a] of a generalized [A]. That obligation may come from
+           an enclosing context, as a generalized variable's comes from
+           outside the signature's binders: its type is still the type of
+           the same metavariable application. *)
         match Hashtbl.find_opt covered meta with
         | Some other
-          when other.obligation_ctx.level = obligation.obligation_ctx.level
-               && Core.equal_terms
-                    (Core.quote e.core other.obligation_ctx.level value)
-                    (Core.quote e.core other.obligation_ctx.level
-                       other.obligation_meta) ->
+          when other.obligation_ctx.level <= obligation.obligation_ctx.level
+               &&
+               let level = obligation.obligation_ctx.level in
+               Core.equal_terms
+                 (Core.quote e.core level value)
+                 (Core.quote e.core level other.obligation_meta) ->
             unify e obligation.obligation_ctx obligation.obligation_token
               other.obligation_type expected
         | _ -> ())

@@ -1291,6 +1291,74 @@ module _ {a} {B : Set a} (S : B → B → Set) where
         (definitions
        ^ "postulate\n  A : Set\n  P : A → A\n\nT : Set\nT = ∃⟨ P ⟩\n")
         "!=<");
+  it "should compare an inverted field with an outer variable's type" (fun () ->
+      (* As [Data.List.Fresh]'s [∀[ R ⇒ S on f ]]: inverting [Arrows]
+         solves a field of [_as] under the binder [x] with the metavariable
+         of the generalized [R.A], made outside it. Its type [Set R.a]
+         fixes the level field of [_ls]. *)
+      let definitions =
+        {|
+open import Agda.Primitive
+open import Agda.Builtin.Sigma
+
+record ⊤ {ℓ : Level} : Set ℓ where
+  constructor tt
+
+_×_ : ∀ {a b} → Set a → Set b → Set (a ⊔ b)
+A × B = Σ A (λ _ → B)
+
+Levels : ℕ → Set
+Levels zero = ⊤
+Levels (suc n) = Level × Levels n
+
+⨆ : ∀ n → Levels n → Level
+⨆ zero _ = lzero
+⨆ (suc n) (l , ls) = l ⊔ ⨆ n ls
+
+Sets : ∀ n (ls : Levels n) → Set (lsuc (⨆ n ls))
+Sets zero _ = ⊤
+Sets (suc n) (l , ls) = Set l × Sets n ls
+
+Arrows : ∀ n {r ls} → Sets n ls → Set r → Set (r ⊔ ⨆ n ls)
+Arrows zero _ b = b
+Arrows (suc n) (a , as) b = a → Arrows n as b
+
+postulate
+  ∀[_] : ∀ {n ls r} {as : Sets n ls} → Arrows n as (Set r) →
+         Set (lsuc r ⊔ ⨆ n ls)
+
+Rel : ∀ {a} → Set a → (ℓ : Level) → Set (a ⊔ lsuc ℓ)
+Rel A ℓ = A → A → Set ℓ
+
+|}
+      in
+      accepts
+        (definitions
+       ^ {|private
+  variable
+    a r : Level
+    A : Set a
+    R : Rel A r
+
+h : (x : A) → ∀[ R ] → Set
+h x all = ⊤
+
+module _ (x : A) (all : ∀[ R ]) where
+  g : Set
+  g = ⊤
+|}
+        );
+      rejects
+        (definitions
+       ^ "postulate\n\
+         \  N : Set\n\n\
+          private\n\
+         \  variable\n\
+         \    A : Set\n\
+         \    P : A → N\n\n\
+          h : (x : A) → ∀[ P ] → Set\n\
+          h x all = ⊤\n")
+        "!=<");
   it "should expand a projected record metavariable" (fun () ->
       (* After [Product 1], the last clause sees [n] as a successor, so
          [Sets n _ls] unfolds to the projections [_ls .fst] and
