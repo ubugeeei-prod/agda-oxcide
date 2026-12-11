@@ -92,3 +92,17 @@ and `anything`, the survivors the model computes for the table
 follows declaration order for these postulates, and the counterexample is
 observable in pinned Agda. This is a conformance test on six programs, not
 a refinement proof about `instances.ml`.
+
+## Differential test
+
+`resolve_overlap` now delegates its insertion step to
+`insert_overlapping`, which takes the overlap relation and the
+overlapping flag as arguments. The `instances_test.ml` case "should
+resolve every small overlap relation as the insertion model does"
+compares it with a clause-by-clause OCaml transcription of
+`OverlapInsertion.resolve`. It covers all 1,901,462 irreflexive,
+asymmetric relations and flag assignments on up to five candidates, and
+so every declaration order of those candidates. Three hand-made mutants
+of `insert_overlapping` fail the instances tests. This is an exhaustive
+executable comparison on small inputs, not a refinement proof. The
+transcription is checked against the Agda model by reading only.

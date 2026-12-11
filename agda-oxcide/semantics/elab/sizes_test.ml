@@ -40,6 +40,24 @@ data Conat (i : Size) : Set where
   suc  : Thunk Conat i → Conat i
 |}
   in
+  it "should relate sizes as the size constraint model does" (fun () ->
+      (* [SizeConstraints] in unify.agda (decision 0527): ∞ < ∞ holds,
+         i < ↑ i holds, and i < i does not, since a size variable may be
+         finite. Pinned Agda 2.8.0 gives the same answers. *)
+      let sizes = "open import Agda.Builtin.Size\n" in
+      accepts ~options:sized
+        (sizes
+       ^ "below : Size< ∞\n\
+          below = ∞\n\
+          smaller : (i : Size) → Size< (↑ i)\n\
+          smaller i = i\n");
+      accepts ~options:sized (naturals ^ "two : SNat _\ntwo = suc (suc zero)\n");
+      rejects ~options:sized
+        (sizes ^ "self : (i : Size) → Size< i\nself i = i\n")
+        "Size< i";
+      rejects ~options:sized
+        (naturals ^ "loop : ∀ {i} → SNat i → SNat ∞\nloop x = suc (loop x)\n")
+        "termination checking failed");
   it "should ensure that the size builtins need --sized-types" (fun () ->
       rejects "{-# BUILTIN SIZEUNIV SizeUniv #-}\n" "--sized-types needed";
       rejects "open import Agda.Builtin.Size\n" "InfectiveImport";

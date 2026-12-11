@@ -57,6 +57,22 @@ With `{-# OPTIONS --sized-types #-}` and `Agda.Builtin.Size`, pinned Agda
 agx reports `module not found: Agda.Builtin.Size` for all of them at
 this commit, so none is wrongly accepted.
 
+## Conformance after sized types landed
+
+After [`0535_sized_types`](0535_sized_types.md), agx agrees with pinned
+Agda on the first five programs above. The case "should relate sizes as
+the size constraint model does" in
+[`sizes_test.ml`](../../agda-oxcide/semantics/elab/sizes_test.ml) checks
+them.
+
+agx wrongly accepts one program that Agda rejects:
+`wf i j = acc (wf j)` at `∀ i → (j : Size< i) → Acc j`, for
+`data Acc (i : Size) : Set where acc : ((j : Size< i) → Acc j) → Acc i`.
+Agda reports a termination error at `wf j`. agx accepts it, and with
+`stuck (acc f) = stuck (f ∞)` at `Acc ∞ → ⊥` it derives `⊥` from
+`stuck (wf (↑ ∞) ∞)`. This is the `∞<∞` and `∞-inaccessible` situation
+of the model. It was reported to the main lane for the sized lane.
+
 ## Scope
 
 This is a specification proof about the model. It does not model size
