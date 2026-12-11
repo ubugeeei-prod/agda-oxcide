@@ -432,7 +432,8 @@ let rec words options = function
             ("Option error: option `" ^ word ^ "' requires an argument "
             ^ Option.get (with_argument long))
       | argument, rest -> words (take_argument options long argument) rest)
-  | word :: _ when String.starts_with ~prefix:"-" word ->
+  (* A lone dash is no option, as in Agda's [getOpt]. *)
+  | word :: _ when String.length word > 1 && word.[0] = '-' ->
       Error ("Unrecognized option: " ^ word)
   | word :: _ -> Error ("Bad option in pragma: " ^ word)
 

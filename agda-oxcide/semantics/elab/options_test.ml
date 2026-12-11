@@ -35,6 +35,16 @@ let () =
         (error [ "--no-safe" ]);
       assert_eq ~expected:(Some "Unrecognized option: -x") (error [ "-x" ]);
       assert_eq ~expected:(Some "Bad option in pragma: foo") (error [ "foo" ]);
+      assert_eq ~expected:(Some "Bad option in pragma: -") (error [ "-" ]);
+      assert_eq
+        ~expected:(Some "Option error: option `-W' requires an argument FLAG")
+        (error [ "-W" ]);
+      assert_eq
+        ~expected:(Some "Option error: option `-v' requires an argument N")
+        (error [ "-v" ]);
+      assert_eq
+        ~expected:(Some "Option error: option `--no-flat-split' is ambiguous")
+        (error [ "--no-flat-split" ]);
       assert_eq ~expected:(Some "Option --no-coverage-check has been removed")
         (error [ "--no-coverage-check" ]);
       assert_eq
@@ -69,6 +79,16 @@ let () =
       assert_eq ~expected:true
         (Option.is_some (unsafe [ "--safe --with-K --cubical-compatible" ]));
       assert_eq ~expected:None (unsafe [ "--safe --without-K --with-K" ]);
+      (* Large indices are unsafe with forced-argument recursion, which is on
+         by default. *)
+      assert_eq
+        ~expected:
+          (Some
+             "[SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas \
+              --large-indices and --forced-argument-recursion")
+        (unsafe [ "--safe --large-indices" ]);
+      assert_eq ~expected:None
+        (unsafe [ "--safe --large-indices --no-forced-argument-recursion" ]);
       assert_eq ~expected:None
         (unsafe [ "--safe --no-termination-check --termination-check" ]);
       assert_eq
@@ -139,6 +159,32 @@ let () =
       assert_eq ~expected:None (unsupported [ "--cubical" ]);
       assert_eq ~expected:None (unsupported [ "--erased-cubical --two-level" ]);
       assert_eq ~expected:(Some "--two-level") (unsupported [ "--two-level" ]);
+      (* Pinned Agda 2.8.0 accepts each of these; their effects are not
+         implemented. *)
+      assert_eq ~expected:(Some "--confluence-check")
+        (unsupported [ "--confluence-check" ]);
+      assert_eq ~expected:(Some "--local-confluence-check")
+        (unsupported [ "--local-confluence-check" ]);
+      assert_eq ~expected:None
+        (unsupported
+           [
+             "--local-confluence-check --confluence-check --no-confluence-check";
+           ]);
+      assert_eq ~expected:(Some "--no-syntactic-equality")
+        (unsupported [ "--no-syntactic-equality" ]);
+      assert_eq ~expected:(Some "--syntactic-equality")
+        (unsupported [ "--syntactic-equality" ]);
+      assert_eq ~expected:(Some "--syntactic-equality=3")
+        (unsupported [ "--syntactic-equality=3" ]);
+      assert_eq ~expected:(Some "--profile") (unsupported [ "--profile=all" ]);
+      assert_eq ~expected:(Some "--verbose") (unsupported [ "-v 3" ]);
+      assert_eq ~expected:(Some "--verbose") (unsupported [ "-v3" ]);
+      (* Options that imply another are named by what they imply. *)
+      assert_eq ~expected:(Some "--erasure")
+        (unsupported [ "--erase-record-parameters" ]);
+      assert_eq ~expected:(Some "--cohesion") (unsupported [ "--flat-split" ]);
+      assert_eq ~expected:(Some "--no-require-unique-meta-solutions")
+        (unsupported [ "--no-require-unique-meta-solutions" ]);
       assert_eq ~expected:None (unsupported [ "--instance-search-depth 10" ]);
       assert_eq ~expected:None (unsupported [ "--no-qualified-instances" ]);
       assert_eq ~expected:(Some "--instance-search-depth")
@@ -175,6 +221,12 @@ let () =
         (import [ "--cubical-compatible" ] [ "--without-K" ]);
       (* With K on both sides and without --safe, --cubical-compatible does
          not spread. *)
+      assert_eq
+        ~expected:
+          (Some
+             "[CoInfectiveImport] Importing module M not using the --without-K \
+              flag from a module which does.")
+        (import [ "--cubical-compatible" ] []);
       assert_eq ~expected:None (import [ "--cubical-compatible --with-K" ] []);
       assert_eq
         ~expected:
