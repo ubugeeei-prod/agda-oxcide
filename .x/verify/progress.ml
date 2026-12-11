@@ -166,7 +166,8 @@ let fail progress =
   clear progress;
   progress.write (paint progress "1;31" ("✗ " ^ progress.label) ^ "\n")
 
-let diagnostic_markers = [ "Error:"; "Fatal error:"; "error:"; "error[" ]
+let diagnostic_markers =
+  [ "Error:"; "Error ("; "Fatal error:"; "error:"; "error["; "error · " ]
 
 let diagnostic_offset text =
   let length = String.length text in

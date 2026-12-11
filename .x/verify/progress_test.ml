@@ -168,6 +168,25 @@ let () =
       equal_string ~expected:"error: invalid target\n"
         (Progress.failure_excerpt ~limit:80 ~stdout:"error: invalid target\n"
            ~stderr:warnings));
+  it "should keep compiler warnings promoted to errors in compact output"
+    (fun () ->
+      let diagnostic =
+        "Error (warning 9 [missing-record-field-pattern]): missing fields\n"
+      in
+      let command = "(cd _build/default && ocamlopt " ^ String.make 8192 'x' in
+      let stderr =
+        "File \"package/entry.ml\", lines 19-22:\n" ^ diagnostic ^ command
+      in
+      equal_string ~expected:diagnostic
+        (Progress.failure_excerpt ~limit:(String.length diagnostic) ~stdout:""
+           ~stderr));
+  it "should keep the rich checker diagnostic ahead of later activity"
+    (fun () ->
+      let diagnostic = "error · typing: unsolved goal\n" in
+      let stdout = "Checking import\n" ^ diagnostic ^ String.make 8192 'x' in
+      equal_string ~expected:diagnostic
+        (Progress.failure_excerpt ~limit:(String.length diagnostic) ~stdout
+           ~stderr:"Repeated progress"));
   it "should bound excerpts without splitting UTF-8 code points" (fun () ->
       equal_string ~expected:"seconderr"
         (Progress.failure_excerpt ~limit:9 ~stdout:"first\nsecond" ~stderr:"err");

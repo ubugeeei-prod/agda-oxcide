@@ -6,6 +6,7 @@ open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 
 data Color : Set where
   auto always never : Color
@@ -80,3 +81,23 @@ excerpt-bounded : ∀ {A : Set} n (xs : List A) → length (take n xs) ≤ n
 excerpt-bounded zero xs = z≤n
 excerpt-bounded (suc n) [] = z≤n
 excerpt-bounded (suc n) (x ∷ xs) = s≤s (excerpt-bounded n xs)
+
+-- Lines are classified before the display window is chosen. An arbitrarily
+-- long command or progress prefix cannot hide a recognized diagnostic.
+data Notice : Set where
+  activity : Notice
+  diagnostic : Nat → Notice
+
+first-diagnostic : List Notice → Maybe Nat
+first-diagnostic [] = nothing
+first-diagnostic (activity ∷ lines) = first-diagnostic lines
+first-diagnostic (diagnostic message ∷ lines) = just message
+
+activity-prefix : Nat → List Notice → List Notice
+activity-prefix zero lines = lines
+activity-prefix (suc n) lines = activity ∷ activity-prefix n lines
+
+find-after-activity : ∀ count message rest →
+  first-diagnostic (activity-prefix count (diagnostic message ∷ rest)) ≡ just message
+find-after-activity zero message rest = refl
+find-after-activity (suc count) message rest = find-after-activity count message rest
