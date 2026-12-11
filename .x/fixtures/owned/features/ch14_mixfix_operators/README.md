@@ -8,7 +8,7 @@ wrong acceptances. Do not edit it by hand.
 
 1. [`ex01_binary_operators`](ex01_binary_operators.agda) — *name_parts*. Underscores mark argument positions. Operators are defined by clauses written in operator form and applied either way. Agda accepts; agx accepts.
 2. [`ex02_mixfix_application`](ex02_mixfix_application.agda) — *name_parts*. `if_then_else_` has three name parts. Arguments fill the underscores from left to right, either between the parts or after the full name. Agda accepts; agx accepts.
-3. [`ex03_operator_sections`](ex03_operator_sections.agda) — *name_parts*. A section leaves some underscores in place, producing a function of the missing arguments. Agda accepts; **agx wrongly rejects**: `26:14: typing: not in scope: then_else_`.
+3. [`ex03_operator_sections`](ex03_operator_sections.agda) — *name_parts*. A section leaves some underscores in place, producing a function of the missing arguments. Agda accepts; agx accepts.
 4. [`ex04_operator_constructors`](ex04_operator_constructors.agda) — *name_parts*. Constructor names may be operators too, and they keep operator form in patterns. Agda accepts; agx accepts.
 5. [`ex05_prefix_postfix_closed`](ex05_prefix_postfix_closed.agda) — *name_parts*. Underscores may sit only at the end (prefix), only at the start (postfix), or only between name parts (closed). Agda accepts; agx accepts.
 6. [`ex06_reject_incomplete_mixfix`](ex06_reject_incomplete_mixfix.agda) — *name_parts*. Every name part must appear: `if … then …` without `else` matches no operator in scope. Agda rejects with `Could not parse the application if true then 1`; agx rejects: `17:28: typing: could not parse this operator application`.

@@ -373,11 +373,70 @@ let () =
       equal_string ~expected:"<within 1,2 if_then_else_ c>"
         (resolve "if c then_else_");
       equal_string ~expected:"<within 0,1 _⟦_≈_⟧ a>" (resolve "_⟦_≈ a ⟧");
+      (* An open last hole ends the operator, as in Agda's [placeholder End]:
+         what follows is applied to the section. *)
+      equal_string ~expected:"(<within 1,2 if_then_else_ c> a b)"
+        (resolve "if c then_else_ a b");
       (* The operator still needs its remaining parts. *)
       equal_string ~expected:"error at 1" (resolve "f _⟦_≈");
       (* Parts out of order are no token. *)
       equal_string ~expected:"(c ≈_⟦_⟧)" (resolve "c ≈_⟦_⟧");
       equal_string ~expected:"error at 2" (resolve "c ⟦_≈_⟧ ⟧"));
+  it "should keep joined holes open in a section with an open outer hole"
+    (fun () ->
+      let section name tokens =
+        match Mixfix.notation name (fixity Mixfix.Non 0.0) with
+        | Some notation -> (
+            match Mixfix.resolve (Array.of_list (tokens [ notation ])) with
+            | Ok tree -> show tree
+            | Error position -> "error at " ^ string_of_int position)
+        | None -> fail "not a notation"
+      in
+      let open Mixfix in
+      equal_string ~expected:"(<within 0,2 if_then_else_ a> c b)"
+        (section "if_then_else_" (fun only ->
+             [
+               Joined ("if_then", [ "if"; "then" ], only);
+               Atom "a";
+               Opening (After, "else_", "else", only);
+               Atom "c";
+               Atom "b";
+             ]));
+      equal_string ~expected:"<within 0,2 _⟦_≈_⟧ a>"
+        (section "_⟦_≈_⟧" (fun only ->
+             [
+               Opening (Before, "_⟦", "⟦", only);
+               Atom "a";
+               Joined ("≈_⟧", [ "≈"; "⟧" ], only);
+             ]));
+      equal_string ~expected:"<within 0,2,3 _⟨_,_⟩_ a>"
+        (section "_⟨_,_⟩_" (fun only ->
+             [
+               Opening (Before, "_⟨", "⟨", only);
+               Atom "a";
+               Joined (",_⟩_", [ ","; "⟩"; "" ], only);
+             ]));
+      (* A section without joined holes stays as the resolver left it. *)
+      let notation name =
+        Option.get (Mixfix.notation name (fixity Mixfix.Non 0.0))
+      in
+      let if_ = [ notation "if_then_else_" ] and pair = [ notation "⟨_,_⟩" ] in
+      equal_string ~expected:"(<after if_then_else_ a c> <within 0 ⟨_,_⟩ b>)"
+        (match
+           Mixfix.resolve
+             [|
+               Part ("if", "if", if_);
+               Atom "a";
+               Part ("then", "then", if_);
+               Atom "c";
+               Opening (After, "else_", "else", if_);
+               Joined ("⟨_,", [ "⟨"; "," ], pair);
+               Atom "b";
+               Part ("⟩", "⟩", pair);
+             |]
+         with
+        | Ok tree -> show tree
+        | Error position -> "error at " ^ string_of_int position));
   it "should ensure that unparsable sequences report how far they got"
     (fun () ->
       equal_string ~expected:"error at 1" (resolve "a +");

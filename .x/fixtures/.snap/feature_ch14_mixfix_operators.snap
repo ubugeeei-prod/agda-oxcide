@@ -1,6 +1,6 @@
 ex01_binary_operators	accept	accepted
 ex02_mixfix_application	accept	accepted
-ex03_operator_sections	accept	rejected	ch14_mixfix_operators/ex03_operator_sections.agda:26:14: typing: not in scope: then_else_
+ex03_operator_sections	accept	accepted
 ex04_operator_constructors	accept	accepted
 ex05_prefix_postfix_closed	accept	accepted
 ex06_reject_incomplete_mixfix	reject	rejected	ch14_mixfix_operators/ex06_reject_incomplete_mixfix.agda:17:28: typing: could not parse this operator application

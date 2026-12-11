@@ -557,13 +557,23 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
       (fun position token ->
         match token with
         | Joined (atom, pieces, candidates) ->
+            (* With its last hole open the token ends the operator, as
+               [else_] does, so what follows cannot fill that hole: Agda
+               reads [if c then_else_ a b] as the section applied to [a]
+               and [b]. *)
+            let last = List.length pieces - 1 in
+            let trailing = String.equal (List.nth pieces last) "" in
             List.iteri
               (fun index piece ->
-                if index > 0 then (
+                if index > 0 && not (trailing && index = last) then (
                   expanded := Atom atom :: !expanded;
                   positions := position :: !positions);
                 if not (String.equal piece "") then (
-                  expanded := Part (atom, piece, candidates) :: !expanded;
+                  expanded :=
+                    (if trailing && index = last - 1 then
+                       Opening (After, atom, piece, candidates)
+                     else Part (atom, piece, candidates))
+                    :: !expanded;
                   positions := position :: !positions))
               pieces;
             marks := atom :: !marks
@@ -577,9 +587,21 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
       | (Leaf _ | Section_operand _) as leaf -> leaf
       | Apply (head, arguments) -> Apply (close head, List.map close arguments)
       | Section (side, name, origin, arguments) ->
-          Section (side, name, origin, List.map close arguments)
+          (* The plain resolver leaves only an outer hole open. *)
+          let before = side = Before in
+          reopen
+            (Section (side, name, origin, List.map close arguments))
+            name
+            (fun index -> if before then index + 1 else index)
+            [ (if before then 0 else List.length arguments) ]
+            arguments
       | Section_ends (name, left, right, arguments) ->
-          Section_ends (name, left, right, List.map close arguments)
+          reopen
+            (Section_ends (name, left, right, List.map close arguments))
+            name
+            (fun index -> index + 1)
+            [ 0; List.length arguments + 1 ]
+            arguments
       | Section_holes (name, origin, holes, arguments) ->
           Section_holes (name, origin, holes, List.map close arguments)
       | Operator (name, origin, arguments) -> (
@@ -606,6 +628,29 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
           | [ (index, atom) ] -> Section (Within index, name, atom, others)
           | (_, atom) :: _ ->
               Section_holes (name, atom, List.map fst open_holes, others))
+    (* A section with marked arguments as well: every open hole, in order. *)
+    and reopen section name hole outer arguments =
+      let marked_holes =
+        List.concat
+          (List.mapi
+             (fun index -> function
+               | Leaf atom when marked atom -> [ (hole index, atom) ]
+               | _ -> [])
+             arguments)
+      in
+      match marked_holes with
+      | [] -> section
+      | (_, atom) :: _ ->
+          let others =
+            List.filter
+              (function Leaf atom -> not (marked atom) | _ -> true)
+              arguments
+          in
+          Section_holes
+            ( name,
+              atom,
+              List.sort Int.compare (outer @ List.map fst marked_holes),
+              List.map close others )
     in
     match resolve_plain ~max_steps (Array.of_list (List.rev !expanded)) with
     | Ok tree -> Ok (close tree)

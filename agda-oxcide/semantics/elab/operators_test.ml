@@ -257,6 +257,10 @@ c : (if_then 1 else 2) true ≡ 1
 c = refl
 d : (if true then_else 2) 5 ≡ 5
 d = refl
+d₂ : if true then_else_ 5 2 ≡ 5
+d₂ = refl
+d₃ : if_then 5 else_ false 2 ≡ 2
+d₃ = refl
 apply : (ℕ → ℕ × ℕ) → ℕ → ℕ × ℕ
 apply f n = f n
 e : apply ⟨ 3 ,_⟩ 4 ≡ (3 , 4)
