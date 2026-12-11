@@ -1,0 +1,7 @@
+owned/rejected/positivity/double_negation.agda:8:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative.agda:8:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative_alias.agda:11:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative_axiom.agda:9:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative_branch.agda:14:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative_param.agda:11:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/negative_reader.agda:12:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
