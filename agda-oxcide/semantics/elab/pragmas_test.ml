@@ -893,6 +893,21 @@ primitive
         \    snd : B fst\n\
          {-# BUILTIN SIGMA P #-}\n"
         "SIGMA needs a record type with two fields";
+      (* Agda 2.8.0: "Builtin SIGMA must be a record type with two fields". *)
+      let sigma declaration fields =
+        "open import Agda.Primitive\n" ^ declaration
+        ^ " Σ {a b} (A : Set a) (B : A → Set b) : Set (a ⊔ b) where\n" ^ fields
+        ^ "{-# BUILTIN SIGMA Σ #-}\n"
+      in
+      rejects ~bare:true
+        (sigma "data" "  _,_ : (x : A) → B x → Σ A B\n")
+        "SIGMA needs a record type with two fields";
+      rejects ~bare:true
+        (sigma "record" "  constructor _,_\n  field fst : A\n")
+        "SIGMA needs a record type with two fields";
+      accepts ~bare:true
+        (sigma "record"
+           "  constructor _,_\n  field\n    fst : A\n    snd : B fst\n");
       rejects ~bare:true "postulate C : Set\n{-# BUILTIN CHAR C #-}\n"
         "unsupported: CHAR bound to a postulate";
       (* Agda accepts any polymorphic relation as EQUALITY, but rewriting
@@ -1183,7 +1198,16 @@ neutral cs p = refl
             "wrong type of constructor of EQUALITY" );
           ( "data E {A : Set} (x : A) : A → Set where\n  same : E x x → E x x\n",
             "wrong type of constructor of EQUALITY" );
-        ]);
+          ( "data E {A : Set} (x : A) : A → Set where\n\
+            \  same : (y : A) → E x x\n",
+            "wrong type of constructor of EQUALITY" );
+        ];
+      (* Agda 2.8.0 also accepts an equality with both sides as indices
+         and a constructor that takes the one value. *)
+      accepts ~bare:true
+        "data E {A : Set} : A → A → Set where\n\
+        \  same : (x : A) → E x x\n\
+         {-# BUILTIN EQUALITY E #-}\n");
   it "should warn as Agda about an ETA pragma that does not apply" (fun () ->
       (* Each is accepted with a warning, which --warning=error makes fatal. *)
       let warns source warning =
@@ -1237,6 +1261,19 @@ neutral cs p = refl
     \  z : Coℕ\n\
     \  s : ∞ Coℕ → Coℕ\n"
   in
+  it "should bind the musical builtins only to postulates, INFINITY first"
+    (fun () ->
+      (* Agda 2.8.0 reports "No binding for builtin thing INFINITY" and "The
+         argument to BUILTIN INFINITY must be a postulated name". *)
+      rejects ~bare:true
+        "postulate\n\
+        \  ∞ : ∀ {a} (A : Set a) → Set a\n\
+        \  ♯_ : ∀ {a} {A : Set a} → A → ∞ A\n\
+         {-# BUILTIN SHARP ♯_ #-}\n"
+        "the builtin INFINITY must be bound before SHARP";
+      rejects ~bare:true
+        "data ∞ {a} (A : Set a) : Set a where\n{-# BUILTIN INFINITY ∞ #-}\n"
+        "the builtin INFINITY must be a postulate");
   it "should ensure that ♯ suspends its argument and ♭ forces it" (fun () ->
       accepts ~options:guarded
         (musical
