@@ -178,6 +178,23 @@ let () =
       done;
       equal_int ~expected:102 (meta_count st);
       equal_int ~expected:7 (meta_origin st first));
+  it "should give metavariables that stand in for another its birth" (fun () ->
+      let st = create () in
+      let outer = fresh_meta st in
+      let inner = fresh_meta st in
+      equal_int ~expected:outer (meta_birth st outer);
+      equal_int ~expected:inner (meta_birth st inner);
+      let narrowed = fresh_meta_born st (meta_birth st outer) in
+      equal_int ~expected:outer (meta_birth st narrowed);
+      let first = meta_count st in
+      let field = fresh_meta st in
+      let other = fresh_meta st in
+      adopt_metas st ~first inner;
+      equal_int ~expected:inner (meta_birth st field);
+      equal_int ~expected:inner (meta_birth st other);
+      (* An earlier birth is kept. *)
+      adopt_metas st ~first:narrowed inner;
+      equal_int ~expected:outer (meta_birth st narrowed));
   it "should ensure that stores and work are bounded" (fun () ->
       let st =
         create ~max_globals:6 ~max_metas:1 ~max_steps:2 ~max_depth:1 ()

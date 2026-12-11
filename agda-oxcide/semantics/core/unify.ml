@@ -1689,7 +1689,7 @@ and narrow :
   if (not (contains st meta st.preserved_meta_scopes)) && drops arguments then (
     let origin = st.origin in
     st.origin <- st.metas.(meta).origin;
-    let restricted = fresh_meta st in
+    let restricted = fresh_meta_born st st.metas.(meta).birth in
     st.origin <- origin;
     let rec apply body index (arguments @ local) =
       match arguments with

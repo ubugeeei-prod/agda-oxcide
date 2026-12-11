@@ -348,6 +348,10 @@ type global = {
 type meta = {
   mutable solution : value option;
   origin : int;
+  (* Where this metavariable belongs: its own number, or that of the one it
+     stands in for, which narrowing or an eta expansion replaced. A
+     declaration owns the metavariables born after its start. *)
+  mutable birth : int;
   mutable frozen : bool;
   (* Between two metavariables, one that is kept is the one left unsolved:
      the other is solved to it. *)
@@ -470,6 +474,7 @@ let dummy_meta () =
   {
     solution = None;
     origin = 0;
+    birth = 0;
     frozen = false;
     kept = false;
     irrelevant_goal = false;
@@ -616,8 +621,10 @@ let fork st ~fuel =
   done;
   let metas = Array.copy st.metas in
   for id = 0 to st.meta_count - 1 do
-    let { solution; origin; frozen; kept; irrelevant_goal } = metas.(id) in
-    metas.(id) <- { solution; origin; frozen; kept; irrelevant_goal }
+    let { solution; origin; birth; frozen; kept; irrelevant_goal } =
+      metas.(id)
+    in
+    metas.(id) <- { solution; origin; birth; frozen; kept; irrelevant_goal }
   done;
   {
     globals;
@@ -738,7 +745,7 @@ let enter st =
   if st.depth >= st.max_depth then raise (Resource_exhausted Depth);
   st.depth <- st.depth + 1
 
-let fresh_meta st =
+let fresh_meta_born st birth =
   if st.meta_count = st.max_metas then raise (Resource_exhausted Metas);
   if st.meta_count = Array.length st.metas then (
     let capacity = max 64 (2 * Array.length st.metas) in
@@ -750,6 +757,7 @@ let fresh_meta st =
     {
       solution = None;
       origin = st.origin;
+      birth = (if birth < 0 then st.meta_count else birth);
       frozen = false;
       kept = false;
       irrelevant_goal = false;
@@ -757,8 +765,18 @@ let fresh_meta st =
   st.meta_count <- id + 1;
   id
 
+let fresh_meta st = fresh_meta_born st (-1)
 let meta_count st = st.meta_count
 let meta_origin st id = st.metas.(id).origin
+let meta_birth st id = st.metas.(id).birth
+
+(* The metavariables from [first] on stand in for parts of [meta]. *)
+let adopt_metas st ~first meta =
+  let birth = st.metas.(meta).birth in
+  for id = first to st.meta_count - 1 do
+    if st.metas.(id).birth > birth then st.metas.(id).birth <- birth
+  done
+
 let meta_solved st id = st.metas.(id).solution <> None
 let meta_frozen st id = st.metas.(id).frozen
 let freeze_meta st id = st.metas.(id).frozen <- true

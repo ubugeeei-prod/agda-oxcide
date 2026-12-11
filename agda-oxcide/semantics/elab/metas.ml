@@ -315,12 +315,16 @@ let expand_eta e meta obligation =
     done;
     !term
   in
+  let first = Core.meta_count e.core in
+  (* The field metavariables stand in for [meta]: the declaration that owns
+     [meta] owns them too. *)
   let equate solution =
     let depth = Core.depth e.core in
-    try
-      Core.equate e.core ctx.level obligation.obligation_meta
-        (eval e ctx solution)
-    with Mismatch -> Core.restore_depth e.core depth
+    (try
+       Core.equate e.core ctx.level obligation.obligation_meta
+         (eval e ctx solution)
+     with Mismatch -> Core.restore_depth e.core depth);
+    Core.adopt_metas e.core ~first meta
   in
   (* A function into an eta record is a function to the constructor applied
      to fields that are functions of the same arguments. Upstream expands a
@@ -594,9 +598,16 @@ let function_sort e ctx token domain codomain =
     with Invalid_function_sort ->
       fail e token (function_sort_error e ctx domain codomain)
 
+(* Within a nested definition, a metavariable that stands in for one born
+   before [first] belongs to the enclosing declaration, which checks it. *)
 let unsolved e first limit =
   for meta = first to limit - 1 do
-    if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta) then
+    if
+      not
+        (Core.meta_solved e.core meta
+        || Core.meta_frozen e.core meta
+        || (e.nesting > 0 && Core.meta_birth e.core meta < first))
+    then
       fail e
         (Core.meta_origin e.core meta)
         "unsolved metavariable: this implicit argument cannot be inferred"

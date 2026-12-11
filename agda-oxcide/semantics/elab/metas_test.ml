@@ -929,6 +929,73 @@ a : ℕ
 a = f _
 |}
         "unsolved metavariable");
+  it
+    "should leave an outer metavariable's fields to the declaration that owns \
+     it" (fun () ->
+      (* The absurd lambda's type mentions the omitted cocone of [!-unique].
+         Settling it inside the lambda expands that metavariable, and only
+         the field [!] afterwards determines it. Pinned Agda 2.8.0 accepts. *)
+      accepts
+        {|
+record Coapex (N : Set) : Set where
+  field
+    ψ : ⊥ → N
+
+record Cocone : Set₁ where
+  field
+    {N}    : Set
+    coapex : Coapex N
+  open Coapex coapex public
+
+record Arrow (c d : Cocone) : Set where
+  field
+    arr     : Cocone.N c → Cocone.N d
+    commute : ∀ {x} → arr (Cocone.ψ c x) ≡ Cocone.ψ d x
+
+record Initial (c : Cocone) : Set₁ where
+  field
+    !        : (K : Cocone) → Arrow c K
+    !-unique : ∀ {K} (f : Arrow c K) → Arrow.arr (! K) ≡ Arrow.arr f
+
+record IsInitial (B : Set) : Set₁ where
+  field
+    !        : {A : Set} → B → A
+    !-unique : ∀ {A} (f : B → A) → ! {A} ≡ f
+
+module _ (colimit : Cocone) (initial : Initial colimit) where
+  open Cocone colimit
+
+  rep : ∀ K → N → Cocone.N K
+  rep K = Arrow.arr (Initial.! initial K)
+
+  t : IsInitial N
+  t = record
+    { !        = rep record { coapex = record { ψ = λ () } }
+    ; !-unique = λ f → Initial.!-unique initial record
+      { arr = f
+      ; commute = λ { {()} }
+      }
+    }
+|};
+      (* The enclosing declaration still reports what nothing determines. *)
+      rejects
+        {|
+record Coapex (N : Set) : Set where
+  field
+    ψ : ⊥ → N
+
+record Box : Set₁ where
+  field
+    {N}   : Set
+    inner : Coapex N
+
+unique : {b : Box} → ((x : ⊥) → Coapex.ψ (Box.inner b) x ≡ Coapex.ψ (Box.inner b) x) → ℕ
+unique _ = 0
+
+bad : ℕ
+bad = unique λ { () }
+|}
+        "unsolved metavariable");
   it "should ensure that a signature's level may depend on a level it binds"
     a_signature's_level_may_depend_on_a_level_it_binds;
   it "should ensure that an equation solved late still settles its levels"
