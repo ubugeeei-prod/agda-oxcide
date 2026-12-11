@@ -316,6 +316,8 @@ The [option default comparison](history/2026_12_12_option_defaults/README.md)
 measures reading an option without copying the option table.
 The [module-application copy comparison](history/2026_12_12_applied_copy_table/README.md)
 measures recording module-application copies in a dense table.
+The [parallel scaling measurement](history/2026_12_12_parallel_scaling/README.md)
+measures a 62-root batch from 1 to 32 jobs and explains where scaling stops.
 
 ## Continuous collection
 
