@@ -209,6 +209,261 @@ charge-refused : ∀ remaining requested →
 charge-refused remaining requested refused rewrite refused = refl
 
 -- This is a list model. It does not prove that the OxCaml store refines it:
--- the bucket array and its indexing by hash, growth, collision-chain limits,
--- the separate entry, byte, and spelling quotas, machine integers, owner
--- checks, and exception atomicity are covered by the executable tests.
+-- the bucket array and its indexing by hash, the separate entry, byte, and
+-- spelling quotas, machine integers, owner checks, and exception atomicity
+-- are covered by the executable tests. The next section models how growth
+-- moves chains, separately from this list model.
+
+------------------------------------------------------------------------
+-- Growth splits collision chains
+
+-- `grow` doubles the bucket array and moves every symbol, chain by chain
+-- and in chain order, to the front of the new chain at `hash land (2s - 1)`.
+-- `intern` refuses to extend a chain that already has `max_bucket_length`
+-- symbols. The model represents a symbol by its hash, the old array by its
+-- chains in index order, and the new array as a function from index to
+-- chain. It takes the old and new bucket functions and a `down` map with
+-- `old h ≡ down (new h)` as inputs: for power-of-two sizes s and 2s,
+-- `(h land (2s - 1)) land (s - 1) = h land (s - 1)`, which this file
+-- assumes and the conformance test checks. It proves that if every old
+-- chain holds only symbols of its own bucket, each new chain is no longer
+-- than the old chain it came from, every symbol stays findable in the chain
+-- its new index selects, and so growth keeps the collision-chain limit. The
+-- arrays' sizes, the growth trigger, and hash computation are not
+-- modelled; this is not a refinement proof of intern.ml.
+
+module Growth (old new down : ℕ → ℕ) (split : ∀ h → old h ≡ down (new h)) where
+
+  Chains : Set
+  Chains = List (List ℕ)
+
+  length : List ℕ → ℕ
+  length [] = 0
+  length (_ ∷ xs) = suc (length xs)
+
+  Table : Set
+  Table = ℕ → List ℕ
+
+  -- `buckets.(index) <- symbol :: buckets.(index)` with `index = new h`.
+  push : ℕ → Table → Table
+  push h t j with j == new h
+  ... | true = h ∷ t j
+  ... | false = t j
+
+  move-chain : List ℕ → Table → Table
+  move-chain [] t = t
+  move-chain (h ∷ c) t = move-chain c (push h t)
+
+  move : Chains → Table → Table
+  move [] t = t
+  move (c ∷ cs) t = move cs (move-chain c t)
+
+  grow : Chains → Table
+  grow cs = move cs (λ _ → [])
+
+  -- Every symbol of the chain at position i has old bucket i.
+  data Own (i : ℕ) : List ℕ → Set where
+    [] : Own i []
+    _∷_ : ∀ {h c} → old h ≡ i → Own i c → Own i (h ∷ c)
+
+  data Placed : ℕ → Chains → Set where
+    [] : ∀ {i} → Placed i []
+    _∷_ : ∀ {i c cs} → Own i c → Placed (suc i) cs → Placed i (c ∷ cs)
+
+  chain-at : ℕ → Chains → ℕ → List ℕ
+  chain-at i [] n = []
+  chain-at i (c ∷ cs) n with n == i
+  ... | true = c
+  ... | false = chain-at (suc i) cs n
+
+  count : ℕ → List ℕ → ℕ
+  count j [] = 0
+  count j (h ∷ c) with new h == j
+  ... | true = suc (count j c)
+  ... | false = count j c
+
+  counts : ℕ → Chains → ℕ
+  counts j [] = 0
+  counts j (c ∷ cs) = count j c + counts j cs
+
+  sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym refl = refl
+
+  trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+  trans refl q = q
+
+  cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+  cong f refl = refl
+
+  ==-sound′ : ∀ m n → (m == n) ≡ true → m ≡ n
+  ==-sound′ zero zero p = refl
+  ==-sound′ (suc m) (suc n) p = cong suc (==-sound′ m n p)
+
+  ==-refl′ : ∀ n → (n == n) ≡ true
+  ==-refl′ zero = refl
+  ==-refl′ (suc n) = ==-refl′ n
+
+  +-suc : ∀ m n → m + suc n ≡ suc (m + n)
+  +-suc zero n = refl
+  +-suc (suc m) n = cong suc (+-suc m n)
+
+  ≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+  ≤-trans z≤n q = z≤n
+  ≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+  ≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+  ≡-≤ {m} refl = ≤-refl m
+
+  -- Moving a chain adds to the new chain at j exactly the symbols bound for j.
+  push-length : ∀ h t j → length (push h t j) ≡ (count j (h ∷ []) + length (t j))
+  push-length h t j with j == new h in at | new h == j in back
+  ... | true | true = refl
+  ... | false | false = refl
+  ... | true | false = absurd (trans (sym back) (trans (cong (_== j) (sym (==-sound′ j (new h) at))) (==-refl′ j)))
+    where
+    absurd : false ≡ true → length (h ∷ t j) ≡ length (t j)
+    absurd ()
+  ... | false | true = absurd (trans (sym at) (trans (cong (j ==_) (==-sound′ (new h) j back)) (==-refl′ j)))
+    where
+    absurd : false ≡ true → length (t j) ≡ suc (length (t j))
+    absurd ()
+
+  count-cons : ∀ j h c → count j (h ∷ c) ≡ (count j (h ∷ []) + count j c)
+  count-cons j h c with new h == j
+  ... | true = refl
+  ... | false = refl
+
+  +-assoc : ∀ a b c → (a + b) + c ≡ a + (b + c)
+  +-assoc zero b c = refl
+  +-assoc (suc a) b c = cong suc (+-assoc a b c)
+
+  +-comm : ∀ a b → a + b ≡ b + a
+  +-comm zero zero = refl
+  +-comm zero (suc b) = cong suc (+-comm zero b)
+  +-comm (suc a) b = trans (cong suc (+-comm a b)) (sym (+-suc b a))
+
+  move-chain-length : ∀ c t j → length (move-chain c t j) ≡ (count j c + length (t j))
+  move-chain-length [] t j = refl
+  move-chain-length (h ∷ c) t j =
+    trans (move-chain-length c (push h t) j)
+      (trans (cong (count j c +_) (push-length h t j))
+        (trans (sym (+-assoc (count j c) (count j (h ∷ [])) (length (t j))))
+          (cong (_+ length (t j))
+            (trans (+-comm (count j c) (count j (h ∷ []))) (sym (count-cons j h c))))))
+
+  move-length : ∀ cs t j → length (move cs t j) ≡ (counts j cs + length (t j))
+  move-length [] t j = refl
+  move-length (c ∷ cs) t j =
+    trans (move-length cs (move-chain c t) j)
+      (trans (cong (counts j cs +_) (move-chain-length c t j))
+        (trans (sym (+-assoc (counts j cs) (count j c) (length (t j))))
+          (cong (_+ length (t j)) (+-comm (counts j cs) (count j c)))))
+
+  -- A chain contributes nothing to a new bucket it cannot reach …
+  count-other : ∀ i j c → Own i c → (down j == i) ≡ false → count j c ≡ 0
+  count-other i j [] [] other = refl
+  count-other i j (h ∷ c) (mine ∷ rest) other with new h == j in at
+  ... | false = count-other i j c rest other
+  ... | true = absurd (trans (sym other)
+        (trans (cong (_== i) (trans (cong down (sym (==-sound′ (new h) j at))) (sym (trans (split h) refl))))
+          (trans (cong (old h ==_) (sym mine)) (==-refl′ (old h)))))
+    where
+    absurd : false ≡ true → suc (count j c) ≡ 0
+    absurd ()
+
+  -- … and at most its own length to the one it can.
+  count-≤ : ∀ j c → count j c ≤ length c
+  count-≤ j [] = z≤n
+  count-≤ j (h ∷ c) with new h == j
+  ... | true = s≤s (count-≤ j c)
+  ... | false = ≤-step (count-≤ j c)
+
+  ≢-above : ∀ m n → suc m ≤ n → (m == n) ≡ false
+  ≢-above zero (suc n) p = refl
+  ≢-above (suc m) (suc n) (s≤s p) = ≢-above m n p
+
+  -- Chains after position i hold buckets above i.
+  counts-past : ∀ i j cs → Placed (suc i) cs → down j ≡ i → counts j cs ≡ 0
+  counts-past i j [] [] at = refl
+  counts-past i j (c ∷ cs) (mine ∷ rest) at =
+    trans (cong (_+ counts j cs)
+            (count-other (suc i) j c mine (trans (cong (_== suc i) at) (≢-above i (suc i) (≤-refl (suc i))))))
+      (counts-past′ (suc i) cs rest (≤-step (≤-refl (suc i))))
+    where
+    counts-past′ : ∀ k cs → Placed (suc k) cs → suc i ≤ suc k → counts j cs ≡ 0
+    counts-past′ k [] [] p = refl
+    counts-past′ k (c ∷ cs) (mine ∷ rest) p =
+      trans (cong (_+ counts j cs)
+              (count-other (suc k) j c mine (trans (cong (_== suc k) at) (≢-above i (suc k) p))))
+        (counts-past′ (suc k) cs rest (≤-step p))
+
+  +-zero : ∀ a → a + 0 ≡ a
+  +-zero zero = refl
+  +-zero (suc a) = cong suc (+-zero a)
+
+  counts-≤ : ∀ i j cs → Placed i cs → counts j cs ≤ length (chain-at i cs (down j))
+  counts-≤ i j [] [] = z≤n
+  counts-≤ i j (c ∷ cs) (mine ∷ rest) with down j == i in at
+  ... | true =
+    ≤-trans (≡-≤ (cong (count j c +_) (counts-past i j cs rest (==-sound′ (down j) i at))))
+      (≤-trans (≡-≤ (+-zero (count j c))) (count-≤ j c))
+  ... | false =
+    ≤-trans (≡-≤ (cong (_+ counts j cs) (count-other i j c mine at)))
+      (counts-≤ (suc i) j cs rest)
+
+  -- Each new chain is no longer than the old chain at its lower index.
+  grow-shorter : ∀ cs j → Placed 0 cs → length (grow cs j) ≤ length (chain-at 0 cs (down j))
+  grow-shorter cs j placed =
+    ≤-trans (≡-≤ (trans (move-length cs (λ _ → []) j) (+-zero (counts j cs))))
+      (counts-≤ 0 j cs placed)
+
+  -- So the collision-chain limit survives growth.
+  data Bounded (limit : ℕ) : Chains → Set where
+    [] : Bounded limit []
+    _∷_ : ∀ {c cs} → length c ≤ limit → Bounded limit cs → Bounded limit (c ∷ cs)
+
+  chain-at-bounded : ∀ limit i cs n → Bounded limit cs → length (chain-at i cs n) ≤ limit
+  chain-at-bounded limit i [] n [] = z≤n
+  chain-at-bounded limit i (c ∷ cs) n (short ∷ rest) with n == i
+  ... | true = short
+  ... | false = chain-at-bounded limit (suc i) cs n rest
+
+  grow-bounded : ∀ limit cs j → Placed 0 cs → Bounded limit cs → length (grow cs j) ≤ limit
+  grow-bounded limit cs j placed bounded =
+    ≤-trans (grow-shorter cs j placed) (chain-at-bounded limit 0 cs (down j) bounded)
+
+  -- Every symbol is in the new chain its new index selects.
+  data _∈_ (h : ℕ) : List ℕ → Set where
+    here : ∀ {c} → h ∈ (h ∷ c)
+    there : ∀ {g c} → h ∈ c → h ∈ (g ∷ c)
+
+  push-keeps : ∀ h g t j → h ∈ t j → h ∈ push g t j
+  push-keeps h g t j inside with j == new g
+  ... | true = there inside
+  ... | false = inside
+
+  push-adds : ∀ h t → h ∈ push h t (new h)
+  push-adds h t rewrite ==-refl′ (new h) = here
+
+  move-chain-keeps : ∀ h c t j → h ∈ t j → h ∈ move-chain c t j
+  move-chain-keeps h [] t j inside = inside
+  move-chain-keeps h (g ∷ c) t j inside = move-chain-keeps h c (push g t) j (push-keeps h g t j inside)
+
+  move-chain-adds : ∀ h c t → h ∈ c → h ∈ move-chain c t (new h)
+  move-chain-adds h (h ∷ c) t here = move-chain-keeps h c (push h t) (new h) (push-adds h t)
+  move-chain-adds h (g ∷ c) t (there inside) = move-chain-adds h c (push g t) inside
+
+  move-keeps : ∀ h cs t j → h ∈ t j → h ∈ move cs t j
+  move-keeps h [] t j inside = inside
+  move-keeps h (c ∷ cs) t j inside = move-keeps h cs (move-chain c t) j (move-chain-keeps h c t j inside)
+
+  data _∈∈_ (h : ℕ) : Chains → Set where
+    now : ∀ {c cs} → h ∈ c → h ∈∈ (c ∷ cs)
+    later : ∀ {c cs} → h ∈∈ cs → h ∈∈ (c ∷ cs)
+
+  move-adds : ∀ h cs t → h ∈∈ cs → h ∈ move cs t (new h)
+  move-adds h (c ∷ cs) t (now inside) = move-keeps h cs (move-chain c t) (new h) (move-chain-adds h c t inside)
+  move-adds h (c ∷ cs) t (later inside) = move-adds h cs (move-chain c t) inside
+
+  grow-findable : ∀ h cs → h ∈∈ cs → h ∈ grow cs (new h)
+  grow-findable h cs inside = move-adds h cs (λ _ → []) inside
