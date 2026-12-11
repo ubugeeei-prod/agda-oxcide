@@ -90,6 +90,14 @@ the automatically named `.tools/corpus-<pid>` directory. Explicit output
 paths need an existing parent directory. The command writes one JSON
 array per fixture and a `results.json` summary.
 
+Each row of a fixture's array names the file, its `outcome`, and whether it
+was `accepted`. An accepted check may print Agda's warnings on standard error,
+one compact diagnostic per line. The row keeps them as `warnings`, separate
+from acceptance, so that they can be compared with the warnings pinned Agda
+prints for the same module. Any other output on standard error from an exit-0
+check is a process failure. Each fixture's summary counts the accepted files
+that printed warnings as `accepted_with_warnings`.
+
 The default runs up to eight checks concurrently with a 30-second deadline
 and a 64 KiB limit per stream for each process. A source rejection counts as a
 finished observation. Resource and process failures remain in the report

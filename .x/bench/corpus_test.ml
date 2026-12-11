@@ -30,6 +30,18 @@ let () =
       in
       check (Exited 0) "checked A.agda (0 definitions)\n" "" "accepted";
       check (Exited 0) "checked B.agda (0 definitions)\n" "" "process_failure";
+      (* Warnings on standard error do not make an acceptance a failure. *)
+      let warning = "A.agda:3:1: warning: [EmptyWhere] Empty `where' block\n" in
+      check (Exited 0) "checked A.agda (0 definitions)\n" warning "accepted";
+      check (Exited 0) "checked A.agda (0 definitions)\n" (warning ^ warning)
+        "accepted";
+      check (Exited 0) "checked A.agda (0 definitions)\n" "agx: crashed\n"
+        "process_failure";
+      check (Exited 0) "checked A.agda (0 definitions)\n"
+        "B.agda:3:1: warning: [EmptyWhere] Empty `where' block\n"
+        "process_failure";
+      check (Exited 0) "checked A.agda (0 definitions)\n"
+        "A.agda:3:1: typing: rejected\n" "process_failure";
       check (Exited 1) "" "typing error" "rejected";
       check (Exited 2) "" "usage" "process_failure";
       check (Exited 3) "" "budget" "resource";

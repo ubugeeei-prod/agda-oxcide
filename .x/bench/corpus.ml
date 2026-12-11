@@ -161,11 +161,36 @@ let prepare ?(libraries = true) (fixtures : Manifest.fixture list)
   in
   (checkouts, plans)
 
+(* The warnings that an accepted check printed: one compact diagnostic per
+   line, each at a position in the checked file. Any other text on standard
+   error is not a warning. *)
+let warnings file stderr =
+  let lines =
+    List.filter (fun line -> line <> "") (String.split_on_char '\n' stderr)
+  in
+  let warning line =
+    String.starts_with ~prefix:(file ^ ":") line
+    &&
+    let rest =
+      String.sub line (String.length file)
+        (String.length line - String.length file)
+    in
+    match String.split_on_char ':' rest with
+    | "" :: line :: column :: _ ->
+        int_of_string_opt line <> None
+        && int_of_string_opt column <> None
+        && String.starts_with
+             ~prefix:(":" ^ line ^ ":" ^ column ^ ": warning: ")
+             rest
+    | _ -> false
+  in
+  if List.for_all warning lines then Some lines else None
+
 let classify file (result : Exec.result) =
   match result.status with
   | Exited 0 ->
       if
-        result.stderr = ""
+        warnings file result.stderr <> None
         && String.starts_with ~prefix:("checked " ^ file ^ " (") result.stdout
       then Accepted
       else Process_failure
@@ -196,6 +221,8 @@ let capture name text =
     in
     [ (name, Json.null); (name ^ "_hex", Json.string hex) ]
 
+(* A row records whether the file was accepted and, separately, the warnings
+   that an accepted check printed, so that they can be compared with Agda's. *)
 let row file outcome status stdout stderr =
   let code, signal =
     match status with
@@ -203,10 +230,16 @@ let row file outcome status stdout stderr =
     | Some (Exec.Signaled signal) -> (Json.null, Json.int signal)
     | Some Exec.Timed_out | None -> (Json.null, Json.null)
   in
+  let accepted = outcome = Accepted in
+  let warnings =
+    if accepted then Option.value (warnings file stderr) ~default:[] else []
+  in
   Json.object_
     ([
        ("file", Json.string file);
        ("outcome", Json.string (label outcome));
+       ("accepted", Json.bool accepted);
+       ("warnings", Json.array (List.map Json.string warnings));
        ("code", code);
        ("signal", signal);
      ]
@@ -281,17 +314,27 @@ type collected = {
   incomplete : int;
 }
 
+(* Accepted files that printed warnings. *)
+let warned (outcome, json) =
+  outcome = Accepted
+  &&
+  match Json.member json "warnings" with
+  | Some (Json.Array (_ :: _)) -> true
+  | _ -> false
+
 let collect_fixture ~jobs executable directory
     ((fixture : Manifest.fixture), files, arguments) =
   let output = fixture.name ^ ".json" in
   let counts = Hashtbl.create (List.length outcomes) in
   List.iter (fun outcome -> Hashtbl.add counts outcome 0) outcomes;
   let count outcome = Hashtbl.find counts outcome in
+  let with_warnings = ref 0 in
   Out_channel.with_open_bin (Filename.concat directory output) (fun channel ->
       output_string channel "[\n";
       let first = ref true in
       let emit (outcome, json) =
         Hashtbl.replace counts outcome (count outcome + 1);
+        if warned (outcome, json) then incr with_warnings;
         if !first then first := false else output_string channel ",\n";
         output_string channel "  ";
         output_string channel (Json.render json)
@@ -313,6 +356,7 @@ let collect_fixture ~jobs executable directory
          ("arguments", Json.array (List.map Json.string arguments));
          ("total", Json.int total);
          ("outcomes", Json.string output);
+         ("accepted_with_warnings", Json.int !with_warnings);
        ]
       @ List.map
           (fun outcome -> (label outcome, Json.int (count outcome)))
