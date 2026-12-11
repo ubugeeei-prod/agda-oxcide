@@ -43,3 +43,25 @@ declarations in either order, and the block whose ⊖ arc leaves the cycle
 is accepted. Pinned Agda 2.8.0 gives the same three answers. This is a
 conformance test on three blocks, not a proof that the component
 computation agrees with `rejects`.
+
+## Agreement with components
+
+`Graph.Components` takes a labelling of the nodes that meets the
+specification of strongly connected components: two nodes share a label
+exactly when each reaches the other. Its check, `rejects-components`,
+rejects a ⊖ arc whose two ends share a label, as `cyclic` does in
+`positivity.ml`. `agree` shows that the two checks give the same answer on
+every arc: a ⊖ arc a → b already reaches b from a, so a and b share a
+component exactly when b reaches a. `components-agree` concludes that
+`rejects-components` equals `rejects`.
+
+`Graph.Representative` gives one labelling that meets the specification.
+A node's label is the first listed node that it reaches and that reaches
+it. `same` and `merged` prove the specification, and
+`representative-agrees` instantiates `Components`. `Examples` evaluates the
+component check on both example blocks and gets the same answers.
+
+The model does not prove that Tarjan's algorithm in `positivity.ml` meets
+the specification. That is the standard correctness result for the
+algorithm and is assumed here. This is a specification proof, not a
+refinement proof about `positivity.ml`.

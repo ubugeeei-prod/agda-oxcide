@@ -309,9 +309,10 @@ module Example where
 -- edges (`unique-bound`).
 --
 -- This is a specification of a decision procedure on the model, not of
--- `positivity.ml`, whose order-dependent check is shown incomplete above.
--- A strongly connected component computation decides the same property
--- faster; the bounded search here is the reference it must agree with.
+-- `positivity.ml`. The order-dependent check shown incomplete above has
+-- since been replaced by a strongly connected component computation.
+-- `Graph.Components` proves that any labelling meeting the specification
+-- of components agrees with the bounded search here.
 module Decide where
   open import Agda.Builtin.Bool using (Bool; true; false)
   open import Agda.Builtin.List using (List; []; _∷_)
@@ -612,6 +613,145 @@ module Decide where
     accepts-sound : rejects ≡ false → ∀ {a} → Walk a a ⊖ → ⊥
     accepts-sound p w = clash (rejects-complete w) p
 
+    ----------------------------------------------------------------------
+    -- Strongly connected components decide the same property
+
+    -- `positivity.ml` labels every node with its strongly connected
+    -- component (Tarjan's algorithm) and rejects a ⊖ arc whose two ends
+    -- have the same label. `Components` takes any labelling that meets the
+    -- specification of components, two nodes share a label exactly when
+    -- each reaches the other, and proves that the check agrees with
+    -- `rejects` arc by arc. `Representative` gives one such labelling: a
+    -- node's label is the first listed node that it reaches and that
+    -- reaches it. That Tarjan's algorithm meets the specification is the
+    -- standard result and is not proved here.
+
+    bool-ext : ∀ a b → (a ≡ true → b ≡ true) → (b ≡ true → a ≡ true) → a ≡ b
+    bool-ext true true _ _ = refl
+    bool-ext false false _ _ = refl
+    bool-ext true false f _ = flip (f refl)
+      where
+        flip : false ≡ true → true ≡ false
+        flip ()
+    bool-ext false true _ g = g refl
+
+    ≡-== : ∀ {a b} → a ≡ b → a == b ≡ true
+    ≡-== {a} refl = ==-refl a
+
+    any-cong : {A : Set} (f g : A → Bool) (xs : List A) → (∀ {x} → x ∈ xs → f x ≡ g x) →
+      any f xs ≡ any g xs
+    any-cong f g [] _ = refl
+    any-cong f g (x ∷ xs) eq with f x | g x | eq here
+    ... | true | .true | refl = refl
+    ... | false | .false | refl = any-cong f g xs (λ m → eq (there m))
+
+    module Components
+      (component : Node → Node)
+      (same : ∀ {a b} → component a ≡ component b → Reach a b × Reach b a)
+      (merged : ∀ {a b} → Reach a b → Reach b a → component a ≡ component b)
+      where
+      -- The check of `positivity.ml`: a ⊖ arc inside one component.
+      inside : Node × Node × Occurrence → Bool
+      inside (x , y , o) = negative o && (component x == component y)
+
+      rejects-components : Bool
+      rejects-components = any inside arcs
+
+      agree : ∀ {arc} → arc ∈ arcs → inside arc ≡ cyclic arc
+      agree {x , y , ∅} m = refl
+      agree {x , y , ⊕} m = refl
+      agree {x , y , ⊖} m = bool-ext (component x == component y) (reach? (length nodes) y x) forth back
+        where
+          forth : component x == component y ≡ true → reach? (length nodes) y x ≡ true
+          forth p = complete (Σ.snd (same (==-sound _ _ p)))
+
+          back : reach? (length nodes) y x ≡ true → component x == component y ≡ true
+          back p = ≡-== (merged (there (⊖ , m) here) (reach?-sound (length nodes) y x p))
+
+      components-agree : rejects-components ≡ rejects
+      components-agree = any-cong inside cyclic arcs agree
+
+    module Representative where
+      mutual? : Node → Node → Bool
+      mutual? a n = reach? (length nodes) a n && reach? (length nodes) n a
+
+      mutual?-sound : ∀ {a n} → mutual? a n ≡ true → Reach a n × Reach n a
+      mutual?-sound {a} {n} p =
+        reach?-sound (length nodes) a n (&&-left p) ,
+        reach?-sound (length nodes) n a (&&-right {reach? (length nodes) a n} p)
+
+      mutual?-complete : ∀ {a n} → Reach a n → Reach n a → mutual? a n ≡ true
+      mutual?-complete r s = &&-intro (complete r) (complete s)
+
+      pick : Bool → Node → Node → Node
+      pick true x _ = x
+      pick false _ r = r
+
+      first : (Node → Bool) → List Node → Node → Node
+      first p [] d = d
+      first p (x ∷ xs) d = pick (p x) x (first p xs d)
+
+      Found : (Node → Bool) → List Node → Set
+      Found p xs = Σ Node (λ x → x ∈ xs × p x ≡ true)
+
+      found-tail : ∀ {p x xs} → p x ≡ false → Found p (x ∷ xs) → Found p xs
+      found-tail q (y , here , r) = ⊥-elim (clash r q)
+      found-tail q (y , there m , r) = y , m , r
+
+      first-found : ∀ p xs d → Found p xs → p (first p xs d) ≡ true
+      first-found p (x ∷ xs) d f with p x in q
+      ... | true = q
+      ... | false = first-found p xs d (found-tail q f)
+
+      first-ext : ∀ p q xs d e → (∀ n → p n ≡ q n) → Found p xs → first p xs d ≡ first q xs e
+      first-ext p q (x ∷ xs) d e pq f with p x in px | q x in qx
+      ... | true | true = refl
+      ... | false | false = first-ext p q xs d e pq (found-tail px f)
+      ... | true | false = ⊥-elim (clash (trans′ (pq x ⁻¹″) px) qx)
+        where
+          _⁻¹″ : ∀ {m n : Bool} → m ≡ n → n ≡ m
+          refl ⁻¹″ = refl
+          trans′ : ∀ {l m n : Bool} → l ≡ m → m ≡ n → l ≡ n
+          trans′ refl r = r
+      ... | false | true = ⊥-elim (clash (trans′ (pq x) qx) px)
+        where
+          trans′ : ∀ {l m n : Bool} → l ≡ m → m ≡ n → l ≡ n
+          trans′ refl r = r
+
+      representative : Node → Node
+      representative a = first (mutual? a) nodes a
+
+      own : ∀ a → Found (mutual? a) nodes
+      own a = a , listed a , mutual?-complete here here
+
+      in-own : ∀ a → mutual? a (representative a) ≡ true
+      in-own a = first-found (mutual? a) nodes a (own a)
+
+      same : ∀ {a b} → representative a ≡ representative b → Reach a b × Reach b a
+      same {a} {b} eq with mutual?-sound (in-own a) | mutual?-sound (in-own b)
+      ... | ar , ra | br , rb = reach-++ ar (cast rb) , reach-++ br (cast′ ra)
+        where
+          cast : Reach (representative b) b → Reach (representative a) b
+          cast r rewrite eq = r
+
+          cast′ : Reach (representative a) a → Reach (representative b) a
+          cast′ r rewrite eq = r
+
+      merged : ∀ {a b} → Reach a b → Reach b a → representative a ≡ representative b
+      merged {a} {b} ab ba = first-ext (mutual? a) (mutual? b) nodes a b ext (own a)
+        where
+          ext : ∀ n → mutual? a n ≡ mutual? b n
+          ext n = bool-ext (mutual? a n) (mutual? b n)
+            (λ p → let an , na = mutual?-sound p in
+              mutual?-complete (reach-++ ba an) (reach-++ na ab))
+            (λ p → let bn , nb = mutual?-sound p in
+              mutual?-complete (reach-++ ab bn) (reach-++ nb ba))
+
+      open Components representative same merged public
+
+      representative-agrees : rejects-components ≡ rejects
+      representative-agrees = components-agree
+
   -- The block of `Example` is rejected; a block whose ⊖ arc leaves the
   -- cycle is accepted.
   module Examples where
@@ -643,3 +783,12 @@ module Decide where
 
     outside-accepted : Graph.rejects Name _≟_ names listed outside-block ≡ false
     outside-accepted = refl
+
+    -- The component check gives the same two answers.
+    mutual-components :
+      Graph.Representative.rejects-components Name _≟_ names listed mutual-block ≡ true
+    mutual-components = refl
+
+    outside-components :
+      Graph.Representative.rejects-components Name _≟_ names listed outside-block ≡ false
+    outside-components = refl
