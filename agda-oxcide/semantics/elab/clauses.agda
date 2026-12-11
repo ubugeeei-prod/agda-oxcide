@@ -856,3 +856,194 @@ module SplitOrder where
   ... | inj₁ out with enough-fuel record? mode (suc (rows-size rows)) rows ≤-refl out
   ...   | ()
   closed-total record? mode rows c | inj₂ same = same
+
+  ----------------------------------------------------------------------
+  -- A covering split tree leaves no closed value unmatched
+
+  -- Coverage checking compiles the clauses into a split tree and reports a
+  -- missing clause when a branch has no rows left. The model below checks a
+  -- matrix of patterns against a signature: `ctors T` lists the
+  -- constructors of type T with their argument types. A split on the first
+  -- column makes one branch per constructor of its type: rows with that
+  -- constructor and arity contribute its argument patterns, rows with a
+  -- variable contribute one variable per argument, and other rows are
+  -- dropped. A branch succeeds when its first row has only variables and
+  -- fails when it has no rows. It proves that when the checker succeeds,
+  -- every list of closed values of the argument types matches some clause,
+  -- so first-match evaluation never reaches a missing case. The model
+  -- always splits the first column and uses fuel, so it may reject more than
+  -- `clauses.ml` does; rejecting is sound. A type without constructors
+  -- splits into no branches, so it needs no clause, as an absurd pattern
+  -- says. Absurd pattern syntax, literals, indices, and the choice of split
+  -- column are not modelled.
+  -- This is a specification of coverage, not a refinement proof of
+  -- `clauses.ml`.
+
+  module Coverage (ctors : ℕ → List (Σ ℕ (λ _ → List ℕ))) where
+    Ctor : Set
+    Ctor = Σ ℕ (λ _ → List ℕ)
+
+    data _∈ᶜ_ (x : Ctor) : List Ctor → Set where
+      here : ∀ {xs} → x ∈ᶜ (x ∷ xs)
+      there : ∀ {y xs} → x ∈ᶜ xs → x ∈ᶜ (y ∷ xs)
+
+    -- Closed values of a type, built from its constructors.
+    mutual
+      data Typed : Val → ℕ → Set where
+        typed : ∀ {T c As args} → (c , As) ∈ᶜ ctors T → AllTyped args As →
+          Typed (vcon c args) T
+
+      data AllTyped : List Val → List ℕ → Set where
+        [] : AllTyped [] []
+        _∷_ : ∀ {v vs T Ts} → Typed v T → AllTyped vs Ts → AllTyped (v ∷ vs) (T ∷ Ts)
+
+    count : ∀ {A : Set} → List A → ℕ
+    count [] = 0
+    count (_ ∷ xs) = suc (count xs)
+
+    variables : ℕ → List Pat
+    variables zero = []
+    variables (suc k) = var ∷ variables k
+
+    all-variables : ℕ → List Pat → Bool
+    all-variables zero [] = true
+    all-variables (suc n) (var ∷ ps) = all-variables n ps
+    all-variables _ _ = false
+
+    -- The rows of the branch for constructor c with k arguments.
+    specialize : ℕ → ℕ → List (List Pat) → List (List Pat)
+    specialize c k [] = []
+    specialize c k ([] ∷ rows) = specialize c k rows
+    specialize c k ((var ∷ ps) ∷ rows) = (variables k ++ ps) ∷ specialize c k rows
+    specialize c k ((pcon d qs ∷ ps) ∷ rows) with (d == c) ∧ (count qs == k)
+    ... | true = (qs ++ ps) ∷ specialize c k rows
+    ... | false = specialize c k rows
+
+    mutual
+      cover : ℕ → List ℕ → List (List Pat) → Bool
+      cover zero Ts rows = false
+      cover (suc fuel) Ts [] = false
+      cover (suc fuel) Ts (row ∷ rows) with all-variables (count Ts) row
+      ... | true = true
+      ... | false = split fuel Ts (row ∷ rows)
+
+      split : ℕ → List ℕ → List (List Pat) → Bool
+      split fuel [] rows = false
+      split fuel (T ∷ Ts) rows = branches fuel Ts rows (ctors T)
+
+      branches : ℕ → List ℕ → List (List Pat) → List Ctor → Bool
+      branches fuel Ts rows [] = true
+      branches fuel Ts rows ((c , As) ∷ cs) =
+        cover fuel (As ++ Ts) (specialize c (count As) rows) ∧ branches fuel Ts rows cs
+
+    -- Some row matches the values.
+    data Some (vs : List Val) : List (List Pat) → Set where
+      now : ∀ {row rows} → matches row vs ≡ true → Some vs (row ∷ rows)
+      later : ∀ {row rows} → Some vs rows → Some vs (row ∷ rows)
+
+    ==-sound′ : ∀ m n → (m == n) ≡ true → m ≡ n
+    ==-sound′ zero zero p = refl
+    ==-sound′ (suc m) (suc n) p = cong suc (==-sound′ m n p)
+
+    suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+    suc-injective refl = refl
+
+    typed-count : ∀ {vs Ts} → AllTyped vs Ts → count vs ≡ count Ts
+    typed-count [] = refl
+    typed-count (v ∷ vs) = cong suc (typed-count vs)
+
+    typed-++ : ∀ {as bs As Bs} → AllTyped as As → AllTyped bs Bs → AllTyped (as ++ bs) (As ++ Bs)
+    typed-++ [] bs = bs
+    typed-++ (a ∷ as) bs = a ∷ typed-++ as bs
+
+    matches-++ : ∀ xs ys as bs → count xs ≡ count as →
+      matches (xs ++ ys) (as ++ bs) ≡ (matches xs as ∧ matches ys bs)
+    matches-++ [] ys [] bs same = refl
+    matches-++ (x ∷ xs) ys (a ∷ as) bs same
+      rewrite matches-++ xs ys as bs (suc-injective same) =
+      sym (∧-assoc (match x a) (matches xs as) (matches ys bs))
+
+    variables-count : ∀ k → count (variables k) ≡ k
+    variables-count zero = refl
+    variables-count (suc k) = cong suc (variables-count k)
+
+    variables-match : ∀ vs → matches (variables (count vs)) vs ≡ true
+    variables-match [] = refl
+    variables-match (v ∷ vs) = variables-match vs
+
+    all-variables-match : ∀ n row vs → all-variables n row ≡ true → count vs ≡ n → matches row vs ≡ true
+    all-variables-match zero [] [] yes same = refl
+    all-variables-match (suc n) (var ∷ ps) (v ∷ vs) yes same =
+      all-variables-match n ps vs yes (suc-injective same)
+    all-variables-match zero (p ∷ ps) vs () same
+    all-variables-match (suc n) [] vs () same
+    all-variables-match (suc n) (pcon c qs ∷ ps) vs () same
+
+    -- A matching row of a branch comes from a matching row of the matrix.
+    specialize-sound : ∀ c args ws rows →
+      Some (args ++ ws) (specialize c (count args) rows) → Some (vcon c args ∷ ws) rows
+    specialize-sound c args ws [] ()
+    specialize-sound c args ws ([] ∷ rows) found = later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((var ∷ ps) ∷ rows) (now m) =
+      now (trans (sym (cong (_∧ matches ps ws) (variables-match args)))
+        (trans (sym (matches-++ (variables (count args)) ps args ws (variables-count (count args)))) m))
+    specialize-sound c args ws ((var ∷ ps) ∷ rows) (later found) =
+      later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) found
+      with (d == c) ∧ (count qs == count args) in chosen
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) (now m) | true =
+      now (trans (cong (λ b → (b ∧ matches qs args) ∧ matches ps ws)
+                   (∧-left {d == c} {count qs == count args} chosen))
+            (trans (sym (matches-++ qs ps args ws
+                          (==-sound′ (count qs) (count args)
+                            (∧-right {d == c} {count qs == count args} chosen))))
+              m))
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) (later found) | true =
+      later (specialize-sound c args ws rows found)
+    ... | false = later (specialize-sound c args ws rows found)
+
+    branch-at : ∀ fuel Ts rows cs {c As} → branches fuel Ts rows cs ≡ true → (c , As) ∈ᶜ cs →
+      cover fuel (As ++ Ts) (specialize c (count As) rows) ≡ true
+    branch-at fuel Ts rows ((c , As) ∷ cs) ok here = ∧-left ok
+    branch-at fuel Ts rows ((d , Bs) ∷ cs) ok (there member) =
+      branch-at fuel Ts rows cs (∧-right {cover fuel (Bs ++ Ts) (specialize d (count Bs) rows)} ok) member
+
+    -- When the checker succeeds, every closed argument list matches a row.
+    mutual
+      cover-sound : ∀ fuel Ts rows → cover fuel Ts rows ≡ true →
+        ∀ vs → AllTyped vs Ts → Some vs rows
+      cover-sound zero Ts rows () vs typed-vs
+      cover-sound (suc fuel) Ts [] () vs typed-vs
+      cover-sound (suc fuel) Ts (row ∷ rows) ok vs typed-vs with all-variables (count Ts) row in every
+      ... | true = now (all-variables-match (count Ts) row vs every (typed-count typed-vs))
+      ... | false = split-sound fuel Ts (row ∷ rows) ok vs typed-vs
+
+      split-sound : ∀ fuel Ts rows → split fuel Ts rows ≡ true →
+        ∀ vs → AllTyped vs Ts → Some vs rows
+      split-sound fuel [] rows () vs typed-vs
+      split-sound fuel (T ∷ Ts) rows ok (vcon c args ∷ ws) (typed {As = As} member typed-args ∷ typed-ws)
+        with cover-sound fuel (As ++ Ts) (specialize c (count As) rows) (branch-at fuel Ts rows (ctors T) ok member)
+               (args ++ ws) (typed-++ typed-args typed-ws)
+      ... | found rewrite sym (typed-count typed-args) = specialize-sound c args ws rows found
+
+    -- So the first matching clause always exists for typed arguments.
+    first-row : List (List Pat) → List Val → Maybe ℕ
+    first-row [] vs = nothing
+    first-row (row ∷ rows) vs with matches row vs
+    ... | true = just zero
+    ... | false with first-row rows vs
+    ...   | nothing = nothing
+    ...   | just k = just (suc k)
+
+    some-first : ∀ vs rows → Some vs rows → Σ ℕ (λ k → first-row rows vs ≡ just k)
+    some-first vs (row ∷ rows) (now m) rewrite m = zero , refl
+    some-first vs (row ∷ rows) (later found) with matches row vs
+    ... | true = zero , refl
+    ... | false with first-row rows vs | some-first vs rows found
+    ...   | just k | _ = suc k , refl
+    ...   | nothing | (_ , ())
+
+    covered-first : ∀ fuel Ts rows → cover fuel Ts rows ≡ true →
+      ∀ vs → AllTyped vs Ts → Σ ℕ (λ k → first-row rows vs ≡ just k)
+    covered-first fuel Ts rows ok vs typed-vs =
+      some-first vs rows (cover-sound fuel Ts rows ok vs typed-vs)
