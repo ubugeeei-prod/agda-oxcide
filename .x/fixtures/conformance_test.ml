@@ -160,6 +160,9 @@ let cases =
         (Error
            ".x/fixtures/git/standard_library/src/Relation/Binary/TypeClasses.agda:13:25: \
             typing: unexpected hidden argument\n") );
+    ( ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 451) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/DecPropositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
