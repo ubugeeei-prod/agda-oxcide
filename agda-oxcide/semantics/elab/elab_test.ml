@@ -467,4 +467,207 @@ let () =
       let interval = "{-# BUILTIN INTERVAL I #-}\n" in
       rejects ~options:"{-# OPTIONS --cubical #-}\n" interval
         "Duplicate binding for built-in thing INTERVAL";
-      rejects interval "needs --cubical or --erased-cubical")
+      rejects interval "needs --cubical or --erased-cubical");
+  let cubical = "{-# OPTIONS --cubical #-}\n" in
+  let interval =
+    "open import Agda.Primitive.Cubical\n\
+    \  renaming (primIMin to _∧_; primIMax to _∨_; primINeg to ~_;\n\
+    \            itIsOne to 1=1)\n"
+  in
+  it "should check systems against partial element types" (fun () ->
+      accepts ~options:cubical
+        (interval
+       ^ "ends : (i : I) → Partial (i ∨ ~ i) Bool\n\
+          ends i (i = i0) = true\n\
+          ends i (i = i1) = false\n\
+          ends′ : (i : I) → Partial (i ∨ ~ i) Bool\n\
+          ends′ i = λ where\n\
+         \  (i = i0) → true\n\
+         \  (i = i1) → false\n\
+          overlapping : (i j : I) → Partial (~ i ∨ i ∨ (i ∧ j)) Bool\n\
+          overlapping i j = λ where\n\
+         \  (i = i1) → true\n\
+         \  (i = i1) (j = i1) → true\n\
+         \  (i = i0) → false\n\
+          nowhere : {A : Set} → Partial i0 A\n\
+          nowhere = λ ()\n\
+          at0 : ends i0 1=1 ≡ true\n\
+          at0 = refl\n\
+          at1 : ends′ i1 1=1 ≡ false\n\
+          at1 = refl\n\
+          union : primPOr i0 i1 {A = λ _ → ℕ} (λ _ → 0) (λ _ → 1) 1=1 ≡ 1\n\
+          union = refl\n\
+          union′ : (i j : I) → primPOr i1 j {A = λ _ → ℕ} (λ _ → 0) (λ _ → 1) \
+          1=1 ≡ 0\n\
+          union′ i j = refl\n\
+          right : (i : I) → primPOr i i1 {A = λ _ → ℕ} (λ _ → 0) (λ _ → 1) 1=1 \
+          ≡ 1\n\
+          right i = refl\n\
+          left : (i : I) (o : IsOne i) →\n\
+         \  primPOr i i0 {A = λ _ → ℕ} (λ _ → 0) (λ _ → 1) o ≡ 0\n\
+          left i o = refl\n");
+      (* A clause is checked where its face holds: [a : A i0] has type [A i]
+         there. *)
+      accepts ~options:cubical
+        (interval
+       ^ "start : (A : I → Set) (a : A i0) (i : I) → Partial (~ i) (A i)\n\
+          start A a i (i = i0) = a\n");
+      rejects ~options:cubical
+        (interval
+       ^ "clash : (i j : I) → Partial (i ∨ (i ∧ j)) Bool\n\
+          clash i j = λ where\n\
+         \  (i = i1) → true\n\
+         \  (i = i1) (j = i1) → false\n")
+        "true != false of type Bool";
+      rejects ~options:cubical
+        (interval
+       ^ "half : (i : I) → Partial (i ∨ ~ i) Bool\nhalf i (i = i0) = true\n")
+        "!= primINeg i of type I";
+      (* The interval is a De Morgan algebra, not a Boolean one. *)
+      rejects ~options:cubical
+        (interval
+       ^ "whole : (i : I) → Partial i1 Bool\n\
+          whole i (i = i0) = true\n\
+          whole i (i = i1) = false\n")
+        "of type I";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i j : I) → Partial (i ∧ j) Bool\n\
+          bad i j = λ where ((i ∧ j) = i1) → true\n")
+        "on something other than an interval variable";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i j : I) → Partial i Bool\nbad i j = λ where (i = j) → true\n"
+        )
+        "endpoint is not i0 or i1";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i : I) → Partial i0 Bool\n\
+          bad i = λ where (i = i0) (i = i1) → true\n")
+        "contradict each other";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (b : Bool) (i : I) → Partial i Bool\n\
+          bad b i = λ where (b = i1) → true\n")
+        "b is not of type I";
+      rejects ~options:cubical
+        (interval
+       ^ "postulate use : {φ : I} → Partial φ Bool → Bool\n\
+          bad : (i : I) → Partial (~ i) Bool\n\
+          bad i = λ where (i = i0) → use (λ where (i = i1) → true)\n")
+        "a variable that already has a value";
+      rejects ~options:cubical
+        (interval ^ "bad : (i : I) → Bool\nbad i = λ where (i = i1) → true\n")
+        "a system needs a partial element type, not Bool";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i : I) → ℕ → Bool\nbad i = λ where (i = i1) → true\n")
+        "a system needs a partial element type";
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i : I) → Partial i Bool\nbad i = λ where (x = i1) → true\n")
+        "other than an interval variable");
+  rejects ~options:cubical "bad : Set → Set\nbad = λ where (x = y) → x\n"
+    "unsupported: cubical face constraints";
+  (* Clauses with auxiliary declarations are not read as a system. *)
+  rejects ~options:cubical
+    (interval
+   ^ "bad : (i : I) → Partial i Bool\nbad i (i = i1) = b\n  where b = true\n")
+    "unsupported: cubical face constraints";
+  (* Clauses with different patterns make separate systems. *)
+  rejects ~options:cubical
+    (interval
+   ^ "bad : (i : I) → Partial (i ∨ ~ i) Bool\n\
+      bad i (i = i0) = true\n\
+      bad j (j = i1) = false\n")
+    "of type I";
+  accepts ~options:cubical
+    (interval ^ "nowhere : {A : Set} → Partial i0 A\nnowhere ()\n");
+  rejects ~options:cubical
+    (interval ^ "bad : (i : I) → Partial i Bool\nbad i ()\n")
+    "IsOne i: it is not a defined datatype";
+  (* A module that stands in for a cubical builtin module binds its
+     builtins only with upstream's types and in upstream's order. *)
+  let standing_in ~name body fragment =
+    let load name =
+      match Library.find name with
+      | Some text ->
+          Elab.Loaded
+            ("<builtin>/" ^ name, Source.of_string text, Elab.No_library)
+      | None -> Elab.Missing
+    in
+    let text =
+      "{-# OPTIONS --cubical #-}\nmodule " ^ name ^ " where\n" ^ body
+    in
+    match
+      Elab.check (Elab.session ()) ~load
+        ~path:(String.map (function '.' -> '/' | c -> c) name ^ ".agda")
+        (Parse.parse (Lex.scan (Source.of_string text)))
+    with
+    | (_ : Warnings.report list) -> failf "accepted:\n%s" text
+    | exception Elab.Error diagnostic ->
+        require
+          (contains diagnostic.message fragment)
+          (Printf.sprintf "expected %S in the message %S" fragment
+             diagnostic.message)
+  in
+  let primitive_module body =
+    standing_in ~name:"Agda.Primitive.Cubical"
+      ("{-# BUILTIN INTERVAL I #-}\n" ^ body)
+  in
+  it "should refuse paths until they are checked" (fun () ->
+      let path =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+      in
+      rejects ~options:cubical
+        (path ^ "stay : {A : Set} {x : A} → x ≡p x\nstay {x = x} = λ i → x\n")
+        "unsupported: path lambdas";
+      rejects ~options:cubical
+        (path ^ "at : {A : Set} {x y : A} → x ≡p y → I → A\nat p i = p i\n")
+        "unsupported: path application";
+      rejects ~options:cubical
+        (path ^ "same : {A : Set} {x : A} → x ≡p x → x ≡p x\nsame p i = p i\n")
+        "unsupported: interval patterns for a path");
+  rejects ~options:cubical "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
+    "a PATH builtin outside Agda.Builtin.Cubical.Path";
+  rejects "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
+    "the PATH builtin needs --cubical";
+  standing_in ~name:"Agda.Builtin.Cubical.Path" "{-# BUILTIN PATH _~_ #-}\n"
+    "not in scope: _~_";
+  it "should declare the Kan operations but refuse them at use" (fun () ->
+      rejects ~options:cubical
+        (interval
+       ^ "move : {A : Set} → A → A\nmove a = primTransp (λ _ → _) i0 a\n")
+        "primTransp: the cubical Kan operations do not compute";
+      rejects ~options:cubical "primitive\n  primHComp : Set\n"
+        "declared only by Agda.Primitive.Cubical";
+      rejects ~options:cubical
+        "open import Agda.Primitive.Cubical using (I)\n\
+         primitive\n\
+        \  primPOr : Set\n"
+        "declared only by Agda.Primitive.Cubical";
+      primitive_module
+        "{-# BUILTIN IZERO i0 #-}\n\
+         {-# BUILTIN IONE i1 #-}\n\
+         {-# BUILTIN ISONE IsOne #-}\n\
+         postulate itIsOne : IsOne i0\n\
+         {-# BUILTIN ITISONE itIsOne #-}\n"
+        "ITISONE does not have the type of the builtin";
+      primitive_module
+        "{-# BUILTIN ISONE IsOne #-}\n\
+         {-# BUILTIN IZERO i0 #-}\n\
+         {-# BUILTIN ITISONE i0 #-}\n"
+        "ITISONE needs a postulate";
+      primitive_module "{-# BUILTIN PARTIAL Partial #-}\n"
+        "PARTIAL needs the ISONE builtin";
+      primitive_module "primitive\n  primPOr : I\n"
+        "primitive needs the ISONE builtin";
+      primitive_module
+        "{-# BUILTIN ISONE IsOne #-}\nprimitive\n  primHComp : I\n"
+        "primitive needs the PARTIAL builtin";
+      rejects ~options:cubical "{-# BUILTIN ISONE IsOne #-}\n"
+        "Duplicate binding for built-in thing ISONE";
+      rejects ~options:cubical
+        (interval ^ "postulate p : Set\n{-# BUILTIN PATHP p #-}\n")
+        "Duplicate binding for built-in thing PATHP")

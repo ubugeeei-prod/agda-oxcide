@@ -511,6 +511,10 @@ let primitive out (node : Core.primitive) =
   | Name_operation Name_less -> add out "name-less"
   | Name_operation Show_name -> add out "show-name"
   | Unevaluated -> add out "unevaluated"
+  | Partial_union -> add out "partial-union"
+  | Kan Transport -> add out "transport"
+  | Kan Homogeneous_composition -> add out "homogeneous-composition"
+  | Kan Composition -> add out "composition"
 
 let array out label item (entries @ shared) =
   let count = shared_length entries in

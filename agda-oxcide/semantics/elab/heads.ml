@@ -109,6 +109,12 @@ let rec head_of_entity ?last e ctx token = function
       head_of_entity ?last e ctx token original
   | Global { id; prefix; _ } ->
       erased_use ?last e token id;
+      (match (Core.global e.core id).definition with
+      | Primitive (Kan _) ->
+          unsupported e token
+            (text e token
+           ^ ": the cubical Kan operations do not compute in agx yet")
+      | _ -> ());
       if Ids.mem e.session.irrelevant id then
         if Ids.mem e.session.field_names id then irrelevant_projection e token
         else if e.erasing = 0 && not e.irrelevant_body then

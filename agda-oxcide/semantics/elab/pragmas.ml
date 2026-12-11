@@ -252,6 +252,68 @@ let unevaluated_type e token name =
   | "primMetaToNat" -> Some (arrow (known "AGDAMETA") (known "NATURAL"))
   | _ -> None
 
+(* Upstream's types of the Kan operations. Their declarations in
+   Agda.Primitive.Cubical leave the type of an unused interval binder open;
+   upstream solves it by comparing with these. Only that module can declare
+   them. *)
+let kan_type e token name =
+  let kan = name = "primHComp" || name = "primTransp" || name = "primComp" in
+  if kan && not (String.equal e.qualifier "Agda.Primitive.Cubical") then
+    fail e token (name ^ " is declared only by Agda.Primitive.Cubical");
+  let known name =
+    match builtin e name with
+    | Some id -> Def id
+    | None -> fail e token ("primitive needs the " ^ name ^ " builtin")
+  in
+  let pi visibility name domain body =
+    Pi ({ (Core.explicit name) with visibility }, domain, body)
+  in
+  let explicit = pi Explicit and implicit = pi Implicit in
+  let interval () = known "INTERVAL" in
+  let partial level face type_ =
+    App (App (App (known "PARTIAL", level), face), type_)
+  in
+  let family () =
+    (* ℓ : I → Level and A : (i : I) → Set (ℓ i). *)
+    explicit "A"
+      (explicit "i" (interval ()) (Sort (Universe (App (Var 1, Var 0)))))
+  in
+  match name with
+  | "primHComp" ->
+      Some
+        (implicit "ℓ" (Def Core.level_type)
+           (implicit "A" (Sort (Universe (Var 0)))
+              (implicit "φ" (interval ())
+                 (explicit "u"
+                    (explicit "i" (interval ())
+                       (partial (Var 3) (Var 1) (Var 2)))
+                    (explicit "a" (Var 2) (Var 3))))))
+  | "primTransp" ->
+      Some
+        (implicit "ℓ"
+           (explicit "_" (interval ()) (Def Core.level_type))
+           (family ()
+              (explicit "φ" (interval ())
+                 (explicit "a"
+                    (App (Var 1, known "IZERO"))
+                    (App (Var 2, known "IONE"))))))
+  | "primComp" ->
+      Some
+        (implicit "ℓ"
+           (explicit "_" (interval ()) (Def Core.level_type))
+           (family ()
+              (implicit "φ" (interval ())
+                 (explicit "u"
+                    (explicit "i" (interval ())
+                       (partial
+                          (App (Var 3, Var 0))
+                          (Var 1)
+                          (App (Var 2, Var 0))))
+                    (explicit "a"
+                       (App (Var 2, known "IZERO"))
+                       (App (Var 3, known "IONE")))))))
+  | _ -> None
+
 let primitive e token name expected =
   let builtin_id name =
     match builtin e name with
@@ -500,6 +562,19 @@ let primitive e token name expected =
       validate
         (arrow (known "QNAME") (known "STRING"))
         (Name_operation Show_name)
+  | "primPOr" | "primTransp" | "primHComp" | "primComp" ->
+      (* Only the embedded Agda.Primitive.Cubical declares these, with
+         upstream's types. The Kan operations are refused where they are
+         used. *)
+      ignore (builtin_id "ISONE");
+      if not (String.equal e.qualifier "Agda.Primitive.Cubical") then
+        fail e token (name ^ " is declared only by Agda.Primitive.Cubical");
+      Primitive
+        (match name with
+        | "primPOr" -> Partial_union
+        | "primTransp" -> Kan Transport
+        | "primHComp" -> Kan Homogeneous_composition
+        | _ -> Kan Composition)
   | _ -> (
       match unevaluated_type e token name with
       | Some type_ -> validate type_ Unevaluated
@@ -696,11 +771,11 @@ let musical e token builtin name bind has_type =
       Ids.replace e.session.field_names id ();
       bind builtin id
 
-(* The builtins of Agda.Primitive.Cubical that introduce their names: the
-   sort [IUniv], the interval [I], and its endpoints. Upstream binds them
-   only under a cubical mode, and it loads that module before every cubical
-   module, so binding them anywhere else repeats the binding. *)
-let interval_builtin e token kind name =
+(* The builtins of Agda.Primitive.Cubical. Upstream binds them only under a
+   cubical mode, and it loads that module before every cubical module, so
+   binding them anywhere else repeats the binding. agx embeds that module
+   verbatim, so the postulates it binds have upstream's types. *)
+let cubical_builtin e token kind =
   if Options.cubical e.options = `None then
     fail e token ("the " ^ kind ^ " builtin needs --cubical or --erased-cubical");
   if not (String.equal e.qualifier "Agda.Primitive.Cubical") then
@@ -708,27 +783,121 @@ let interval_builtin e token kind name =
       ("Duplicate binding for built-in thing " ^ kind
      ^ ", previous binding to Agda.Primitive.Cubical");
   if Interface.bound e.session.view kind <> None then
-    fail e token ("duplicate binding for builtin " ^ kind);
+    fail e token ("duplicate binding for builtin " ^ kind)
+
+let cubical_known e token kind name =
+  match builtin e name with
+  | Some id -> id
+  | None -> fail e token (kind ^ " needs the " ^ name ^ " builtin")
+
+(* The builtins that introduce their names: the sort [IUniv], the interval
+   [I], its endpoints, [IsOne], and the partial element types. *)
+let interval_builtin e token kind name =
+  cubical_builtin e token kind;
   fresh e token name Definition;
-  let add type_ primitive =
+  let add type_ definition =
     let id =
       Core.add_global e.core ~name:(qualified e name) ~type_
         ~type_value:(Core.eval e.core [] type_)
-        (Primitive primitive)
+        definition
     in
     declare e name (global_entity id 0 0);
     happened e (Interface.Bound (kind, id))
   in
-  let interval () =
-    match builtin e "INTERVAL" with
-    | Some interval -> Def interval
-    | None -> fail e token (kind ^ " needs the INTERVAL builtin")
+  let known name = Def (cubical_known e token kind name) in
+  let hidden name domain body =
+    Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+  in
+  let explicit name domain body = Pi (Core.explicit name, domain, body) in
+  (* [Partial φ A] and [PartialP φ A] are [.(o : IsOne φ) → A] and
+     [.(o : IsOne φ) → A o], as upstream [primPartial'] and
+     [primPartialP'] compute them. *)
+  let partial ~dependent =
+    let is_one = known "ISONE" in
+    let proof = { (Core.explicit "o") with irrelevant = true } in
+    let family =
+      if dependent then Pi (proof, App (is_one, Var 0), Sort (Universe (Var 2)))
+      else Sort (Universe (Var 1))
+    in
+    let codomain =
+      if dependent then App (Var 1, App (Def Core.erased, Var 0)) else Var 1
+    in
+    add
+      (hidden "a" (Def Core.level_type)
+         (explicit "φ" (known "INTERVAL")
+            (explicit "A" family (Sort (Strict (Var 2))))))
+      (Function
+         {
+           tree =
+             Some
+               (Bind
+                  (Bind
+                     (Bind (Body (Pi (proof, App (is_one, Var 1), codomain))))));
+           constant = None;
+           builtin = None;
+         })
   in
   match kind with
   | "CUBEINTERVALUNIV" -> declare e name (Sort_name Interval_universe_name)
-  | "INTERVAL" -> add (Sort Interval_universe) Interval_type
-  | "IZERO" -> add (interval ()) Interval_zero
-  | _ -> add (interval ()) Interval_one
+  | "INTERVAL" -> add (Sort Interval_universe) (Primitive Interval_type)
+  | "IZERO" -> add (known "INTERVAL") (Primitive Interval_zero)
+  | "IONE" -> add (known "INTERVAL") (Primitive Interval_one)
+  | "ISONE" ->
+      add
+        (Pi
+           ( Core.explicit "_",
+             known "INTERVAL",
+             Sort (Strict (Def Core.level_zero)) ))
+        Axiom
+  | "PARTIAL" -> partial ~dependent:false
+  | _ -> partial ~dependent:true
+
+(* The builtins of Agda.Primitive.Cubical that name its postulates. The
+   simple ones are checked against upstream's types. *)
+let cubical_postulate e token kind name =
+  cubical_builtin e token kind;
+  let id =
+    match Scope.find e.scope name with
+    | Some { entity = Global { id; _ }; _ }
+      when (Core.global e.core id).definition = Axiom ->
+        id
+    | _ -> fail e token (kind ^ " needs a postulate")
+  in
+  let known name = Def (cubical_known e token kind name) in
+  let is_one phi = App (known "ISONE", phi) in
+  let interval = known "INTERVAL" in
+  let explicit name domain body = Pi (Core.explicit name, domain, body) in
+  let join left right = App (App (known "primIMax", left), right) in
+  let expected =
+    match kind with
+    | "ITISONE" -> Some (is_one (known "IONE"))
+    | "ISONE1" | "ISONE2" ->
+        let side = if kind = "ISONE1" then Var 1 else Var 0 in
+        Some
+          (explicit "i" interval
+             (explicit "j" interval
+                (explicit "_" (is_one side) (is_one (join (Var 2) (Var 1))))))
+    | "PATHP" ->
+        let set index = Sort (Universe (Var index)) in
+        let at index endpoint = App (Var index, known endpoint) in
+        Some
+          (Pi
+             ( { (Core.explicit "a") with visibility = Implicit },
+               Def Core.level_type,
+               explicit "A"
+                 (explicit "_" interval (set 1))
+                 (explicit "_" (at 0 "IZERO")
+                    (explicit "_" (at 1 "IONE") (set 3))) ))
+    | _ -> None
+  in
+  (match expected with
+  | Some expected
+    when not
+           (Core.convertible e.core 0 (Core.global e.core id).type_value
+              (Core.eval e.core [] expected)) ->
+      fail e token (kind ^ " does not have the type of the builtin")
+  | _ -> ());
+  happened e (Interface.Bound (kind, id))
 
 let builtin_module e = String.starts_with ~prefix:"<builtin>/" e.path
 
@@ -1155,7 +1324,8 @@ let bind_builtin e token builtin name =
       | None ->
           bind builtin id;
           bind "REFL" info.constructors.(0))
-  | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" ->
+  | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" | "ISONE" | "PARTIAL"
+  | "PARTIALP" ->
       interval_builtin e token builtin name
   | "IO" -> (
       (* Type checking never runs an action, so the postulate needs no
@@ -1183,6 +1353,19 @@ let bind_builtin e token builtin name =
           bind builtin id
       | _ -> fail e token "The argument to BUILTIN IO must be a postulated name"
       )
+
+  | "ITISONE" | "ISONE1" | "ISONE2" | "ISONEEMPTY" | "PATHP" ->
+      cubical_postulate e token builtin name
+  | "PATH" -> (
+      (* Agda.Builtin.Cubical.Path, embedded verbatim, defines [_≡_] as
+         [PathP (λ i → A)]. *)
+      if Options.cubical e.options = `None then
+        fail e token "the PATH builtin needs --cubical or --erased-cubical";
+      if not (String.equal e.qualifier "Agda.Builtin.Cubical.Path") then
+        unsupported e token "a PATH builtin outside Agda.Builtin.Cubical.Path";
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ } -> bind builtin id
+      | _ -> fail e token ("not in scope: " ^ name))
   (* The shape is checked first, so that a binding outside the embedded
      modules is refused only when Agda would accept it. *)
   | _ when List.mem_assoc builtin reflection_data ->

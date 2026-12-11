@@ -83,6 +83,8 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_do e ctx expr statements result expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
+  | Parse.Ext_lambda clauses when List.for_all face_clause clauses ->
+      check_system e ctx expr.first clauses expected
   | Parse.Ext_lambda clauses when waits_for_domain e ctx clauses expected ->
       postpone_lambda e ctx expr expected
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
@@ -229,6 +231,8 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                }
                expected ->
           check_lambda ?continuation ~shared e ctx token names body expected
+      | other when path_type e other <> None ->
+          unsupported e name "path lambdas"
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
 
@@ -236,6 +240,205 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
 and annotation_type e ctx annotation =
   erased_position e true (fun () ->
       eval e ctx (fst (check_type e ctx annotation)))
+
+(* A clause of a system: only face constraints, such as [(i = i0) (j = i1)]. *)
+and face_clause (clause : Parse.lam_clause) =
+  let face (pattern : Parse.expr) =
+    match pattern.form with
+    | Parse.Paren { form = Parse.Equal _; _ } -> true
+    | _ -> false
+  in
+  clause.patterns <> [] && List.for_all face clause.patterns
+
+(* A system [λ { (i = i0) → u ; (j = i1) → v }] checked against
+   [.(o : IsOne φ) → A], the value of [Partial φ A] and [PartialP φ A].
+   Each clause [ψ ↦ t] is a conjunction [ψ] of literals on interval
+   variables. [t] is checked where those variables are their endpoints, as
+   upstream substitutes them. The faces must cover [φ] exactly, and any two
+   clauses must agree wherever both faces hold. The value is a chain of
+   [primPOr], which picks a clause once its face is [i1]. Upstream compares
+   partial elements on their domain only; agx compares them as written, which
+   never equates more. *)
+and check_system e ctx token (clauses : Parse.lam_clause list) expected =
+  let core = e.core in
+  let known name =
+    match builtin e name with
+    | Some id -> id
+    | None -> fail e token ("a system needs the " ^ name ^ " builtin")
+  in
+  let is_one =
+    match builtin e "ISONE" with
+    | Some id -> id
+    | None -> unsupported e token "cubical face constraints"
+  in
+  let interval = known "INTERVAL" in
+  let binder, domain, face, closure =
+    match Core.force core expected with
+    | VPi (binder, domain, closure)
+      when binder.irrelevant && binder.visibility = Explicit -> (
+        match Core.force core domain with
+        | VDef (id, [ EApp face ]) when id = is_one ->
+            (binder, domain, face, closure)
+        | _ ->
+            fail e token
+              ("a system needs a partial element type, not "
+             ^ show e ctx expected))
+    | _ ->
+        fail e token
+          ("a system needs a partial element type, not " ^ show e ctx expected)
+  in
+  let zero = known "IZERO" and one = known "IONE" in
+  let literal (pattern : Parse.expr) =
+    match pattern.form with
+    | Parse.Paren { form = Parse.Equal (variable, endpoint); _ } ->
+        let index =
+          match variable.form with
+          | Parse.Ident when variable.first = variable.last ->
+              lookup ctx (text e variable.first)
+          | _ -> -1
+        in
+        if index < 0 then
+          unsupported e variable.first
+            "a face constraint on something other than an interval variable";
+        let slot = ctx.level - 1 - index in
+        (match Core.force core (List.nth ctx.env index) with
+        | VRigid (level, []) when level = slot -> ()
+        | _ ->
+            unsupported e variable.first
+              "a face constraint on a variable that already has a value");
+        (match Core.force core (slot_type ctx slot) with
+        | VDef (id, []) when id = interval -> ()
+        | other ->
+            fail e variable.first
+              (Printf.sprintf "%s is not of type I, but of type %s"
+                 (text e variable.first) (show e ctx other)));
+        let value = eval e ctx (check e ctx endpoint (VDef (interval, []))) in
+        let positive =
+          match Core.force core value with
+          | VDef (id, []) when id = one -> true
+          | VDef (id, []) when id = zero -> false
+          | _ ->
+              unsupported e endpoint.first
+                "a face constraint whose endpoint is not i0 or i1"
+        in
+        (slot, positive)
+    | _ -> raise (Internal "face constraint")
+  in
+  (* A face as a sorted list of literals, or [None] when it is empty. *)
+  let merge left right =
+    List.fold_left
+      (fun face (slot, positive) ->
+        match face with
+        | None -> None
+        | Some literals -> (
+            match List.assoc_opt slot literals with
+            | Some other when other <> positive -> None
+            | Some _ -> face
+            | None -> Some ((slot, positive) :: literals)))
+      left right
+  in
+  let restrict literals =
+    List.fold_left
+      (fun ctx (slot, positive) ->
+        refine e ctx ~flexible:slot slot
+          (VDef ((if positive then one else zero), [])))
+      ctx literals
+  in
+  let checked =
+    List.map
+      (fun (clause : Parse.lam_clause) ->
+        let first = List.hd clause.patterns in
+        let literals =
+          match merge (Some []) (List.map literal clause.patterns) with
+          | Some literals -> List.rev literals
+          | None ->
+              unsupported e first.first
+                "a face whose constraints contradict each other"
+        in
+        let body =
+          match clause.body with
+          | Some body -> body
+          | None ->
+              (* Only a clause with an absurd pattern has no body. *)
+              raise (Internal "a face clause without a body")
+        in
+        let inner = restrict literals in
+        let proof = Core.instantiate core closure (VDef (Core.erased, [])) in
+        let inner = bind e inner "" binder (refresh e inner domain) in
+        let term = check e inner body (refresh e inner proof) in
+        (literals, term))
+      clauses
+  in
+  let variable slot = Var (ctx.level - 1 - slot) in
+  let operation id left right = App (App (Def id, left), right) in
+  let formula literals =
+    match
+      List.map
+        (fun (slot, positive) ->
+          if positive then variable slot
+          else App (Def (known "primINeg"), variable slot))
+        literals
+    with
+    | first :: rest -> List.fold_left (operation (known "primIMin")) first rest
+    | [] -> raise (Internal "empty face")
+  in
+  let faces = List.map (fun (literals, _) -> formula literals) checked in
+  let join = known "primIMax" in
+  let covered =
+    match faces with
+    | first :: rest -> List.fold_left (operation join) first rest
+    | [] -> raise (Internal "empty system")
+  in
+  (match Core.equate core ctx.level face (eval e ctx covered) with
+  | () -> ()
+  | exception Mismatch ->
+      fail e token
+        (Printf.sprintf "%s != %s of type I" (show e ctx face)
+           (show_term e ctx covered)));
+  (* Overlapping clauses agree where both faces hold. *)
+  let rec agree = function
+    | [] -> ()
+    | (literals, term) :: rest ->
+        List.iter
+          (fun (other_literals, other) ->
+            match merge (Some literals) other_literals with
+            | None -> ()
+            | Some both -> (
+                let shared = restrict both in
+                let at term =
+                  Core.eval core (VDef (Core.erased, []) :: shared.env) term
+                in
+                let left = at term and right = at other in
+                Core.set_origin core token;
+                try Core.equate core ctx.level left right
+                with Mismatch ->
+                  fail e token
+                    (Printf.sprintf "%s != %s of type %s" (show e shared left)
+                       (show e shared right)
+                       (show e shared
+                          (refresh e shared
+                             (Core.instantiate core closure
+                                (VDef (Core.erased, []))))))))
+          rest;
+        agree rest
+  in
+  agree checked;
+  let erased = Def Core.erased in
+  let rec system = function
+    | [ ((_, term), _) ] -> Lam (binder, term)
+    | ((_, term), face) :: rest ->
+        let others =
+          match List.map snd rest with
+          | first :: more -> List.fold_left (operation join) first more
+          | [] -> raise (Internal "empty system")
+        in
+        List.fold_left
+          (fun fn argument -> App (fn, argument))
+          (Def (known "primPOr"))
+          [ erased; face; others; erased; Lam (binder, term); system rest ]
+    | [] -> raise (Internal "empty system")
+  in
+  system (List.combine checked faces)
 
 (* An application one of whose operands is a lambda with clauses. *)
 and clause_operand (expr : Parse.expr) =
@@ -463,9 +666,11 @@ and pi_type ?(shared = None) e ctx names body =
               Some sort,
               domain,
               share_annotation annotation (domain, sort) rest )
-        | None when e.core.level_universe ->
+        | None when e.core.level_universe || Options.cubical e.options <> `None
+          ->
             (* A use of the binder in the codomain can determine its domain
-               to be Level, whose sort is outside the Set hierarchy. *)
+               to be Level or the interval, whose sorts are outside the Set
+               hierarchy. *)
             let term = fresh_meta e ctx in
             (term, None, eval e ctx term, None)
         | None ->
@@ -1235,6 +1440,8 @@ and apply_with_instances e ctx token pending term type_ arguments =
              && refine_to_function e ctx argument_token (Core.explicit "_")
                   type_ ->
           apply_with_instances e ctx token pending term type_ arguments
+      | other when path_type e other <> None ->
+          unsupported e argument_token "path application"
       | other ->
           fail e argument_token
             (Printf.sprintf "%s is not a function type, but it is applied"

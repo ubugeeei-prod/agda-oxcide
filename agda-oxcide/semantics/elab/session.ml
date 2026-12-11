@@ -1181,6 +1181,14 @@ let copied_field e ctx (atom : Parse.expr) =
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
 
+(* [PathP A x y] as its arguments [(ℓ, A, x, y)]. *)
+let path_type e value =
+  match Core.force e.core value with
+  | VDef (id, [ EApp y; EApp x; EApp family; EApp level ])
+    when builtin e "PATHP" = Some id ->
+      Some (level, family, x, y)
+  | _ -> None
+
 let library_module e =
   String.starts_with ~prefix:"Agda.Builtin." e.qualifier
   || String.equal e.qualifier "Agda.Primitive"

@@ -1007,6 +1007,8 @@ and introduce e p (first : row) =
         | pattern :: _ -> pattern.origin
         | [] -> first.rhs.node.token
       in
+      if path_type e other <> None then
+        unsupported e token "interval patterns for a path";
       fail e token
         ("too many arguments: the remaining type is " ^ show e p.ctx other)
 
@@ -1047,6 +1049,9 @@ and split e p (row : row) variable absurd token =
     (slot_binder p.ctx variable).erased && (not absurd) && e.compile_time = 0
   in
   match constructor_cases e p variable with
+  | None when absurd && is_one_empty e (slot_type p.ctx variable) ->
+      row.rhs.node.used <- true;
+      Unreachable
   | None -> (
       let message =
         "cannot match on a value of type "

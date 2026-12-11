@@ -297,6 +297,9 @@ and apply_definition st id definition arguments =
           interval_connection st id primitive left right arguments
       | Interval_negation names, [ operand ] ->
           interval_negation st id names operand arguments
+      | ( Partial_union,
+          _ :: left_face :: right_face :: _ :: left :: right :: rest ) ->
+          partial_union st id left_face right_face left right rest arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ ->
       stuck_run st id arguments (VDef (id, spine_of arguments))
@@ -667,6 +670,21 @@ and interval_negation st id names operand arguments =
       apply_global st names.min [ negate left; negate right ]
   | Interval_complement inner -> inner
   | Interval_atom -> interval_stuck id arguments [ operand ]
+
+(* [primPOr i j u v] is [u] where [i] is [i1] or [j] is [i0], and [v] where
+   [i] is [i0] or [j] is [i1], as upstream [primPOr] reduces. *)
+and partial_union st id left_face right_face left right rest arguments =
+  tick st;
+  let left_face = force st left_face in
+  match interval_endpoint st left_face with
+  | Some Interval_one -> apply_all st left rest
+  | Some _ -> apply_all st right rest
+  | None -> (
+      let right_face = force st right_face in
+      match interval_endpoint st right_face with
+      | Some Interval_one -> apply_all st right rest
+      | Some _ -> apply_all st left rest
+      | None -> interval_stuck id arguments [ left_face; right_face ])
 
 (* A stuck interval operation waits for the first operand that waits for a
    metavariable, so it runs again once that is solved. *)

@@ -529,6 +529,16 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
       | _ -> None)
   | _ -> None
 
+(* [IsOne i0] is empty: [i0] is never [i1]. Only that literal endpoint
+   counts, since the algebra of the interval is not Boolean. *)
+let is_one_empty e type_ =
+  match Core.force e.core type_ with
+  | VDef (id, [ EApp face ]) when Session.builtin e "ISONE" = Some id -> (
+      match Core.force e.core face with
+      | VDef (endpoint, []) -> Session.builtin e "IZERO" = Some endpoint
+      | _ -> false)
+  | _ -> false
+
 let constructor_cases e (p : problem) variable =
   cases_of_type e p.ctx ~flexible:0 (slot_type p.ctx variable)
 
@@ -553,5 +563,5 @@ let rec excluded ?(depth = 0) e (p : problem) data (_, fields, outcome) =
 
 and uninhabited ?(depth = 0) e (p : problem) variable =
   match constructor_cases e p variable with
-  | None -> false
+  | None -> is_one_empty e (slot_type p.ctx variable)
   | Some (data, cases) -> Array.for_all (excluded ~depth e p data) cases

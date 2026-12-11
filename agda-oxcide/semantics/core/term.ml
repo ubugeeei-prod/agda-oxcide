@@ -227,6 +227,10 @@ type interval_names = { zero : int; one : int; min : int; max : int }
    [primShowQName]. *)
 type name_operation = Name_equal | Name_less | Show_name
 
+(* The Kan operations of Cubical Agda. They are declared but not computed:
+   the elaborator refuses every use of them. *)
+type kan_operation = Transport | Homogeneous_composition | Composition
+
 type primitive =
   | Level_type
   | Level_zero
@@ -252,6 +256,10 @@ type primitive =
      stay stuck like those of a postulate, so it can only make conversion
      incomplete. *)
   | Unevaluated
+  (* [primPOr]: the union of two partial elements, which picks the one
+     whose face is [i1]. *)
+  | Partial_union
+  | Kan of kan_operation
 
 type function_ = {
   mutable tree : tree option;

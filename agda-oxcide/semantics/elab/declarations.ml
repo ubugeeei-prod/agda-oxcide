@@ -28,6 +28,90 @@ let syntax e (declaration : Parse.declaration) =
       else Notations.declare e declaration.token name arguments notation
   | _ -> raise (Internal "not a syntax declaration")
 
+(* Consecutive clauses that differ only in their trailing face constraints,
+   such as [f i (i = i0) = a] and [f i (i = i1) = b], define one system:
+   [f i = λ { (i = i0) → a ; (i = i1) → b }]. Their common patterns must be
+   written alike, and they must have no auxiliary declarations. *)
+let face_systems e (clauses : (int * Parse.clause) list) =
+  let split (clause : Parse.clause) =
+    match clause.lhs.form with
+    | Parse.Raw_app atoms
+      when clause.with_patterns = [] && clause.rewrites = []
+           && clause.using_ = [] && clause.withs = [] && clause.where_ = None
+           && clause.rhs <> None -> (
+        let face (atom : Parse.expr) =
+          match atom.form with
+          | Parse.Paren { form = Parse.Equal _; _ } -> true
+          | _ -> false
+        in
+        let rec prefix = function
+          | atom :: rest when not (face atom) ->
+              let common, faces = prefix rest in
+              (atom :: common, faces)
+          | faces -> ([], faces)
+        in
+        match prefix atoms with
+        | (_ :: _ as common), (_ :: _ as faces) when List.for_all face faces ->
+            Some (common, faces)
+        | _ -> None)
+    | _ -> None
+  in
+  let spelling (atoms : Parse.expr list) =
+    List.concat_map
+      (fun (atom : Parse.expr) ->
+        List.init
+          (atom.last - atom.first + 1)
+          (fun offset -> text e (atom.first + offset)))
+      atoms
+  in
+  let rec group = function
+    | [] -> []
+    | ((token, (clause : Parse.clause)) as entry) :: rest -> (
+        match split clause with
+        | None -> entry :: group rest
+        | Some (common, faces) ->
+            let written = spelling common in
+            let rec gather alternatives = function
+              | (_, (next : Parse.clause)) :: more as remaining -> (
+                  match split next with
+                  | Some (other, next_faces)
+                    when List.equal String.equal (spelling other) written ->
+                      gather ((next_faces, next) :: alternatives) more
+                  | _ -> (List.rev alternatives, remaining))
+              | [] -> (List.rev alternatives, [])
+            in
+            let alternatives, remaining = gather [ (faces, clause) ] rest in
+            let first = List.hd common
+            and last = List.nth common (List.length common - 1) in
+            let body =
+              List.map
+                (fun (faces, (clause : Parse.clause)) ->
+                  { Parse.patterns = faces; body = clause.rhs })
+                alternatives
+            in
+            let system : Parse.expr =
+              {
+                first = (List.hd faces).first;
+                last = clause.lhs.last;
+                form = Parse.Ext_lambda body;
+              }
+            in
+            let merged =
+              {
+                clause with
+                lhs =
+                  {
+                    first = first.first;
+                    last = last.last;
+                    form = Parse.Raw_app common;
+                  };
+                rhs = Some system;
+              }
+            in
+            (token, merged) :: group remaining)
+  in
+  group clauses
+
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
 let rec declarations_hiding ?(keyword = false) e ctx
@@ -61,10 +145,15 @@ let rec declarations_hiding ?(keyword = false) e ctx
         let rec run clauses = function
           | ({ decl = Parse.Clause clause; token } : Parse.declaration) :: rest
             ->
-              run ((token, clause, lhs e !ctx clause) :: clauses) rest
+              run ((token, clause) :: clauses) rest
           | rest -> (List.rev clauses, rest)
         in
         let clauses, rest = run [] list in
+        let clauses =
+          List.map
+            (fun (token, clause) -> (token, clause, lhs e !ctx clause))
+            (face_systems e clauses)
+        in
         define_clauses e !ctx clauses on_anonymous;
         (match clauses with (token, _, _) :: _ -> step token | [] -> ());
         loop rest on_anonymous
@@ -140,7 +229,18 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       let name = text e token in
                       fresh e token name Definition;
                       let mark = Core.meta_count e.core in
-                      let term, _, _ = Generalization.signature e ctx type_ in
+                      let term =
+                        (* Only the embedded Agda.Primitive.Cubical declares
+                           the Kan operations, and it leaves the sort of an
+                           unused interval binder to upstream's type. *)
+                        match kan_type e token name with
+                        | Some expected -> expected
+                        | None ->
+                            let term, _, _ =
+                              Generalization.signature e ctx type_
+                            in
+                            term
+                      in
                       finish_declaration e mark;
                       let definition =
                         primitive e token name (eval e ctx term)
@@ -161,6 +261,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
                           happened e (Interface.Bound ("primIMin", id))
                       | Primitive Interval_max ->
                           happened e (Interface.Bound ("primIMax", id))
+                      | Primitive (Interval_negation _) ->
+                          happened e (Interface.Bound ("primINeg", id))
+                      | Primitive Partial_union ->
+                          happened e (Interface.Bound ("primPOr", id))
                       | _ -> ());
                       declare e name (global_entity id 0 0))
                     names
