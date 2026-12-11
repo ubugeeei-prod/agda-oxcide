@@ -222,6 +222,8 @@ open import Agda.Builtin.Char.Properties
 open import Agda.Builtin.String.Properties
 open import Agda.Builtin.Word
 open import Agda.Builtin.Word.Properties
+open import Agda.Builtin.Float.Properties
+open import Agda.Builtin.Reflection.Properties
 open import Agda.Builtin.Equality
 same : primWord64FromNat 4294967296 ≡ _
 same = refl
@@ -241,6 +243,9 @@ same = refl
           "= char-to-nat-injective[#Agda.Builtin.Equality.refl]";
           "= string-to-list-injective[#Agda.Builtin.Equality.refl]";
           "= string-from-list-injective[#Agda.Builtin.Equality.refl]";
+          "= float-to-word64-injective[#Agda.Builtin.Equality.refl]";
+          "= meta-to-nat-injective[#Agda.Builtin.Equality.refl]";
+          "= name-to-word64s-injective[#Agda.Builtin.Equality.refl]";
           "= word64[4294967296]";
         ]);
   it "should render name literals and the reflection primitives" (fun () ->

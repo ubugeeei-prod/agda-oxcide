@@ -469,7 +469,10 @@ let primitive out (node : Core.primitive) =
         | Word_to_nat_injective -> "word64-to-nat-injective["
         | Char_to_nat_injective -> "char-to-nat-injective["
         | String_to_list_injective -> "string-to-list-injective["
-        | String_from_list_injective -> "string-from-list-injective[");
+        | String_from_list_injective -> "string-from-list-injective["
+        | Float_to_word_injective -> "float-to-word64-injective["
+        | Meta_to_nat_injective -> "meta-to-nat-injective["
+        | Name_to_words_injective -> "name-to-word64s-injective[");
       con out refl;
       add out "]"
   | Text_operation Char_to_nat -> add out "char-to-nat"

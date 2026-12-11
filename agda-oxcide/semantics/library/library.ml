@@ -999,6 +999,33 @@ blockOnMeta m = blockTC (blockerMeta m)
 {-# WARNING_ON_USAGE dontReduceDefs "DEPRECATED: Use `withReduceDefs` instead of `dontReduceDefs`" #-}
 |}
 
+let float_properties =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+
+module Agda.Builtin.Float.Properties where
+
+open import Agda.Builtin.Float
+open import Agda.Builtin.Equality
+
+primitive
+
+  primFloatToWord64Injective : ∀ a b → primFloatToWord64 a ≡ primFloatToWord64 b → a ≡ b
+|}
+
+let reflection_properties =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+
+module Agda.Builtin.Reflection.Properties where
+
+open import Agda.Builtin.Reflection
+open import Agda.Builtin.Equality
+
+primitive
+
+  primMetaToNatInjective : ∀ a b → primMetaToNat a ≡ primMetaToNat b → a ≡ b
+  primQNameToWord64sInjective : ∀ a b → primQNameToWord64s a ≡ primQNameToWord64s b → a ≡ b
+|}
+
 let size =
   {|{-# OPTIONS --cubical-compatible --no-universe-polymorphism --sized-types
             --no-guardedness --level-universe #-}
@@ -1058,7 +1085,9 @@ let modules =
     ("Agda.Builtin.Coinduction", coinduction);
     ("Agda.Builtin.IO", io);
     ("Agda.Builtin.Float", float);
+    ("Agda.Builtin.Float.Properties", float_properties);
     ("Agda.Builtin.Reflection", reflection);
+    ("Agda.Builtin.Reflection.Properties", reflection_properties);
     ("Agda.Builtin.Size", size);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"

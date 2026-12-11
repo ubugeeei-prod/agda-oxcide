@@ -290,6 +290,16 @@ and declare_one e ctx (declaration : Parse.declaration) =
                           happened e (Interface.Bound ("primINeg", id))
                       | Primitive (Partial_union _) ->
                           happened e (Interface.Bound ("primPOr", id))
+                      (* A property module finds the conversion it states
+                         the injectivity of by its name. *)
+                      | Primitive Unevaluated
+                        when List.mem name
+                               [
+                                 "primFloatToWord64";
+                                 "primMetaToNat";
+                                 "primQNameToWord64s";
+                               ] ->
+                          happened e (Interface.Bound (name, id))
                       | _ -> ());
                       declare e name (global_entity id 0 0))
                     names

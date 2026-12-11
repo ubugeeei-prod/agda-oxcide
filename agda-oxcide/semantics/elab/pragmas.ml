@@ -411,6 +411,28 @@ let primitive e token name expected =
             Text_operation (String_from_list constructors),
             chars,
             known "STRING" )
+      (* Conversions that agx checks but does not compute with. *)
+      | Float_to_word_injective ->
+          let maybe =
+            App (App (known "MAYBE", Def Core.level_zero), known "WORD64")
+          in
+          ("Float", "primFloatToWord64", Unevaluated, known "FLOAT", maybe)
+      | Meta_to_nat_injective ->
+          ( "Meta",
+            "primMetaToNat",
+            Unevaluated,
+            known "AGDAMETA",
+            known "NATURAL" )
+      | Name_to_words_injective ->
+          let sigma = known "SIGMA" and zero = Def Core.level_zero in
+          let word = known "WORD64" in
+          ( "Name",
+            "primQNameToWord64s",
+            Unevaluated,
+            known "QNAME",
+            App
+              ( App (App (App (sigma, zero), zero), word),
+                Lam (Core.explicit "_", word) ) )
     in
     let conversion_id =
       match builtin e conversion_key with
@@ -535,6 +557,9 @@ let primitive e token name expected =
       let constructors, chars = char_list () in
       operation (String_from_list constructors) (arrow chars (known "STRING"))
   | "primStringFromListInjective" -> injective String_from_list_injective
+  | "primFloatToWord64Injective" -> injective Float_to_word_injective
+  | "primMetaToNatInjective" -> injective Meta_to_nat_injective
+  | "primQNameToWord64sInjective" -> injective Name_to_words_injective
   | "primStringUncons" ->
       let constructors, type_ = uncons_type () in
       operation (String_uncons constructors) type_

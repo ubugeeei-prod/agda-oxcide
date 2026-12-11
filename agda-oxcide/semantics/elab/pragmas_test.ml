@@ -1058,6 +1058,43 @@ primitive
   primCharToNatInjective : ∀ a b → primCharToNat a ≡ primCharToNat b → a ≡ b
 |}
         "primCharToNatInjective needs the checked Char conversion");
+  it "should validate the injectivity of float, metavariable, and name codes"
+    (fun () ->
+      (* Agda 2.8.0 accepts the same file. *)
+      accepts ~options:"{-# OPTIONS --safe --without-K #-}\n" ~bare:true
+        {|
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Reflection
+open import Agda.Builtin.Reflection.Properties
+open import Agda.Builtin.Float
+open import Agda.Builtin.Float.Properties
+nameInj : (a b : Name) → primQNameToWord64s a ≡ primQNameToWord64s b → a ≡ b
+nameInj = primQNameToWord64sInjective
+same : primQNameToWord64sInjective (quote Name) (quote Name) refl ≡ refl
+same = refl
+metaInj : (a b : Meta) → primMetaToNat a ≡ primMetaToNat b → a ≡ b
+metaInj = primMetaToNatInjective
+floatInj : (a b : Float) → primFloatToWord64 a ≡ primFloatToWord64 b → a ≡ b
+floatInj = primFloatToWord64Injective
+|};
+      rejects ~bare:true
+        {|
+open import Agda.Builtin.Float
+open import Agda.Builtin.Equality
+primitive primFloatToWord64Injective : Float → Float
+|}
+        "primFloatToWord64Injective does not have the type of the primitive";
+      rejects ~bare:true
+        {|
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Reflection hiding (primMetaToNat)
+primMetaToNat : Meta → Nat
+primMetaToNat _ = 0
+primitive
+  primMetaToNatInjective : ∀ a b → primMetaToNat a ≡ primMetaToNat b → a ≡ b
+|}
+        "primMetaToNatInjective does not have the type of the primitive");
   it "should keep character injectivity stuck on neutral proofs" (fun () ->
       rejects ~options:"{-# OPTIONS --safe --without-K #-}\n" ~bare:true
         {|

@@ -213,6 +213,9 @@ type injective_conversion =
   | Char_to_nat_injective
   | String_to_list_injective
   | String_from_list_injective
+  | Float_to_word_injective
+  | Meta_to_nat_injective
+  | Name_to_words_injective
 
 type character_property =
   | Lower
