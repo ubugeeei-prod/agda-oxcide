@@ -436,4 +436,49 @@ g (node l@(node _ _) r) with l
 ... | node _ _ using m ← g l = m
 g (node leaf r) = 1
 |}
-        "termination checking failed for g")
+        "termination checking failed for g");
+  it "should follow a with-abstracted value into the clauses that match it"
+    (fun () ->
+      (* Pinned Agda 2.8.0 inlines with-functions to check termination and
+         accepts each of these, and rejects the last. *)
+      accepts
+        {|
+f : ℕ → ℕ
+f zero = 0
+f (suc n) with suc n
+... | zero = 0
+... | suc m = f m
+|};
+      accepts
+        {|
+f : ℕ → ℕ
+f zero = 0
+f (suc n) with 3
+... | zero = 0
+... | suc m = f n
+|};
+      accepts
+        {|
+f : ℕ → ℕ
+f zero = 0
+f (suc n) with 0
+... | zero = f n
+... | suc m = 0
+|};
+      accepts
+        {|
+record Pair : Set where
+  constructor _,_
+  field
+    fst snd : ℕ
+
+split : ℕ → Pair
+split n = n , n
+
+f : ℕ → ℕ
+f zero = 0
+f (suc n) with split n
+... | (a , b) = f n
+|};
+      rejects "f : ℕ → ℕ\nf n with 2\n... | zero = 0\n... | suc m = f m\n"
+        "termination checking failed for f")
