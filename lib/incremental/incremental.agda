@@ -196,8 +196,9 @@ bounded-no-depth (suc s) p = refl
 
 -- These are the two inductive steps of the engine's argument: one publish
 -- and one validation. The model does not prove that the recursive refresh
--- keeps every edge of a whole graph faithful across many revisions, and it
--- takes "recomputed at most once per revision" as the hypothesis s ≢ r.
+-- keeps every edge of a whole graph faithful; the section on histories
+-- below extends one edge across many revisions. It takes "recomputed at
+-- most once per revision" as the hypothesis s ≢ r.
 -- Dependency capture, dynamic dependency sets, cycles, and the
 -- mutable cells of the OxCaml engine are covered by its tests only;
 -- exceptions are modelled in the last section. This is not a refinement
@@ -334,3 +335,92 @@ verified-answered : ∀ r d m q c u → verified q ≡ nothing →
 verified-answered r d m q c u fresh marked fails =
   nothing≢just (trans (sym fresh)
     (trans (cong verified (sym (ensure-failed r d m q c u fails))) marked))
+
+------------------------------------------------------------------------
+-- Stamps stay faithful across any number of revisions
+
+-- `publish-faithful` covers one recomputation. Between two reads by a
+-- dependent, a dependency may be recomputed, or an input set, in many
+-- revisions. Each run publishes through `publish` (`set` compares and
+-- stamps the same way) at a revision later than the cell's last change,
+-- because revisions only grow and a cell is stamped only with the revision
+-- running. The model records that sequence as a history from the cell the
+-- dependent saw to the cell now, and proves that every history keeps the
+-- edge faithful: the cell is either the one seen or carries a later stamp.
+-- So a dependent that finds every stamp where it left it may reuse its
+-- result after any history of its dependencies. The revision order is an
+-- input here (the hypothesis `changed c < r`); the model does not derive it
+-- from the engine's counter, and it covers the edges of one dependent, not
+-- the recursive refresh of a whole graph.
+
+infix 4 _≤_ _<_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n q = z≤n
+≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s p) = s≤s (≤-step p)
+
+<-irrefl : ∀ {n} → n < n → ⊥
+<-irrefl (s≤s p) = <-irrefl p
+
+≡-≤ : ∀ {l m n} → l ≡ m → m ≤ n → l ≤ n
+≡-≤ refl p = p
+
+-- The recomputations of one cell after a dependent read it.
+data History : Cell → Cell → Set where
+  done : ∀ {c} → History c c
+  rerun : ∀ {c d} r n → changed c < r → History (publish r c n) d → History c d
+
+-- The cell now is the one seen, or it changed after the dependent saw it.
+data Since (seen now : Cell) : Set where
+  same : now ≡ seen → Since seen now
+  later : changed seen < changed now → Since seen now
+
+-- A publish keeps that relation.
+publish-since : ∀ seen c r n → changed c < r → Since seen c → Since seen (publish r c n)
+publish-since seen c r n fresh before with n == value c
+... | true = before
+publish-since seen c r n fresh (same refl) | false = later fresh
+publish-since seen c r n fresh (later older) | false =
+  later (≤-trans older (≤-step′ fresh))
+  where
+  ≤-step′ : ∀ {m n} → suc m ≤ n → m ≤ n
+  ≤-step′ (s≤s p) = ≤-step p
+
+history-since : ∀ seen c d → History c d → Since seen c → Since seen d
+history-since seen c c done before = before
+history-since seen c d (rerun r n fresh rest) before =
+  history-since seen (publish r c n) d rest (publish-since seen c r n fresh before)
+
+-- Hence every history keeps the edge faithful.
+history-faithful : ∀ seen now → History seen now → Faithful (edge seen now)
+history-faithful seen now history stamped
+  with history-since seen seen now history (same refl)
+... | same refl = refl
+... | later newer = ⊥-elim (<-irrefl (≡-≤ (cong suc stamped) newer))
+
+-- A dependent whose every dependency has a history since it read them may
+-- reuse its cached result when every stamp is unchanged.
+data Histories : List Edge → Set where
+  ∅ : Histories []
+  _▸_ : ∀ {e es} → History (seen e) (now e) → Histories es → Histories (e ∷ es)
+
+histories-faithful : ∀ es → Histories es → All Faithful es
+histories-faithful [] ∅ = ∅
+histories-faithful (edge s n ∷ es) (h ▸ hs) = history-faithful s n h ▸ histories-faithful es hs
+
+reuse-after-histories : ∀ (f : List ℕ → ℕ) es cached → Histories es →
+  all-unchanged es ≡ true →
+  cached ≡ f (map (λ e → value (seen e)) es) →
+  cached ≡ f (map (λ e → value (now e)) es)
+reuse-after-histories f es cached hs =
+  reuse-correct f es cached (histories-faithful es hs)

@@ -62,6 +62,23 @@ let () =
       Incremental.set p.engine p.input 5;
       ignore (Incremental.get p.engine p.downstream);
       equal_int ~expected:3 (Incremental.executions p.parity));
+  it "should rerun a dependent whose input changed and changed back" (fun () ->
+      (* Conformance with `history-faithful` in incremental.agda: after
+         several unread revisions the stamp has moved even though the value
+         is the one seen, so the dependent runs again and stays correct. *)
+      let engine = Incremental.create () in
+      let input = Incremental.input engine ~equal:Int.equal 1 in
+      let dependent =
+        Incremental.derive engine ~equal:Int.equal (fun reader ->
+            10 * Incremental.read reader (Incremental.source input))
+      in
+      equal_int ~expected:10 (Incremental.get engine dependent);
+      List.iter (Incremental.set engine input) [ 2; 3; 1 ];
+      equal_int ~expected:10 (Incremental.get engine dependent);
+      equal_int ~expected:2 (Incremental.executions dependent);
+      List.iter (Incremental.set engine input) [ 4; 5 ];
+      equal_int ~expected:50 (Incremental.get engine dependent);
+      equal_int ~expected:3 (Incremental.executions dependent));
   it "should ensure that equal results preserve the published object" (fun () ->
       let p = pipeline () in
       let query =
