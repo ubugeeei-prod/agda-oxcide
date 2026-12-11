@@ -1,0 +1,26 @@
+agx-ir hir v2
+module Sorts [bytes=210, own=3, checked=3]
+
+fn @Sorts.id : {ℓ : @Level} → {A : Set[%0]} → (_ : %0) → %1 {
+  bind
+  bind
+  bind
+  return %0
+}
+
+fn @Sorts.large : Set[@lsuc @lzero] {
+  return @Sorts.id ?0 ?1 Set[@lzero]
+}
+
+fn @Sorts.lifted : (ℓ : @Level) → Set[@lsuc (@_⊔_ %0 @lzero)] {
+  bind
+  return @Sorts.id (?2 %0) (?3 %0) Set[%0]
+}
+
+?0 [token=62, frozen=false, kept=false] = level[2]
+
+?1 [token=62, frozen=false, kept=false] = Set[level[1]]
+
+?2 [token=100, frozen=false, kept=false] = λ (x) → ⟨@lsuc (@lsuc %0) | []⟩
+
+?3 [token=100, frozen=false, kept=false] = λ (x) → ⟨Set[@lsuc %0] | []⟩

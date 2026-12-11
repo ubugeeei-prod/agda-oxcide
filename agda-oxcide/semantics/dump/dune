@@ -23,7 +23,7 @@
   agx-text-source
   agx-snap
   agx-test)
- (deps .snap/hir_dump.snap .snap/literal_values.snap))
+ (deps .snap/hir_dump.snap .snap/literal_values.snap .snap/sorts.snap))
 
 (install
  (section lib)

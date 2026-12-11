@@ -409,4 +409,20 @@ opened = refl
       invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_depth:(-1) result));
       invalid_argument (fun () ->
-          ignore (Hir_dump.render ~max_depth:257 result)))
+          ignore (Hir_dump.render ~max_depth:257 result)));
+  it "should snapshot universe levels and solved level values" (fun () ->
+      let text =
+        checked ~path:"Sorts.agda"
+          {|module Sorts where
+open import Agda.Primitive
+id : {ℓ : Level} {A : Set ℓ} → A → A
+id x = x
+large : Set₁
+large = id Set
+lifted : (ℓ : Level) → Set (lsuc (ℓ ⊔ lzero))
+lifted ℓ = id (Set ℓ)
+|}
+        |> rendered
+      in
+      Snap.check ~file:".snap/sorts.snap"
+        ~path:"agda-oxcide/semantics/dump/.snap/sorts.snap" text)
