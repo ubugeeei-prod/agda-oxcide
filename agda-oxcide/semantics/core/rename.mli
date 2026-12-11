@@ -28,11 +28,6 @@ val rename_full : Term.t -> int -> int -> Term.value -> Term.term
 
 type solution = { arity : int; body : Term.term @@ global }
 
-val rename_specialized_level :
-  Term.t -> int -> int -> Term.spine -> Term.value -> solution option @ local
-(** Retain the original argument positions for a level solution. A nullary
-    constructor that refined one of those arguments has no variable to map. *)
-
 val rename_pattern :
   Term.t -> int -> int -> Term.spine -> Term.value -> solution option @ local
 (** Rename a supported pattern. The inverse is reclaimed before this call

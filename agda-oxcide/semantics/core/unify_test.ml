@@ -1845,44 +1845,18 @@ let () =
         (Unify.convertible st 1 applied zero_level)
         "a level was not solved";
       mismatch (fun () -> Unify.equate st 1 a (suc a)));
-  it "should solve a level while retaining the constructor argument position"
-    (fun () ->
+  it "should keep a level applied to a constructor argument waiting" (fun () ->
+      (* A solution could match on the constructor. Agda 2.8.0 leaves
+         [?ℓ true a = lsuc a] unsolved; a level under an anonymous arrow
+         never takes that argument. *)
       let st = create ~max_steps:4096 () in
       let _, choice = selection st in
       let a = variable 1 in
-      let goal meta choice level = VFlex (meta, [ EApp level; EApp choice ]) in
-      let successor = Eval.level_successor st in
-      let expected = successor a in
       let meta = fresh_meta st in
-      assert_eq ~expected:true
-        (Unify.try_equate st 2 (goal meta choice a) expected);
-      equal_int ~expected:1 (solved_count st);
-      assert_eq ~expected:true
-        (Unify.convertible st 2 (goal meta (variable 0) a) expected);
-      let frozen = fresh_meta st in
-      freeze_meta st frozen;
+      let goal = VFlex (meta, [ EApp a; EApp choice ]) in
       assert_eq ~expected:Unify.Waits
-        (Unify.probe_equate st 2 (goal frozen choice a) expected);
-      let missing = fresh_meta st in
-      assert_eq ~expected:Unify.Waits
-        (Unify.probe_equate st 2 (goal missing choice a)
-           (successor (variable 0)));
-      let record, _ =
-        record_fixture st ~name:"LevelRecord" ~parameters:0 set
-          (fun id -> Pi (explicit "level", Def level_type, Def id))
-          [
-            ( "level",
-              false,
-              fun id -> Pi (explicit "self", Def id, Def level_type) );
-          ]
-      in
-      let projection = (datatype_info st record).projections.(0) in
-      let projected = VRigid (1, [ EProj (0, projection) ]) in
-      let with_projection = fresh_meta st in
-      assert_eq ~expected:Unify.Waits
-        (Unify.probe_equate st 2
-           (goal with_projection choice projected)
-           (successor projected)));
+        (Unify.probe_equate st 2 goal (Eval.level_successor st a));
+      equal_int ~expected:0 (solved_count st));
   it "should subtract a successor only when every level component admits it"
     (fun () ->
       let st = create () in

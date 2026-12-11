@@ -642,33 +642,12 @@ and absorb_level_maximum st level left right =
 and solve st level meta spine value left right =
   if
     (not (assign st level meta spine value))
-    && (not (assign_level_over_constructor st level meta spine value))
     && not
          (restrict_datatype_arguments st level meta spine value
          && assign st level meta spine value)
   then (
     prune st level meta spine value;
     postpone st true level left right)
-
-(* A clause can determine a signature's level even after specializing an
-   unrelated argument to a constructor. Rename only maxima of bare levels
-   and constants, and keep the constructor's position in the solution. *)
-and assign_level_over_constructor st level meta spine value =
-  match value with
-  | VLevel (_, atoms)
-    when (not st.metas.(meta).frozen)
-         && List.for_all
-              (function VRigid (_, []), _ -> true | _ -> false)
-              atoms -> (
-      let depth = st.depth in
-      try
-        match rename_specialized_level st meta level spine value with
-        | None -> false
-        | Some { arity; body } -> install st meta arity body
-      with Exit ->
-        st.depth <- depth;
-        false)
-  | _ -> false
 
 (* A type [D (E (?A Γ x))] with rigid datatypes [D] and [E] cannot agree
    with [?T Γ] until its flexible argument no longer needs [x]. Follow

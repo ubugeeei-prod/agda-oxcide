@@ -444,3 +444,24 @@ renamed-lookup : ∀ limit → 0 < limit → ∀ names name →
 renamed-lookup limit positive names name =
   lookup-valid limit names (renamed limit names) name
     (renamed-valid limit positive names)
+
+------------------------------------------------------------------------
+-- Metavariable arguments
+--
+-- `meta_term` applies a metavariable to the accessible slots, oldest
+-- first, and skips slots that hold a definition. The variable of an
+-- explicit non-dependent arrow A → B is bound with `~accessible:false`:
+-- upstream checks B outside that binder, so nothing in B may refer to it.
+-- An unknown in B then takes the same arguments as one outside the arrow.
+
+data Slot : Set where
+  bound unnamed definition : Slot
+
+arguments : List Slot → ℕ
+arguments [] = 0
+arguments (bound ∷ Γ) = suc (arguments Γ)
+arguments (unnamed ∷ Γ) = arguments Γ
+arguments (definition ∷ Γ) = arguments Γ
+
+arrow-codomain-arguments : ∀ Γ → arguments (unnamed ∷ Γ) ≡ arguments Γ
+arrow-codomain-arguments Γ = refl

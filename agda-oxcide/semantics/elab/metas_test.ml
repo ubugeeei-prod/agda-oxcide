@@ -22,7 +22,8 @@ bad n prove = prove {fzero} refl
         "unsolved metavariable");
   let polymorphism = "open import Agda.Primitive using (Level; _⊔_)\n" in
 
-  it "should infer a universe through constructor patterns" (fun () ->
+  it "should infer a universe under arrows that the clauses match" (fun () ->
+      (* An arrow's codomain is outside its binder, as in Agda 2.8.0. *)
       accepts
         (polymorphism
        ^ {|
@@ -42,7 +43,18 @@ Choose : Bool → Set _
 Choose true = Set
 Choose false = ℕ
 |}
-        "!=<");
+        "!=<";
+      (* A named binder is in scope of the level, and a solution could
+         match on it: Agda 2.8.0 leaves the level unsolved. *)
+      rejects
+        (polymorphism
+       ^ {|
+Named : (b : Bool) (ℓ : Level) → Set _
+Named true ℓ = Set ℓ
+Named false ℓ = Set ℓ
+|}
+        )
+        "unsolved metavariable");
 
   it "should infer the unique enum argument from a blocked type" (fun () ->
       let declarations =
