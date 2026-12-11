@@ -6,6 +6,10 @@ open import Agda.Builtin.Nat using (zero; suc; _+_; _-_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Char using (Char; primCharToNat)
 open import Agda.Builtin.Char.Properties using (primCharToNatInjective)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.String using (String; primStringToList; primStringFromList)
+open import Agda.Builtin.String.Properties
+  using (primStringToListInjective; primStringFromListInjective)
 open import Agda.Builtin.Strict using (primForce; primForceLemma)
 open import Agda.Builtin.Word using (Word64; primWord64FromNat; primWord64ToNat)
 open import Agda.Builtin.Word.Properties using (primWord64ToNatInjective)
@@ -39,6 +43,20 @@ char-code = refl
 char-injective-refl : ∀ (char : Char) →
   primCharToNatInjective char char refl ≡ refl
 char-injective-refl char = refl
+
+string-to-list-injective-refl : ∀ (text : String) →
+  primStringToListInjective text text refl ≡ refl
+string-to-list-injective-refl text = refl
+
+string-from-list-injective-refl : ∀ (chars : List Char) →
+  primStringFromListInjective chars chars refl ≡ refl
+string-from-list-injective-refl chars = refl
+
+string-list-round-trip : primStringFromList (primStringToList "λ😀") ≡ "λ😀"
+string-list-round-trip = refl
+
+list-string-round-trip : primStringToList (primStringFromList ('λ' ∷ [])) ≡ ('λ' ∷ [])
+list-string-round-trip = refl
 
 -- Terms name a variable by its distance from the innermost binder (an index);
 -- values name it by its distance from the outermost (a level). With n

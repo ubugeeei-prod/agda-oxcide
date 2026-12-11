@@ -1,0 +1,6 @@
+root,baseline_exit,candidate_exit,baseline_diagnostic,candidate_diagnostic_or_summary
+Data/String/Instances.agda,1,0,"Data/String/Properties.agda:36:1: typing: module not found: Agda.Builtin.String.Properties","checked Data/String/Instances.agda (1 definitions)"
+Data/String/Properties.agda,1,0,"Data/String/Properties.agda:36:1: typing: module not found: Agda.Builtin.String.Properties","checked Data/String/Properties.agda (27 definitions)"
+Reflection/AST/Abstraction.agda,1,1,"Data/String/Properties.agda:36:1: typing: module not found: Agda.Builtin.String.Properties","Reflection/AST/Abstraction.agda:29:1: typing: module not found: Agda.Builtin.Reflection"
+Reflection/AST/AlphaEquality.agda,1,1,"Data/String/Properties.agda:36:1: typing: module not found: Agda.Builtin.String.Properties","Reflection/AST/Abstraction.agda:29:1: typing: module not found: Agda.Builtin.Reflection"
+Reflection/AST/Term.agda,1,1,"Data/String/Properties.agda:36:1: typing: module not found: Agda.Builtin.String.Properties","Reflection/AST/Abstraction.agda:29:1: typing: module not found: Agda.Builtin.Reflection"

@@ -404,12 +404,11 @@ let () =
       let st = create () in
       let _, refl, other, _ = naturals st in
       List.iter
-        (fun (conversion, literal) ->
+        (fun (conversion, input) ->
           let injective =
             add st "injective" set
-              (Primitive (Nat_conversion_injective (conversion, refl)))
+              (Primitive (Conversion_injective (conversion, refl)))
           in
-          let input = VLit literal in
           let partial =
             Eval.apply st (Eval.apply st (VDef (injective, [])) input) input
           in
@@ -429,8 +428,10 @@ let () =
           st.metas.(id).solution <- Some refl;
           assert_eq ~expected:refl (Eval.force st stuck))
         [
-          (Word_to_nat_injective, Word { high = 1; low = 0 });
-          (Char_to_nat_injective, Character 0x10ffff);
+          (Word_to_nat_injective, VLit (Word { high = 1; low = 0 }));
+          (Char_to_nat_injective, VLit (Character 0x10ffff));
+          (String_to_list_injective, VLit (Term.text "λ"));
+          (String_from_list_injective, VCon (other, []));
         ]);
   it "should reduce natural subtraction and multiplication on literals"
     (fun () ->

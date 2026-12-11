@@ -247,35 +247,6 @@ let primitive e token name expected =
     Core.convertible e.core 0 (Core.global e.core id).type_value
       (Core.eval e.core [] type_)
   in
-  let injective conversion =
-    let label, source_key, conversion_key, operation =
-      match conversion with
-      | Word_to_nat_injective ->
-          ("Word64", "WORD64", "WORD64TONAT", Word_operation Word_to_nat)
-      | Char_to_nat_injective ->
-          ("Char", "CHAR", "CHARTONAT", Text_operation Char_to_nat)
-    in
-    let source = known source_key and nat = known "NATURAL" in
-    let to_nat =
-      match builtin e conversion_key with
-      | Some id
-        when (Core.global e.core id).definition = Primitive operation
-             && has_type id (arrow source nat) ->
-          id
-      | _ -> fail e token (name ^ " needs the checked " ^ label ^ " conversion")
-    in
-    let equality, refl = primitive_identity e token name in
-    let eq type_ left right =
-      let set_zero = App (Def equality, Def Core.level_zero) in
-      App (App (App (set_zero, type_), left), right)
-    in
-    let convert index = App (Def to_nat, Var index) in
-    let evidence = eq nat (convert 1) (convert 0) in
-    let result = eq source (Var 2) (Var 1) in
-    validate
-      (arrow source (arrow source (arrow evidence result)))
-      (Nat_conversion_injective (conversion, refl))
-  in
   let two_constructors name fields absent_type present_type =
     let data = builtin_id name in
     let info = Core.datatype_info e.core data in
@@ -305,6 +276,58 @@ let primitive e token name expected =
         (arrow (Var 0) (arrow (at (Var 2) (Var 1)) (at (Var 3) (Var 2))))
     in
     ({ nil; cons }, at (Def Core.level_zero) (known "CHAR"))
+  in
+  let injective conversion =
+    let label, conversion_key, operation, source, target =
+      match conversion with
+      | Word_to_nat_injective ->
+          ( "Word64",
+            "WORD64TONAT",
+            Word_operation Word_to_nat,
+            known "WORD64",
+            known "NATURAL" )
+      | Char_to_nat_injective ->
+          ( "Char",
+            "CHARTONAT",
+            Text_operation Char_to_nat,
+            known "CHAR",
+            known "NATURAL" )
+      | String_to_list_injective ->
+          let constructors, chars = char_list () in
+          ( "String-to-List",
+            "STRINGTOLIST",
+            Text_operation (String_to_list constructors),
+            known "STRING",
+            chars )
+      | String_from_list_injective ->
+          let constructors, chars = char_list () in
+          ( "List-to-String",
+            "STRINGFROMLIST",
+            Text_operation (String_from_list constructors),
+            chars,
+            known "STRING" )
+    in
+    let conversion_id =
+      match builtin e conversion_key with
+      | Some id
+        when (Core.global e.core id).definition = Primitive operation
+             && has_type id (arrow source target) ->
+          id
+      | _ -> fail e token (name ^ " needs the checked " ^ label ^ " conversion")
+    in
+    let equality, refl = primitive_identity e token name in
+    let eq carrier left right =
+      let apply argument function_ = App (function_, argument) in
+      Def equality
+      |> apply (Def Core.level_zero)
+      |> apply carrier |> apply left |> apply right
+    in
+    let convert index = App (Def conversion_id, Var index) in
+    let evidence = eq target (convert 1) (convert 0) in
+    let result = eq source (Var 2) (Var 1) in
+    validate
+      (arrow source (arrow source (arrow evidence result)))
+      (Conversion_injective (conversion, refl))
   in
   let uncons_type () =
     let sigma = builtin_id "SIGMA" in
@@ -386,9 +409,11 @@ let primitive e token name expected =
   | "primStringToList" ->
       let constructors, chars = char_list () in
       operation (String_to_list constructors) (arrow (known "STRING") chars)
+  | "primStringToListInjective" -> injective String_to_list_injective
   | "primStringFromList" ->
       let constructors, chars = char_list () in
       operation (String_from_list constructors) (arrow chars (known "STRING"))
+  | "primStringFromListInjective" -> injective String_from_list_injective
   | "primStringUncons" ->
       let constructors, type_ = uncons_type () in
       operation (String_uncons constructors) type_

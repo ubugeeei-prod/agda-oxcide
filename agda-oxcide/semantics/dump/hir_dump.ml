@@ -421,11 +421,13 @@ let primitive out (node : Core.primitive) =
   | Word_type -> add out "word64-type"
   | Word_operation Word_to_nat -> add out "word64-to-nat"
   | Word_operation Word_from_nat -> add out "word64-from-nat"
-  | Nat_conversion_injective (conversion, refl) ->
+  | Conversion_injective (conversion, refl) ->
       add out
         (match conversion with
         | Word_to_nat_injective -> "word64-to-nat-injective["
-        | Char_to_nat_injective -> "char-to-nat-injective[");
+        | Char_to_nat_injective -> "char-to-nat-injective["
+        | String_to_list_injective -> "string-to-list-injective["
+        | String_from_list_injective -> "string-from-list-injective[");
       con out refl;
       add out "]"
   | Text_operation Char_to_nat -> add out "char-to-nat"

@@ -230,6 +230,21 @@ primitive
   primStringUncons : String → Maybe (Σ Char (λ _ → String))
 |}
 
+let string_properties =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.String.Properties where
+
+open import Agda.Builtin.String
+open import Agda.Builtin.Equality
+
+primitive
+  primStringToListInjective :
+    ∀ a b → primStringToList a ≡ primStringToList b → a ≡ b
+  primStringFromListInjective :
+    ∀ a b → primStringFromList a ≡ primStringFromList b → a ≡ b
+|}
+
 let int =
   {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
@@ -321,6 +336,7 @@ let modules =
     ("Agda.Builtin.Char", char);
     ("Agda.Builtin.Char.Properties", char_properties);
     ("Agda.Builtin.String", string);
+    ("Agda.Builtin.String.Properties", string_properties);
     ("Agda.Builtin.Int", int);
     ("Agda.Builtin.Word", word);
     ("Agda.Builtin.Word.Properties", word_properties);

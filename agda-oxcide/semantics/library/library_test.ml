@@ -41,6 +41,7 @@ let () =
           "Agda.Builtin.Sigma";
           "Agda.Builtin.Strict";
           "Agda.Builtin.Char.Properties";
+          "Agda.Builtin.String.Properties";
           "Agda.Builtin.Word";
           "Agda.Builtin.Word.Properties";
         ])

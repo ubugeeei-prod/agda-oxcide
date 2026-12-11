@@ -452,6 +452,93 @@ neutral : (c : Char) (p : primCharToNat c ≡ primCharToNat c) →
 neutral c p = refl
 |}
         "!=<");
+  it "should validate each string injectivity proof against its conversion"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options ~bare:true
+        {|
+open import Agda.Builtin.String
+  renaming (primStringToList to list; primStringFromList to text)
+open import Agda.Builtin.Equality
+
+primitive
+  primStringToListInjective : ∀ a b → list a ≡ list b → a ≡ b
+  primStringFromListInjective : ∀ a b → text a ≡ text b → a ≡ b
+|};
+      let custom_string =
+        {|
+open import Agda.Builtin.Char
+open import Agda.Builtin.List
+open import Agda.Builtin.Equality
+
+primitive primStringType : Set
+String : Set
+String = primStringType
+{-# BUILTIN STRING String #-}
+|}
+      in
+      rejects ~options ~bare:true
+        (custom_string
+       ^ {|
+primitive primStringFromList : List Char → String
+primStringToList : String → List Char
+primStringToList _ = []
+primitive
+  primStringToListInjective :
+    ∀ a b → primStringToList a ≡ primStringToList b → a ≡ b
+|}
+        )
+        "primStringToListInjective needs the checked String-to-List conversion";
+      rejects ~options ~bare:true
+        (custom_string
+       ^ {|
+primitive primStringToList : String → List Char
+primStringFromList : List Char → String
+primStringFromList _ = ""
+primitive
+  primStringFromListInjective :
+    ∀ a b → primStringFromList a ≡ primStringFromList b → a ≡ b
+|}
+        )
+        "primStringFromListInjective needs the checked List-to-String \
+         conversion";
+      rejects ~options ~bare:true
+        {|
+open import Agda.Builtin.String
+open import Agda.Builtin.Equality
+primitive primStringToListInjective : (s : String) → s ≡ s
+|}
+        "primStringToListInjective does not have the type of the primitive");
+  it "should keep both string conversion proofs stuck on neutral evidence"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let imports =
+        {|
+open import Agda.Builtin.Char
+open import Agda.Builtin.Equality
+open import Agda.Builtin.List
+open import Agda.Builtin.String
+open import Agda.Builtin.String.Properties
+|}
+      in
+      rejects ~options ~bare:true
+        (imports
+       ^ {|
+neutral : (s : String) (p : primStringToList s ≡ primStringToList s) →
+  primStringToListInjective s s p ≡ refl
+neutral s p = refl
+|}
+        )
+        "!=<";
+      rejects ~options ~bare:true
+        (imports
+       ^ {|
+neutral : (cs : List Char) (p : primStringFromList cs ≡ primStringFromList cs) →
+  primStringFromListInjective cs cs p ≡ refl
+neutral cs p = refl
+|}
+        )
+        "!=<");
   it "should reject malformed integer and equality representations" (fun () ->
       let integer = "data I : Set where\n  pos neg : N → I\n" in
       let bind = "{-# BUILTIN INTEGER I #-}\n" in

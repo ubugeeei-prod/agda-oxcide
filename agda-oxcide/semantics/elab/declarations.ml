@@ -125,6 +125,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
                           happened e (Interface.Bound ("WORD64TONAT", id))
                       | Primitive (Text_operation Char_to_nat) ->
                           happened e (Interface.Bound ("CHARTONAT", id))
+                      | Primitive (Text_operation (String_to_list _)) ->
+                          happened e (Interface.Bound ("STRINGTOLIST", id))
+                      | Primitive (Text_operation (String_from_list _)) ->
+                          happened e (Interface.Bound ("STRINGFROMLIST", id))
                       | _ -> ());
                       declare e name (global_entity id 0 0))
                     names

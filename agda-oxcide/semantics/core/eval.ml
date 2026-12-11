@@ -253,7 +253,7 @@ and apply_definition st id definition arguments =
       | Strict strict, _ -> apply_strict st id strict arguments
       | Text_operation operation, _ -> apply_text st id operation arguments
       | Word_operation operation, _ -> apply_word st id operation arguments
-      | Nat_conversion_injective (_, refl), _ ->
+      | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
