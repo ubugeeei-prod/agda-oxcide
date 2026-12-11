@@ -496,6 +496,12 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
         take name 0 (open_metas e (zonk e ctx (applied meta))))
     (List.rev g.created)
 
+let applied_meta (ctx : ctx) meta =
+  List.fold_left
+    (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
+    (Meta meta)
+    (List.init ctx.level Fun.id)
+
 (* Make hidden arguments of the metavariables for generalizable variables
    that the signature left unsolved, in the order they were made: a variable
    after the variables its type mentions. *)
@@ -505,6 +511,33 @@ let generalize e (ctx : ctx) (g : generalization) term =
     List.filter
       (fun (meta, _, _) -> not (Core.meta_solved e.core meta))
       (List.rev g.created)
+  in
+  (* A variable written in the signature can be solved to the instance
+     made for another variable's type, as [K] to [q.K] when [q : K ⇨ K′]
+     comes first. The argument keeps the written name, as in Agda, so that
+     [{K = K}] still names it. *)
+  let dependency name = String.contains name '.' in
+  let variables =
+    List.map
+      (fun ((meta, name, type_) as variable) ->
+        if not (dependency name) then variable
+        else
+          match
+            List.find_opt
+              (fun (other, written, _) ->
+                (not (dependency written))
+                && Core.meta_solved e.core other
+                &&
+                match
+                  Core.force e.core (eval e ctx (applied_meta ctx other))
+                with
+                | VFlex (found, _) -> Int.equal found meta
+                | _ -> false)
+              g.created
+          with
+          | Some (_, written, _) -> (meta, written, type_)
+          | None -> variable)
+      variables
   in
   match variables with
   | [] -> (term, 0)

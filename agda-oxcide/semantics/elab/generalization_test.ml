@@ -124,6 +124,25 @@ module Chain (R : A → B → Set ℓ) {S : A → B → Set ℓ}
 |}
       )
   in
+  it "should keep the written name of a variable solved to a dependency"
+    (fun () ->
+      (* [q] comes first, so [m] is solved to the [m] made for [q]'s type;
+         the argument is still named [m]. *)
+      accepts
+        {|
+data Arrow : ℕ → ℕ → Set where
+  arrow : ∀ m n → Arrow m n
+
+variable
+  m n : ℕ
+  q : Arrow m n
+
+pick : q ≡ arrow m n → ℕ
+pick {m = m} _ = m
+
+t : pick {q = arrow 2 3} refl ≡ 2
+t = refl
+|});
   it "should ensure that the variables in a variable's type are its own"
     the_variables_in_a_variable's_type_are_its_own;
   it
