@@ -83,7 +83,7 @@ let () =
               ~on_output:(fun stream bytes ->
                 if stream = Exec.Stdout then (
                   Buffer.add_string chunks bytes;
-                  if Exec.contains (Buffer.contents chunks) "ready" then
+                  if Test.contains (Buffer.contents chunks) "ready" then
                     Out_channel.with_open_bin marker (fun _ -> ())))
               [ self; "--progress"; marker ]
           in

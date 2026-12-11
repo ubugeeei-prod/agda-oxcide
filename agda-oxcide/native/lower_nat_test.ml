@@ -86,7 +86,7 @@ ordinary-result = 4 - max-add
       | Ok clif ->
           List.iter
             (fun opcode ->
-              require (Exec.contains clif opcode) ("missing " ^ opcode))
+              require (Test.contains clif opcode) ("missing " ^ opcode))
             [ " = iadd "; " = imul "; " = isub "; "return v" ]);
   it "should accept the exact machine bound and truncate wide subtraction"
     (fun () ->

@@ -29,6 +29,10 @@ val raises : expected:string -> matches:(exn -> bool) -> (unit -> unit) -> unit
 val invalid_argument : (unit -> unit) -> unit
 (** Assert that the operation raises [Invalid_argument]. *)
 
+val contains : string -> string -> bool
+(** [contains text fragment] holds when [fragment] occurs in [text], as in
+    [require (contains output "ready") "missing readiness"]. *)
+
 val fail : string -> 'a
 (** Raise [Assertion_failed] with the message. *)
 

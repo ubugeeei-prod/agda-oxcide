@@ -1,5 +1,5 @@
 let describe, assert_eq = Test.(describe, assert_eq)
-let require, equal_string = Test.(require, equal_string)
+let require, equal_string, contains = Test.(require, equal_string, contains)
 let executable = Filename.concat (Sys.getcwd ()) "x.exe"
 
 let mock_child () =
@@ -64,22 +64,22 @@ let () =
       let result = invoke [ "--plan"; "check" ] in
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            "\"_build/default/.x/verify/verify.exe\" \"all\"")
         "the full verification action disappeared";
       require
-        (Exec.contains result.stdout ".x/verify/verify.exe")
+        (contains result.stdout ".x/verify/verify.exe")
         "native verifier disappeared");
   it "should forward forced verification and bypass the shared build cache"
     (fun () ->
       let result = invoke [ "--plan"; "check"; "--full"; "--no-cache" ] in
       require (result.status = Exec.Exited 0) result.stderr;
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            "\"dune\" \"build\" \"--cache=disabled\" \".x/verify/verify.exe\"")
         "the verifier build can still use the shared cache";
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            "\"_build/default/.x/verify/verify.exe\" \"all\" \"--full\" \
             \"--no-cache\"")
         "the verification options were not forwarded");
@@ -88,7 +88,7 @@ let () =
       let result = invoke [ "--plan"; "bench"; marker ] in
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
-        (Exec.contains result.stdout (Printf.sprintf "%S" marker))
+        (contains result.stdout (Printf.sprintf "%S" marker))
         "argument spelling was lost");
   it "should build the release server for the LSP I/O benchmark" (fun () ->
       let result =
@@ -96,30 +96,30 @@ let () =
       in
       require (result.status = Exec.Exited 0) result.stderr;
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            {|"--profile" "release" "agda-oxcide/bin/agx.exe" ".x/bench/bench.exe"|})
         "the release server and benchmark are not built together";
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            {|"bench-lsp" "_build/default/agda-oxcide/bin/agx.exe" "stdio_4k" "--runs" "3"|})
         "the benchmark did not receive the server and arguments");
   it "should ensure that mutation plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "mutate"; "lib/size_change" ] in
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
-        (Exec.contains result.stdout ".x/mutate/mutate_run.exe")
+        (contains result.stdout ".x/mutate/mutate_run.exe")
         "the mutator is not built";
       require
-        (Exec.contains result.stdout "\"lib/size_change\"")
+        (contains result.stdout "\"lib/size_change\"")
         "the directory was not forwarded");
   it "should ensure that coverage plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "cover"; "--missed"; "lib/json" ] in
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
-        (Exec.contains result.stdout ".x/cover/cover_run.exe")
+        (contains result.stdout ".x/cover/cover_run.exe")
         "the coverage runner is not built";
       require
-        (Exec.contains result.stdout "\"--missed\" \"lib/json\"")
+        (contains result.stdout "\"--missed\" \"lib/json\"")
         "the arguments were not forwarded";
       assert_eq ~expected:(Exec.Exited 0) (invoke [ "--plan"; "cover" ]).status);
   it "should collect snapshots through native tests and forward review paths"
@@ -127,20 +127,19 @@ let () =
       let all = invoke [ "--plan"; "snap"; "test" ] in
       assert_eq ~expected:(Exec.Exited 0) all.status;
       require
-        (Exec.contains all.stdout
+        (contains all.stdout
            "\"_build/default/.x/verify/verify.exe\" \"native\" \"--full\"")
         "snapshot collection bypassed the native test workflow";
       let targeted = invoke [ "--plan"; "snap"; "test"; "@lib/diag/runtest" ] in
       assert_eq ~expected:(Exec.Exited 0) targeted.status;
       require
-        (Exec.contains targeted.stdout
-           "\"build\" \"--force\" \"@lib/diag/runtest\"")
+        (contains targeted.stdout "\"build\" \"--force\" \"@lib/diag/runtest\"")
         "the test alias did not rerun";
       let marker = "lib/diag/literal $(exit 97).snap" in
       let review = invoke [ "--plan"; "snap"; "review"; marker ] in
       assert_eq ~expected:(Exec.Exited 0) review.status;
       require
-        (Exec.contains review.stdout
+        (contains review.stdout
            (Printf.sprintf
               "\"_build/default/.x/snap/snap_run.exe\" \"review\" %S" marker))
         "the review path changed before reaching the driver";
@@ -155,12 +154,12 @@ let () =
           let normal = invoke ~environment [ "--system"; "test" ] in
           require (normal.status = Exec.Exited 0) normal.stderr;
           require
-            (Exec.contains normal.stdout "snapshot=missing")
+            (contains normal.stdout "snapshot=missing")
             "a regular test inherited proposal mode";
           let capture = invoke ~environment [ "--system"; "snap"; "test" ] in
           require (capture.status = Exec.Exited 0) capture.stderr;
           require
-            (Exec.contains capture.stdout
+            (contains capture.stdout
                ("snapshot="
                ^ Filename.concat
                    (Filename.dirname (Sys.getcwd ()))
@@ -172,12 +171,12 @@ let () =
       in
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            "\"--profile\" \"dev\" \"agda-oxcide/bin/agx.exe\" \
             \".x/bench/bench.exe\"")
         "the corpus plan did not build agx and the runner together";
       require
-        (Exec.contains result.stdout
+        (contains result.stdout
            "\"corpus\" \"_build/default/agda-oxcide/bin/agx.exe\" \
             \"--fixture\" \"agda\" \"--jobs\" \"3\"")
         "the corpus runner lost its executable or flags");
@@ -222,10 +221,10 @@ let () =
                     (result.status = Exec.Exited 0)
                     (result.stdout ^ result.stderr);
                   require
-                    (Exec.contains result.stdout "shell=entered")
+                    (contains result.stdout "shell=entered")
                     "the task did not run in the development shell";
                   require
-                    (Exec.contains result.stdout "output=compact")
+                    (contains result.stdout "output=compact")
                     "entering the shell dropped a global option")
                 [ (); () ];
               (* The development shell is evaluated once. *)
@@ -242,16 +241,16 @@ let () =
                 (result.status = Exec.Exited 0)
                 (result.stdout ^ result.stderr);
               require
-                (Exec.contains result.stdout "--columns=name,version")
+                (contains result.stdout "--columns=name,version")
                 "system toolchain invocation disappeared";
               require
-                (Exec.contains result.stdout "output=compact")
+                (contains result.stdout "output=compact")
                 "the child did not receive the selected output mode";
               require
-                (Exec.contains result.stdout "color=never")
+                (contains result.stdout "color=never")
                 "the child did not receive the selected color mode";
               require
-                (Exec.contains result.stdout
+                (contains result.stdout
                    ("cargo-cache="
                    ^ Filename.concat
                        (Filename.dirname (Sys.getcwd ()))

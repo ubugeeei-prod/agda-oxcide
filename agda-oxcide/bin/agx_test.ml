@@ -22,7 +22,7 @@ let () =
   in
   let containing text fragment =
     require
-      (Exec.contains text fragment)
+      (Test.contains text fragment)
       (Printf.sprintf "missing %S in %S" fragment text)
   in
   let snapshot name actual =
@@ -647,12 +647,12 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
               in
               containing result.stdout "good02.agda";
               require
-                (not (Exec.contains result.stdout "good03.agda"))
+                (not (Test.contains result.stdout "good03.agda"))
                 "a file after the failure was reported";
               containing result.stderr "bad.agda:2:7";
               containing result.stderr "typing: Set₁ !=< Set";
               require
-                (not (Exec.contains result.stderr "worse.agda"))
+                (not (Test.contains result.stderr "worse.agda"))
                 "a later failure was reported")
             [ "1"; "4" ];
           (* A missing file is an I/O failure for that file only. *)
@@ -779,7 +779,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       containing result.stdout "\"code\":-32700";
       let headers =
         String.split_on_char '\n' result.stdout
-        |> List.filter (fun line -> Exec.contains line "Content-Length:")
+        |> List.filter (fun line -> Test.contains line "Content-Length:")
       in
       equal_int ~expected:3 (List.length headers);
       containing

@@ -21,7 +21,8 @@ The callback registers cases with `it`. Cases run in declaration order after
 registration completes. `assert_eq ~expected actual` compares values
 structurally. Supply `~show` to render both values on a mismatch, or use
 `equal_int` and `equal_string` for built-in diagnostics. `same` checks object
-identity. `it` requires a description starting with `should `.
+identity. `contains text fragment` finds a fragment in captured output. `it`
+requires a description starting with `should `.
 
 `./x test` summarizes live counts on one terminal line, then retains phase totals.
 `./x --output compact --color never test` keeps concise phase summaries for AI

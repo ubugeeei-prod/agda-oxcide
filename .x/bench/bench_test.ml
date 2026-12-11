@@ -1,6 +1,6 @@
 let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
-let fail = Test.fail
+let fail, contains = Test.(fail, contains)
 
 let () =
   describe "bench" @@ fun it ->
@@ -178,7 +178,7 @@ let () =
           require (count > 0) "missing allocation samples"
       | _ -> fail "missing profile header");
       require
-        (Exec.contains output "source.ml" || Exec.contains output "copy_slice")
+        (contains output "source.ml" || contains output "copy_slice")
         "sampled source locations disappeared");
   it "should ensure that invalid arguments fail" (fun () ->
       List.iter
@@ -228,15 +228,14 @@ let () =
             In_channel.with_open_bin (path "dashboard.svg") In_channel.input_all
           in
           let published = read () in
-          require (Exec.contains published "<svg ") "missing SVG publication";
+          require (contains published "<svg ") "missing SVG publication";
           require
-            (Exec.contains published "Before · 12.00 s")
+            (contains published "Before · 12.00 s")
             "missing serial comparison";
           write "source" "changed source";
           let result = Exec.run (executable :: arguments) in
           assert_eq ~expected:(Exec.Exited 1) result.status;
-          assert_eq ~expected:true
-            (Exec.contains result.stderr "snapshot changed");
+          assert_eq ~expected:true (contains result.stderr "snapshot changed");
           assert_eq ~show:Fun.id ~expected:published (read ());
           write "verification.json" "{";
           assert_eq ~expected:(Exec.Exited 1)

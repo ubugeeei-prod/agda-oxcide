@@ -140,7 +140,7 @@ let () =
           write (path ^ "/src/B.agda") "changed";
           raises ~expected:"modified fixture"
             ~matches:(function
-              | Failure message -> Exec.contains message "has changes"
+              | Failure message -> Test.contains message "has changes"
               | _ -> false)
             (fun () ->
               Corpus.run ~jobs:2 ~fixture:None ~output:(Some "dirty") executable);

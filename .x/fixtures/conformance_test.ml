@@ -501,7 +501,7 @@ let () =
               List.iter
                 (fun fragment ->
                   require
-                    (Exec.contains result.stdout fragment)
+                    (Test.contains result.stdout fragment)
                     (Printf.sprintf "missing HIR fragment %S" fragment))
                 fragments
           | Lossless error ->

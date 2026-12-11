@@ -1,7 +1,13 @@
 (* Developer orchestration only. None of these processes are part of agx's
    compiler pipeline or distributed runtime. Arguments never pass through a shell. *)
 
-let contains = Exec.contains
+let contains text fragment =
+  let length = String.length fragment in
+  let rec search position =
+    position + length <= String.length text
+    && (String.sub text position length = fragment || search (position + 1))
+  in
+  search 0
 
 exception Failed of string
 

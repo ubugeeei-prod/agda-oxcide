@@ -120,7 +120,7 @@ let () =
                none)))\n"
             (read "copy/lib/dune");
           require
-            (Exec.contains
+            (Test.contains
                (read "copy/dune-workspace")
                "(:standard -zero-alloc-check none)")
             "the workspace still checks allocation";
@@ -203,6 +203,6 @@ let () =
           raises ~expected:"Mirror.Failed"
             ~matches:(function
               | Mirror.Failed message ->
-                  Exec.contains message "the mirror does not build"
+                  Test.contains message "the mirror does not build"
               | _ -> false)
             (fun () -> ignore (Mirror.build ~root:"copy" [ "@all" ] broken))))

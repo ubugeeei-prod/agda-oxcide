@@ -1,5 +1,5 @@
 let describe, require, equal_string = Test.(describe, require, equal_string)
-let fail = Test.fail
+let fail, contains = Test.(fail, contains)
 
 let absolute path =
   if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
@@ -189,10 +189,10 @@ let () =
                 write path source;
                 let result = run_with_exit 1 [ "io-boundaries" ] in
                 require
-                  (Exec.contains result.stderr (path ^ ":1:"))
+                  (contains result.stderr (path ^ ":1:"))
                   ("missing source location: " ^ result.stderr);
                 require
-                  (Exec.contains result.stderr
+                  (contains result.stderr
                      (operation ^ " belongs at the production I/O boundary"))
                   ("missing rejected operation: " ^ result.stderr);
                 write path ""
@@ -249,10 +249,10 @@ let () =
                 write path text;
                 let result = run_with_exit 1 [ "io-boundaries" ] in
                 require
-                  (Exec.contains result.stderr (path ^ ":"))
+                  (contains result.stderr (path ^ ":"))
                   ("missing source location: " ^ result.stderr);
                 require
-                  (Exec.contains result.stderr problem)
+                  (contains result.stderr problem)
                   ("missing boundary diagnostic: " ^ result.stderr);
                 write path (if path = lsp then lsp_state else elab_state)
               in
@@ -327,7 +327,7 @@ let () =
                   library ~dependency:name "lib/dune" "agx-generic";
                   let result = report ("executables:.x:" ^ name) 1 in
                   require
-                    (Exec.contains result.stderr "forbidden library direction")
+                    (contains result.stderr "forbidden library direction")
                     "the authored library dependency crossed the boundary";
                   Sys.remove "lib/dune")
                 [ "test"; "mutate"; "bench"; "exec" ]));
@@ -361,7 +361,7 @@ let () =
                   [ "proofs"; "--agda"; agda ]
               in
               require
-                (Exec.contains result.stdout "2 safe specifications")
+                (contains result.stdout "2 safe specifications")
                 "the summary did not report both completed proofs"));
       it "should reuse unchanged proofs and recheck an edited directory"
         (fun () ->
@@ -397,8 +397,7 @@ let () =
               let result = proofs [] in
               require (checked () = []) "an unchanged proof was checked again";
               require
-                (Exec.contains result.stdout
-                   "2 safe specifications · 2 unchanged")
+                (contains result.stdout "2 safe specifications · 2 unchanged")
                 "the summary did not report the reused proofs";
               ignore (proofs [ "--full"; "--no-cache" ]);
               require (checked () = both) "forced proofs reused cached results";
@@ -436,7 +435,7 @@ let () =
                       1 [ "dependencies" ])
               in
               require
-                (Exec.contains result.stderr "forbidden library direction")
+                (contains result.stderr "forbidden library direction")
                 "the library boundary was not enforced"));
       it "should ensure that Cargo filenames are scoped to the backend boundary"
         (fun () ->
@@ -488,7 +487,7 @@ let () =
                       write path;
                       let result = run_with_exit 1 [ "naming" ] in
                       require
-                        (Exec.contains result.stderr
+                        (contains result.stderr
                            ("snapshot must be in .snap/: " ^ path))
                         result.stderr;
                       Sys.remove path)
@@ -518,7 +517,7 @@ let () =
                       1 [ "licenses" ]
                   in
                   require
-                    (Exec.contains result.stderr "expected one owned Cargo root")
+                    (contains result.stderr "expected one owned Cargo root")
                     "progress output corrupted Cargo's JSON";
                   let result =
                     run_with_exit
@@ -526,6 +525,6 @@ let () =
                       1 [ "licenses" ]
                   in
                   require
-                    (Exec.contains result.stderr "package download failed")
+                    (contains result.stderr "package download failed")
                     "Cargo's failure diagnostic was lost")))
   | _ -> fail "verify_test expects the verifier executable"

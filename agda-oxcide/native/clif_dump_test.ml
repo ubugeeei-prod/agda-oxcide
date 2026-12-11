@@ -53,7 +53,7 @@ postulate assumption : Nat
               require
                 (String.starts_with ~prefix:"function u0:0() -> i64 " text)
                 "missing the CLIF function signature";
-              require (Exec.contains text instruction) ("missing " ^ instruction)
+              require (Test.contains text instruction) ("missing " ^ instruction)
           | Error _ -> fail ("could not render " ^ name))
         [ ("boolean", "iconst.i64 0"); ("natural", " = imul ") ]);
   it

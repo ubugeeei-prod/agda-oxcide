@@ -1,4 +1,4 @@
-let describe, require = Test.(describe, require)
+let describe, require, contains = Test.(describe, require, contains)
 let cover = ref ""
 
 let run_with_exit code arguments =
@@ -50,7 +50,7 @@ let () =
   it "should print help" (fun () ->
       let result = run_with_exit 0 [ "--help" ] in
       require
-        (Exec.contains result.stdout "DIRECTORY")
+        (contains result.stdout "DIRECTORY")
         "the usage names the directory");
   it "should treat invalid invocations as usage errors" (fun () ->
       ignore (run_with_exit 2 [ "--unknown" ]);
@@ -72,17 +72,16 @@ let () =
         (fun () ->
           let result = run_with_exit 0 [ "." ] in
           require
-            (Exec.contains result.stdout "subject.ml"
-            && Exec.contains result.stdout "lines     2/4"
-            && Exec.contains result.stdout "outcomes     2/4")
+            (contains result.stdout "subject.ml"
+            && contains result.stdout "lines     2/4"
+            && contains result.stdout "outcomes     2/4")
             result.stdout;
           require
-            (not (Exec.contains result.stdout "subject_test.ml"))
+            (not (contains result.stdout "subject_test.ml"))
             "a test was measured";
           let listed = run_with_exit 0 [ "--missed"; "--tests"; "."; "." ] in
           List.iter
-            (fun line ->
-              require (Exec.contains listed.stdout line) listed.stdout)
+            (fun line -> require (contains listed.stdout line) listed.stdout)
             [
               "  lines 3, 5\n";
               "  3:7 else\n";
@@ -91,10 +90,10 @@ let () =
             ];
           let read path = In_channel.with_open_bin path In_channel.input_all in
           require
-            (Exec.contains (read ".tools/coverage/report.txt") "  3:7 else\n")
+            (contains (read ".tools/coverage/report.txt") "  3:7 else\n")
             "the report file lacks the missed outcomes";
           require
-            (Exec.contains
+            (contains
                (read ".tools/coverage/coverage.json")
                "\"lines\":4,\"lines_hit\":2,\"outcomes\":4,\"outcomes_hit\":2")
             (read ".tools/coverage/coverage.json");
@@ -113,8 +112,8 @@ let () =
         (fun () ->
           let result = run_with_exit 0 [ "." ] in
           require
-            (Exec.contains result.stdout "lines     0/4"
-            && Exec.contains result.stdout "outcomes     0/4")
+            (contains result.stdout "lines     0/4"
+            && contains result.stdout "outcomes     0/4")
             result.stdout));
   it "should fail when a test fails with every region counted" (fun () ->
       with_project
@@ -125,9 +124,7 @@ let () =
         ]
         (fun () ->
           let result = run_with_exit 1 [ "." ] in
-          require
-            (Exec.contains result.stderr "the tests do not pass")
-            result.stderr));
+          require (contains result.stderr "the tests do not pass") result.stderr));
   it "should fail when no implementation is below the directories" (fun () ->
       with_project
         [
@@ -137,5 +134,5 @@ let () =
         (fun () ->
           let result = run_with_exit 1 [ "." ] in
           require
-            (Exec.contains result.stderr "no implementations below .")
+            (contains result.stderr "no implementations below .")
             result.stderr))

@@ -1,5 +1,6 @@
 let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
+let contains = Test.contains
 
 let () =
   describe "progress" @@ fun it ->
@@ -17,9 +18,9 @@ let () =
         "ses passed\nparse: 16 named cases passed\n";
       Progress.finish progress;
       let text = Buffer.contents out in
-      require (Exec.contains text "core") "a completed suite was not displayed";
+      require (contains text "core") "a completed suite was not displayed";
       require
-        (Exec.contains text "2 groups · 28 tests")
+        (contains text "2 groups · 28 tests")
         "split output was double-counted or lost";
       assert_eq ~expected:false (String.contains text '\027'));
   it "should keep compact output concise and informative" (fun () ->
@@ -34,9 +35,9 @@ let () =
         "test: core / should preserve values\ncore: 12 named cases passed\n";
       Progress.finish progress;
       let text = Buffer.contents out in
-      assert_eq ~expected:false (Exec.contains text "should preserve values");
+      assert_eq ~expected:false (contains text "should preserve values");
       require
-        (Exec.contains text "1 group · 12 tests")
+        (contains text "1 group · 12 tests")
         "the compact summary lost test counts");
   it "should show current cases on interactive terminals" (fun () ->
       let out = Buffer.create 64 in
@@ -48,7 +49,7 @@ let () =
       Progress.start progress "Native behavior";
       Progress.feed progress Exec.Stdout "test: core / should preserve values\n";
       require
-        (Exec.contains (Buffer.contents out) "core")
+        (contains (Buffer.contents out) "core")
         "the active group was hidden";
       Progress.finish progress);
   it "should preserve partial lines across separate streams" (fun () ->
@@ -64,7 +65,7 @@ let () =
       Progress.feed progress Exec.Stdout "cases passed\n";
       Progress.finish progress;
       assert_eq ~expected:true
-        (Exec.contains (Buffer.contents out) "2 groups · 5 tests"));
+        (contains (Buffer.contents out) "2 groups · 5 tests"));
   it "should preserve failure status in the terminal view" (fun () ->
       let out = Buffer.create 64 in
       let progress =
@@ -76,8 +77,8 @@ let () =
       Progress.feed progress Exec.Stdout "test: core / should preserve values\n";
       Progress.fail progress;
       let text = Buffer.contents out in
-      assert_eq ~expected:true (Exec.contains text "✗ Native behavior");
-      assert_eq ~expected:false (Exec.contains text "✓ Native behavior"));
+      assert_eq ~expected:true (contains text "✗ Native behavior");
+      assert_eq ~expected:false (contains text "✓ Native behavior"));
   it "should keep terminal activity on one bounded line" (fun () ->
       let out = Buffer.create 64 in
       let progress =
@@ -93,11 +94,11 @@ let () =
       done;
       let text = Buffer.contents out in
       assert_eq ~expected:false (String.contains text '\n');
-      assert_eq ~expected:false (Exec.contains text "should preserve values");
-      assert_eq ~expected:false (Exec.contains text "test:");
-      assert_eq ~expected:false (Exec.contains text (String.make 29 'g'));
-      assert_eq ~expected:true (Exec.contains text "\027[36m");
-      assert_eq ~expected:true (Exec.contains text "\027[0m"));
+      assert_eq ~expected:false (contains text "should preserve values");
+      assert_eq ~expected:false (contains text "test:");
+      assert_eq ~expected:false (contains text (String.make 29 'g'));
+      assert_eq ~expected:true (contains text "\027[36m");
+      assert_eq ~expected:true (contains text "\027[0m"));
   it "should rate-limit progress in redirected output" (fun () ->
       let out = Buffer.create 64 and now = ref 0. in
       let progress =
@@ -116,7 +117,7 @@ let () =
       Progress.finish progress;
       let text = Buffer.contents out in
       assert_eq ~expected:5 (String.split_on_char '\n' text |> List.length);
-      assert_eq ~expected:true (Exec.contains text "101 groups · 102 tests");
+      assert_eq ~expected:true (contains text "101 groups · 102 tests");
       assert_eq ~expected:false (String.contains text '\027'));
   it "should honor terminal color preferences" (fun () ->
       let enabled preference ~interactive ~no_color ~term =
@@ -146,10 +147,10 @@ let () =
       Progress.finish ~detail:"2 safe specifications" progress;
       let text = Buffer.contents out in
       require
-        (Exec.contains text "✓ Check specifications · 2 safe specifications")
+        (contains text "✓ Check specifications · 2 safe specifications")
         "the phase total disappeared";
       require
-        (not (Exec.contains text "current.agda"))
+        (not (contains text "current.agda"))
         "compact output leaked activity";
       equal_int ~expected:2 (List.length (String.split_on_char '\n' text)));
   it "should find a failure before subsequent linker output" (fun () ->

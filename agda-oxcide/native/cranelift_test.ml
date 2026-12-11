@@ -174,7 +174,7 @@ let () =
       equal_string ~expected:first (dump 42);
       require (first <> dump 43) "a changed constant produced identical IR";
       require
-        (Exec.contains (dump min_int) (Printf.sprintf "iconst.i64 %d" min_int))
+        (Test.contains (dump min_int) (Printf.sprintf "iconst.i64 %d" min_int))
         "the signed immediate changed in the dump");
   it "should dump a verified loop without executing it" (fun () ->
       let module_ = Cranelift.create () in
@@ -184,7 +184,7 @@ let () =
       Cranelift.jump first loop [||];
       Cranelift.jump loop loop [||];
       require
-        (Exec.contains
+        (Test.contains
            (Cranelift.dump module_ ~entry)
            "block1:\n    jump block1\n")
         "the loop backedge is missing");

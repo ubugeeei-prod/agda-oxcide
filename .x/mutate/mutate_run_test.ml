@@ -1,4 +1,4 @@
-let describe, require = Test.(describe, require)
+let describe, require, contains = Test.(describe, require, contains)
 let mutate = ref ""
 
 let run_with_exit code arguments =
@@ -39,7 +39,7 @@ let () =
   it "should ensure that help is printed" (fun () ->
       let result = run_with_exit 0 [ "--help" ] in
       require
-        (Exec.contains result.stdout "DIRECTORY")
+        (contains result.stdout "DIRECTORY")
         "the usage names the directory");
   it "should ensure that invalid invocations are usage errors" (fun () ->
       ignore (run_with_exit 2 []);
@@ -69,7 +69,7 @@ let () =
         (fun () ->
           let result = run_with_exit 0 [ "." ] in
           require
-            (Exec.contains result.stdout
+            (contains result.stdout
                "1 mutants: 1 killed, 0 timed out, 0 survived")
             result.stdout));
   it "should negate a condition without narrowing its inferred shared mode"
@@ -92,6 +92,6 @@ let () =
         (fun () ->
           let result = run_with_exit 0 [ "." ] in
           require
-            (Exec.contains result.stdout
+            (contains result.stdout
                "1 mutants: 1 killed, 0 timed out, 0 survived")
             result.stdout))

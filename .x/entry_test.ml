@@ -116,5 +116,5 @@ let () =
           in
           require (result.status = Exec.Exited 1) "missing tools did not fail";
           require
-            (Exec.contains result.stderr "install Nix or OCaml and opam")
+            (Test.contains result.stderr "install Nix or OCaml and opam")
             "bootstrap failure lost its prerequisites"))

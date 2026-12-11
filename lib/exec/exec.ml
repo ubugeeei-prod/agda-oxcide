@@ -16,14 +16,6 @@ let with_directory action =
   Unix.mkdir directory 0o700;
   Fun.protect ~finally:(fun () -> remove directory) (fun () -> action directory)
 
-let contains text fragment =
-  let length = String.length fragment in
-  let rec search position =
-    position + length <= String.length text
-    && (String.sub text position length = fragment || search (position + 1))
-  in
-  search 0
-
 let capture_limit_exceeded () = failwith "Exec.run: capture limit exceeded"
 
 (* Start [program] with its standard streams redirected to the capture files.

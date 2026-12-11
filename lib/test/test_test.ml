@@ -25,6 +25,11 @@ let () =
           equal_int ~expected:1 2);
       raises ~expected:"Assertion_failed" ~matches:is_assertion (fun () ->
           equal_string ~expected:"left" "right"));
+  it "should find a fragment anywhere in a text" (fun () ->
+      assert_eq ~expected:true (Test.contains "ready: λ\000" "λ\000");
+      assert_eq ~expected:true (Test.contains "ready" "");
+      assert_eq ~expected:false (Test.contains "ready" "ready!");
+      assert_eq ~expected:false (Test.contains "" "r"));
   it "should reject unexpected exceptions" (fun () ->
       raises ~expected:"Assertion_failed" ~matches:is_assertion (fun () ->
           invalid_argument (fun () -> raise Not_found)));

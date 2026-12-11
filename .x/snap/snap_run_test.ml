@@ -1,6 +1,8 @@
 let describe, equal_string, raises, require, assert_eq =
   Test.(describe, equal_string, raises, require, assert_eq)
 
+let contains = Test.contains
+
 let repository action =
   Exec.with_directory (fun root ->
       let cwd = Sys.getcwd () in
@@ -66,17 +68,17 @@ let () =
             listed.stdout;
           let reviewed = run [ "review" ] in
           require
-            (Exec.contains reviewed.stdout "+++ d.snap\n")
+            (contains reviewed.stdout "+++ d.snap\n")
             "default review should show four proposals";
           require
-            (not (Exec.contains reviewed.stdout "+++ e.snap\n"))
+            (not (contains reviewed.stdout "+++ e.snap\n"))
             "default review should omit the fifth proposal";
           require
-            (Exec.contains reviewed.stdout "[1 more proposal]")
+            (contains reviewed.stdout "[1 more proposal]")
             "the omitted proposal should be counted";
           let selected = run [ "review"; "e.snap" ] in
           require
-            (Exec.contains selected.stdout "+++ e.snap\n")
+            (contains selected.stdout "+++ e.snap\n")
             "the omitted proposal should remain accessible"));
   it "should render adjacent context and escape terminal control bytes"
     (fun () ->
@@ -168,14 +170,14 @@ let () =
           List.iter
             (fun marker ->
               require
-                (Exec.contains result.stdout marker)
+                (contains result.stdout marker)
                 ("missing output limit marker: " ^ marker))
             [ "[line truncated]"; "[more removed lines]"; "[more added lines]" ];
           require
             (String.length result.stdout < 1024)
             "a long line or change should not expand the review";
           require
-            (not (Exec.contains result.stdout "after-10"))
+            (not (contains result.stdout "after-10"))
             "omitted changed lines should stay outside the review"));
   it "should accept exact bytes for one path and reject another proposal"
     (fun () ->
@@ -185,7 +187,7 @@ let () =
           stage root other "different\n";
           let result = run [ "review"; path ] in
           require
-            (Exec.contains result.stdout "No newline at end of file")
+            (contains result.stdout "No newline at end of file")
             "the review should mark a missing final newline";
           ignore (run [ "accept"; path ]);
           equal_string ~expected:"raw\000" (read path);

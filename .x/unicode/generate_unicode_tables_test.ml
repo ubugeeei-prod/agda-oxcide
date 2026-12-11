@@ -38,7 +38,7 @@ let () =
           let checked = Exec.run [ executable; input; oracle ] in
           assert_eq ~expected:(Exec.Exited 0) checked.status;
           require
-            (Exec.contains checked.stdout "let uppercase_deltas =")
+            (Test.contains checked.stdout "let uppercase_deltas =")
             "the generated source must include the case dictionary";
           let repeated = Exec.run [ executable; input ] in
           assert_eq ~expected:(Exec.Exited 0) repeated.status;
@@ -47,5 +47,5 @@ let () =
           let truncated = Exec.run [ executable; input; oracle ] in
           assert_eq ~expected:(Exec.Exited 2) truncated.status;
           require
-            (Exec.contains truncated.stderr "incorrect Unicode oracle length")
+            (Test.contains truncated.stderr "incorrect Unicode oracle length")
             "a truncated oracle must fail explicitly"))

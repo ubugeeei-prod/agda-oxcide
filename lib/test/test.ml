@@ -73,6 +73,14 @@ let measure_allocation name ~iterations ~expected action =
     failf "%s allocated %.0f bytes across %d operations" name allocated
       iterations
 
+let contains text fragment =
+  let length = String.length fragment in
+  let rec search position =
+    position + length <= String.length text
+    && (String.sub text position length = fragment || search (position + 1))
+  in
+  search 0
+
 let raises ~expected ~matches exercise =
   match exercise () with
   | () -> failf "expected %s, but the operation succeeded" expected
