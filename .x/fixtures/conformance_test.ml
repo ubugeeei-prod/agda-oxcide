@@ -204,6 +204,9 @@ let cases =
             typing: Signature is not strictly positive: it occurs to the left \
             of an arrow or under an unknown operator in the constructor _,_∶_\n")
     );
+    ( ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 27) );
     ( ".x/fixtures/git/standard_library/src/Data/Vec/Effectful/Foldable.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 9) );
