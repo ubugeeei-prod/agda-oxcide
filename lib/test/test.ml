@@ -3,6 +3,42 @@ type registration = Collecting of test list | Closed
 
 exception Assertion_failed of string
 
+let describe suite define =
+  let registration = ref (Collecting []) in
+  let it name exercise =
+    if not (String.starts_with ~prefix:"should " name) then
+      Stdlib.invalid_arg "it: describe the expected behavior with 'should '";
+    match !registration with
+    | Collecting cases ->
+        registration := Collecting ({ name; exercise } :: cases)
+    | Closed -> Stdlib.invalid_arg "it: register cases before the suite runs"
+  in
+  let cases =
+    Fun.protect
+      (fun () ->
+        define it;
+        match !registration with
+        | Collecting cases -> List.rev cases
+        | Closed -> assert false)
+      ~finally:(fun () -> registration := Closed)
+  in
+  Printexc.record_backtrace true;
+  let progress = Sys.getenv_opt "AGX_TEST_PROGRESS" = Some "1" in
+  List.iter
+    (fun test ->
+      if progress then Printf.printf "test: %s / %s\n%!" suite test.name;
+      match test.exercise () with
+      | () -> ()
+      | exception error ->
+          let backtrace = Printexc.get_raw_backtrace () in
+          let context =
+            Printf.sprintf "%s / %s: %s" suite test.name
+              (Printexc.to_string error)
+          in
+          Printexc.raise_with_backtrace (Failure context) backtrace)
+    cases;
+  Printf.printf "%s: %d named cases passed\n%!" suite (List.length cases)
+
 let fail message = raise (Assertion_failed message)
 let failf fmt = Printf.ksprintf fail fmt
 let require condition message = if not condition then fail message
@@ -48,39 +84,3 @@ let invalid_argument exercise =
   raises ~expected:"Invalid_argument"
     ~matches:(function Invalid_argument _ -> true | _ -> false)
     exercise
-
-let describe suite define =
-  let registration = ref (Collecting []) in
-  let it name exercise =
-    if not (String.starts_with ~prefix:"should " name) then
-      Stdlib.invalid_arg "it: describe the expected behavior with 'should '";
-    match !registration with
-    | Collecting cases ->
-        registration := Collecting ({ name; exercise } :: cases)
-    | Closed -> Stdlib.invalid_arg "it: register cases before the suite runs"
-  in
-  let cases =
-    Fun.protect
-      (fun () ->
-        define it;
-        match !registration with
-        | Collecting cases -> List.rev cases
-        | Closed -> assert false)
-      ~finally:(fun () -> registration := Closed)
-  in
-  Printexc.record_backtrace true;
-  let progress = Sys.getenv_opt "AGX_TEST_PROGRESS" = Some "1" in
-  List.iter
-    (fun test ->
-      if progress then Printf.printf "test: %s / %s\n%!" suite test.name;
-      match test.exercise () with
-      | () -> ()
-      | exception error ->
-          let backtrace = Printexc.get_raw_backtrace () in
-          let context =
-            Printf.sprintf "%s / %s: %s" suite test.name
-              (Printexc.to_string error)
-          in
-          Printexc.raise_with_backtrace (Failure context) backtrace)
-    cases;
-  Printf.printf "%s: %d named cases passed\n%!" suite (List.length cases)
