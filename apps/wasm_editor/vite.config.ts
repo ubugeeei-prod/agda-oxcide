@@ -20,6 +20,7 @@ function buildCommit() {
 }
 
 const fontLicenses = [
+  ["@fontsource-variable/archivo", "archivo.txt"],
   ["@fontsource-variable/source-serif-4", "source_serif_4.txt"],
   ["@fontsource-variable/source-sans-3", "source_sans_3.txt"],
   ["@fontsource/juliamono", "juliamono.txt"],

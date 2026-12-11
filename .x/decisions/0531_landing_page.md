@@ -26,8 +26,7 @@ The owner's prototype requires a ChatGPT sign-in, so its source, fonts, and
 assets were not available. Every value comes from the 1564 × 978 reference
 screenshot. A script measured the bounding boxes of the text and sampled the
 colors, and each change to the page was screenshotted at the same size and
-measured again. Set in the candidate typeface below, the page matches every
-text box within 2 px:
+measured again. The final page matches every text box within 2 px:
 
 | Element | Reference box (x, y) | Page |
 | --- | --- | --- |
@@ -53,14 +52,16 @@ text box within 2 px:
 - Below 56rem the illustration leaves the right side and follows the text, so
   it never sits behind the sentence or the links.
 
+## Typeface
+
+The prototype's font is unknown. A comparison of ten OFL grotesques against
+the screenshot picked Archivo (Omnibus-Type, SIL OFL 1.1). Its `t`, `g`, and
+`a` match the sentence and the heading. The page loads the variable font with
+its width axis from `@fontsource-variable/archivo` 5.3.1 and sets the heading
+at width 85%. The build copies the font's license to `licenses/archivo.txt`.
+
 ## Open questions
 
-- Typeface. The prototype's font is unknown. A comparison of ten
-  OFL grotesques against the screenshot picked Archivo (Omnibus-Type, SIL
-  OFL 1.1) at width 85%. Its `t`, `g`, and `a` match the sentence and the
-  heading, and the measurements above use it. The owner is asked to confirm
-  the font. Until then the page names a local fallback stack and loads no
-  font.
 - Illustration. The engraving of a bearded scholar holding a sheet and a
   quill has no known source, author, date, or license. The prototype is
   hosted on a ChatGPT site, so the image may be generated. It stays out of the

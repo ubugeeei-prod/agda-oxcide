@@ -1,11 +1,12 @@
 /* The landing page: one red sheet with the name, the illustration, and two
    ways into the project. Measurements come from the 1564 × 978 design. */
+@import "@fontsource-variable/archivo/wdth.css";
+
 :root {
   --red: #62141a;
   --ink: #dddcd4;
   --ink-soft: #e2dbd3;
-  /* Provisional until the owner names the typeface. */
-  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
   --gutter: clamp(1.25rem, 3.4vw, 3.35rem);
 
   color-scheme: dark;

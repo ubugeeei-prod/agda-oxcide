@@ -10,6 +10,7 @@
     "unit": "vp test run"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
     "@fontsource-variable/source-sans-3": "5.3.2",
     "@fontsource-variable/source-serif-4": "5.3.2",
     "@fontsource/juliamono": "5.2.2",

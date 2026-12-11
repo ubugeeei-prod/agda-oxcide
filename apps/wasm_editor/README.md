@@ -8,7 +8,9 @@ site root and the agx Playground lives in `playground/`.
 
 `index.html` and `landing.css` make a static page with no script. The paper
 texture is three SVG noise layers written into the stylesheet, so the page
-loads no image for it. Below 56rem the illustration follows the text.
+loads no image for it. Below 56rem the illustration follows the text. The
+page is set in Archivo, under the SIL Open Font License, from a pinned
+Fontsource package.
 
 ### Illustration
 
