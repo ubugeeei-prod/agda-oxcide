@@ -122,6 +122,11 @@ modules, imports with `using`/`hiding`/`renaming`/`public`, `private`,
 `mutual`, fixities, generalizable variables, and the `BUILTIN` and `OPTIONS`
 pragmas the embedded library uses.
 
+Record updates preserve the original type, including its parameters. The
+elaborator checks fields in declaration order, projects omitted explicit
+fields from the original value, and infers omitted hidden and instance
+fields against the updated telescope.
+
 A datatype must be strictly positive and its constructors must fit its
 universe. A group of functions must pass size-change termination checking over
 structural orderings before anything else may depend on it. Call arguments are
@@ -152,9 +157,9 @@ then computes it on literals by machine arithmetic.
 General instance search with overlapping or recursive candidates, erasure
 quantities, `abstract` and `opaque`, coinduction, definitions by projection
 for records without eta-equality or mixed with ordinary clauses, sized types,
-declarations between record fields, record updates, string and character
-literals, non-natural literal patterns, reflection, rewriting rules, and
-cubical features. Each is an explicit error. Known gaps against Agda that are *not* errors yet: injectivity
+declarations between record fields, non-natural literal patterns, reflection,
+rewriting rules, and cubical features. Each is an explicit error. Known gaps
+against Agda that are *not* errors yet: injectivity
 of indexed constructors is not restricted under `--without-K`, and the sorts
 of datatype indices are not checked against the datatype's sort.
 

@@ -33,9 +33,9 @@ record directives, fields, fixities, `postulate`/`private`/`abstract`/
 `instance`/`mutual`/`variable`/`opaque` blocks, pattern synonyms, `syntax`
 declarations, pragmas as
 opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
-lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
-arguments, with, rewrite, where blocks, irrefutable lambda binder patterns,
-and layout-delimited `do` blocks with ordinary binds and sequencing.
+lambdas, `let`, record expressions and updates, dot/as/absurd patterns, named
+and instance arguments, with, rewrite, where blocks, irrefutable lambda binder
+patterns, and layout-delimited `do` blocks with ordinary binds and sequencing.
 
 Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
 concrete tree retains written `@0` and `@erased` annotations for syntax
@@ -45,7 +45,7 @@ Adjacent inline items share one coverage problem during elaboration.
 
 The parser rejects `let` statements, pattern binds, and explicit braces within
 `do` blocks. Other forms that report a syntax error include idiom brackets,
-record updates, floating-point literals, reflection declarations, and other
+floating-point literals, reflection declarations, and other
 modality annotations. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
