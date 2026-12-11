@@ -407,11 +407,23 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
               ctx)
             e (Context.empty ()) params
         in
-        Metas.finish_declaration e mark;
+        (* A parameter written without a type, as [{o ℓ e}], may get its
+           type from the body: what the telescope leaves open is due when
+           the module ends, as for a module declared inside a file. *)
+        Metas.finish_declaration ~defer:true e mark;
+        let limit = Core.meta_count e.core in
+        if limit > mark then
+          e.deferred <- (-(mark + 2), mark, limit) :: e.deferred;
         ctx
     | None -> Context.empty ()
   in
   ignore (Declarations.declarations e ctx (Parse.declarations file));
+  (match e.deferred with
+  | [] -> ()
+  | deferred ->
+      e.deferred <- [];
+      Metas.finish_declaration e (Core.meta_count e.core)
+        ~also:(List.map (fun (_, first, last) -> (first, last)) deferred));
   (match e.pending with
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)

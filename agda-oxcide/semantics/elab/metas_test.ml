@@ -4,6 +4,16 @@ open Source_cases
 
 let () =
   describe "metas" @@ fun it ->
+  it "should type a header parameter from the module body" (fun () ->
+      (* [{ℓ}] has no type; its use as a level in the body gives it one. *)
+      accepts ~bare:true
+        {|module test {ℓ} where
+open import Agda.Primitive
+record Box : Set (lsuc ℓ) where
+  field
+    A : Set ℓ
+|};
+      rejects ~bare:true "module test {x} where\n" "unsolved");
   it "should leave an input unresolved when two constructors can return zero"
     (fun () ->
       rejects
