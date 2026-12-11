@@ -239,9 +239,11 @@ let existing_datatype e name =
       | _ -> None)
   | _ -> None
 
-(* A linear pattern made of fields and ordinary unindexed constructors can
-   be inverted by the datatype indices. Repeated fields, fixed indices and
-   arbitrary applications require more than this first-order criterion. *)
+(* A linear pattern made of fields and ordinary constructors can be
+   inverted by the datatype indices. The arguments that an indexed
+   constructor's own indices fix, as [n] in [_∷_ {n} x xs], are determined
+   by its other arguments and are skipped. Repeated fields, fixed indices
+   and arbitrary applications require more than this first-order criterion. *)
 let linear_index_fields e (info : datatype) fields type_ =
   if info.indices = 0 || fields = 0 then [||]
   else
@@ -260,11 +262,19 @@ let linear_index_fields e (info : datatype) fields type_ =
           true
       | Con id, arguments -> (
           let constructor = constructor_of e id in
+          let count = List.length arguments in
+          let forced position =
+            Array.length constructor.index_fields = count
+            && constructor.index_fields.(count - 1 - position)
+          in
           match datatype_of e constructor.datatype with
-          | Some { indices = 0; record = false; _ } ->
-              arguments <> []
-              && List.length arguments = constructor.fields
-              && List.for_all linear arguments
+          | Some { record = false; _ } ->
+              arguments <> [] && count = constructor.fields
+              && List.for_all Fun.id
+                   (List.mapi
+                      (fun position argument ->
+                        forced position || linear argument)
+                      arguments)
           | _ -> false)
       | _ -> false
     in

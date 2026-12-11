@@ -76,6 +76,19 @@ data _≤_ : ℕ → ℕ → Set where
 evidence-injectivity : ∀ {m n} {p q : m ≤ n} → s≤s p ≡ s≤s q → p ≡ q
 evidence-injectivity refl = refl
 
+-- The length of a cons cell is fixed by the type of its tail, so the
+-- indices of here fix n twice without making n a repeated index.
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A zero
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+data Any {A : Set} (P : A → Set) : ∀ {n} → Vec A n → Set where
+  here : ∀ {n x} {xs : Vec A n} → P x → Any P (x ∷ xs)
+
+here-injective : ∀ {A : Set} {P : A → Set} {n x} {xs : Vec A n} {p q : P x} →
+                 here {P = P} {xs = xs} p ≡ here q → p ≡ q
+here-injective refl = refl
+
 -- A constructor can carry the path that determines an earlier index.
 -- The occurrence of refl in the nested witness determines y by path induction.
 module DependentWitness where

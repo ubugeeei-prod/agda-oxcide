@@ -46,6 +46,41 @@ bad : {n : ℕ} (P : diag n ≡ diag n → Set) →
 bad P base refl = base
 |}
         "cannot eliminate the reflexive equation n = n without K");
+  it "should skip the arguments that an inner constructor's indices fix"
+    (fun () ->
+      (* [n] occurs in [suc n] and as the hidden argument of [_∷_], which
+         the type of [xs] fixes. Pinned Agda 2.8.0 accepts [here-injective]
+         and rejects [pair-injective], whose [m] is repeated in plain
+         positions. *)
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let vectors =
+        {|
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A zero
+  _∷_ : {n : ℕ} → A → Vec A n → Vec A (suc n)
+
+data Any {A : Set} (P : A → Set) : {n : ℕ} → Vec A n → Set where
+  here  : ∀ {n x} {xs : Vec A n} → P x → Any P (x ∷ xs)
+  there : ∀ {n x} {xs : Vec A n} → Any P xs → Any P (x ∷ xs)
+|}
+      in
+      accepts ~options
+        (vectors
+       ^ {|
+here-injective : ∀ {A : Set} {P : A → Set} {n x xs} {p q : P x} →
+                 here {P = P} {n = n} {xs = xs} p ≡ here q → p ≡ q
+here-injective refl = refl
+|}
+        );
+      rejects ~options
+        {|
+data Pair : ℕ → ℕ → Set where
+  pair : (m n : ℕ) → ℕ → Pair (suc m) (suc (m + n))
+
+pair-injective : ∀ {m n a b} → pair m n a ≡ pair m n b → a ≡ b
+pair-injective refl = refl
+|}
+        "cannot eliminate the reflexive equation");
   it "should use the path in a nested index to determine an earlier index"
     (fun () ->
       let options = "{-# OPTIONS --safe --without-K #-}\n" in
