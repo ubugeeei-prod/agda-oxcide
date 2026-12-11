@@ -63,13 +63,14 @@ let append_safe buffer text ~start ~length =
       offset := !offset + decoded.#width)
   done
 
+let continuation byte = Char.code byte land 0xc0 = 0x80
+
+(* At most 4096 bytes of [text], cut before a UTF-8 continuation byte and
+   marked with an ellipsis when shortened. *)
 let clipped buffer text =
-  let length = min 4096 (String.length text) in
-  let length = ref length in
+  let length = ref (min 4096 (String.length text)) in
   while
-    !length > 0
-    && !length < String.length text
-    && Char.code text.[!length] land 0xc0 = 0x80
+    !length > 0 && !length < String.length text && continuation text.[!length]
   do
     decr length
   done;
@@ -81,7 +82,6 @@ let location buffer span =
   Build.append buffer (Printf.sprintf ":%d:%d" span.line span.column)
 
 let line_break byte = byte = '\n' || byte = '\r'
-let continuation byte = Char.code byte land 0xc0 = 0x80
 
 (* The byte range of an anchor's line shown in an excerpt: at most 192 bytes
    before the anchor and 384 from it, cut at line breaks and never inside a
