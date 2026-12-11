@@ -108,6 +108,20 @@ let data_header ?(is_record = false) e ctx token name params
   ignore token;
   id
 
+(* A definition that follows its signature names the parameters only: as in
+   Agda's [bindParameters], it gives them no types and no modalities. *)
+let untyped_parameters e (params : Parse.binding list) =
+  List.iter
+    (fun (binding : Parse.binding) ->
+      match binding.names with
+      | name :: _ when Option.is_some binding.type_ ->
+          fail e name ("unexpected type signature for parameter " ^ text e name)
+      | name :: _ when binding.irrelevant || Option.is_some binding.erasure ->
+          fail e name
+            ("unexpected modality annotation in parameter " ^ text e name)
+      | _ -> ())
+    params
+
 let reopen_parameters e ctx id (params : Parse.binding list) token =
   let info = Option.get (datatype_of e id) in
   let names =
@@ -232,7 +246,9 @@ let data e ctx token name params signature constructors =
         e.headers <- List.filter (fun other -> other <> id) e.headers;
         (id, reopen_parameters e ctx id params token)
     | Some _, Some _ -> fail e name ("duplicate definition of " ^ text e name)
-    | None, Some id -> (id, reopen_parameters e ctx id params token)
+    | None, Some id ->
+        untyped_parameters e params;
+        (id, reopen_parameters e ctx id params token)
     | None, None ->
         fail e name ("the datatype " ^ text e name ^ " has no signature")
   in

@@ -204,7 +204,21 @@ data D (A : Set) : Set
 data D A B where
   c : D A
 |}
-        "too many parameters");
+        "too many parameters";
+      rejects "data D (A : Set) : Set\ndata D (A : Set) where\n  c : D A\n"
+        "unexpected type signature for parameter A";
+      rejects
+        "record R (A : Set) : Set\nrecord R (A : Set) where\n  field x : A\n"
+        "unexpected type signature for parameter A";
+      rejects "data D (A : Set) : Set\ndata D .A where\n  c : D A\n"
+        "unexpected modality annotation in parameter A";
+      accepts
+        "data D (A : Set) : Set\n\
+         data D A where\n\
+        \  c : A → D A\n\
+         record R (A : Set) : Set\n\
+         record R A where\n\
+        \  field x : A\n");
   it "should ensure that an empty datatype has no constructors" (fun () ->
       accepts
         {|

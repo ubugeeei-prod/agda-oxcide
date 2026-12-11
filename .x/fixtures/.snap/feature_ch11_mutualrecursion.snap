@@ -4,7 +4,7 @@ ex03_reject_interleavedmutual_clause_first	reject	unsupported	ch11_mutualrecursi
 ex04_forward_declared_functions	accept	accepted
 ex05_forward_declared_datatype	accept	accepted
 ex06_forward_declared_recordtype	accept	accepted
-ex07_reject_typed_parameters_definition	reject	accepted
+ex07_reject_typed_parameters_definition	reject	rejected	ch11_mutualrecursion/ex07_reject_typed_parameters_definition.agda:13:11: typing: unexpected type signature for parameter A
 ex08_definition_hidden_parameters	accept	rejected	ch11_mutualrecursion/ex08_definition_hidden_parameters.agda:13:16: syntax: expected a binder name
 ex09_universe_forward_declaration	accept	accepted
 ex10_reject_second_constructors_block	reject	rejected	ch11_mutualrecursion/ex10_reject_second_constructors_block.agda:14:6: typing: the datatype Colour has no signature
