@@ -31,3 +31,15 @@ same = refl
   await expect(page.getByRole("list", { name: "Diagnostics" })).toBeHidden();
   await expect(page.locator(".squiggly-error")).toHaveCount(0);
 });
+
+test("shows the playground title and repository link in a narrow header", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("./");
+  const header = page.getByRole("banner");
+  const title = header.getByRole("heading", { name: "agx Playground" });
+  const repository = header.getByRole("link", { name: "GitHub" });
+
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(repository).toBeInViewport({ ratio: 1 });
+  await expect(repository).toHaveAttribute("href", "https://github.com/ubugeeei-prod/agda-oxcide");
+});
