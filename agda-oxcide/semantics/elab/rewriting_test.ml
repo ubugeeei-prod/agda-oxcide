@@ -110,6 +110,30 @@ let () =
           other : (n : ℕ) → f (suc n) ≡ 0\n\
           other n = refl\n")
         "!=<");
+  it "should match text literals and wait for missing arguments" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "open import Agda.Builtin.String\n\
+          postulate\n\
+         \  s : String → ℕ\n\
+         \  s-a : s \"a\" ≡ 1\n\
+          {-# REWRITE s-a #-}\n\
+          a : s \"a\" ≡ 1\n\
+          a = refl\n\
+          g : String → ℕ\n\
+          g = s\n\
+          via : g \"a\" ≡ 1\n\
+          via = refl\n");
+      rejects ~options:rewriting
+        (relation
+       ^ "open import Agda.Builtin.String\n\
+          postulate\n\
+         \  s : String → ℕ\n\
+         \  s-a : s \"a\" ≡ 1\n\
+          {-# REWRITE s-a #-}\n\
+          b : s \"b\" ≡ 1\n\
+          b = refl\n")
+        "!=<");
   it "should try the newest rule first" (fun () ->
       let rules order =
         "postulate\n\
