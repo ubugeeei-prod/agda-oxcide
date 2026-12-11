@@ -78,6 +78,8 @@ for each edit. System call counts and physical reads require a system profiler.
 
 The [range-edit comparison](history/2026_12_11_lsp_range_edits/README.md)
 compares the same small edit sent as a full snapshot and as a range.
+The [watched-import controls](history/2026_12_11_lsp_watched_imports/README.md)
+measure the existing paths after adding dispatch for file notifications.
 
 ## Compatibility collection
 
