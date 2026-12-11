@@ -167,9 +167,9 @@ pass `agx check`.
 - [x] The occurs check for index equations. A cycle is reported only for a
   strongly rigid occurrence, so `n = suc (pred n)` stays undecided. Decision
   0442 states the rule and decision 0469 records the fix.
-- [ ] Variable types after `with` abstraction. A variable whose type
-  mentions the abstracted scrutinee must not keep the old type. Decision 0454
-  states which variables must be retyped.
+- [x] Variable types after `with` abstraction. A variable whose type
+  mentions the abstracted scrutinee takes its abstracted type. Decision 0454
+  states which variables must be retyped and decision 0477 records the fix.
 - [ ] Metavariable solutions outside the pattern fragment. Decision 0446
   proves why a spine of distinct variables is the boundary.
 - [x] Validation of every `BUILTIN` binding against the shape Agda expects.
