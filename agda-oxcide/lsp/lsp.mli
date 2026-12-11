@@ -4,23 +4,17 @@ type t
     proof actions use the same cached syntax. Proof actions require negotiated
     support for code-action literals and versioned document edits. *)
 
-type step = { messages : Json.t list; exit_code : int option }
-
 type files = {
   includes : string list @@ global;
   read : string -> limit:int -> (Source.t option, Check.import_error) result
   @@ global;
 }
+(** Import search for local documents: the [--include] directories in order and
+    a reader for absolute candidate paths. *)
 
 val create : ?workspace:Workspace.t -> unit -> t
-val receive : t -> string -> step
-
-val handle : t -> Json.t -> step
-(** An exited session ignores input and returns its recorded status. *)
-
-val encode : Json.t -> string
-(** Encode one outgoing message, substituting a protocol error when the original
-    response exceeds the JSON rendering budget. *)
+(** A session that has not been initialized. Without [workspace], it owns a new
+    one. *)
 
 val run :
   ?files:files @ local ->
@@ -33,3 +27,20 @@ val run :
     session returns its recorded status without calling either callback. The
     optional file reader is scoped to this run. Paths are absolute and [None]
     means only that the candidate is absent. *)
+
+(** {1 Single messages} *)
+
+type step = { messages : Json.t list; exit_code : int option }
+(** The messages to send, in order, and the exit status once the session has
+    exited. *)
+
+val receive : t -> string -> step
+(** Handle one JSON body. Malformed or oversized JSON is answered with a
+    protocol error. *)
+
+val handle : t -> Json.t -> step
+(** An exited session ignores input and returns its recorded status. *)
+
+val encode : Json.t -> string
+(** Encode one outgoing message, substituting a protocol error when the original
+    response exceeds the JSON rendering budget. *)
