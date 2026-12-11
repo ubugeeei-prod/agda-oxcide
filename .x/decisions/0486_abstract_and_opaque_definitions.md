@@ -27,7 +27,11 @@ The session records a seal for each abstract or opaque definition:
   is already closed, each set is final when its block opens. A name that is
   a module-application copy unfolds the block of its original, like
   upstream's back-copies. A transparent name unfolds nothing; upstream warns
-  (`UnfoldTransparentName`).
+  (`UnfoldTransparentName`). The session records each copy that applying a
+  module makes, and only those are followed to their original. The first
+  version followed any function whose body was an application of a defined
+  name, so `alias = secret` in an `unfolding` clause unfolded `secret`, which
+  pinned Agda rejects.
 
 The clauses of a sealed definition are checked in its own scope: the
 abstract scope of the current module, or the unfolding set of its block.

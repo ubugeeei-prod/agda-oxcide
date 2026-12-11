@@ -102,6 +102,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
+              Ids.replace e.session.applied_copies copy member;
               (match record_origin e member with
               | Some record -> Ids.replace e.session.applied_records copy record
               | None -> ());

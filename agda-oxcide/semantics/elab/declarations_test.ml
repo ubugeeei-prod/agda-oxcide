@@ -821,6 +821,32 @@ b = refl
       rejects
         (block ^ "opaque\n  z : ℕ\n  z = 0\n  unfolding x\n")
         "Unfolding declarations can only appear as the first declaration");
+  it "should unfold through a module application but not through an alias"
+    (fun () ->
+      (* A copy made by applying a module unfolds as its original. *)
+      accepts
+        "module M (n : ℕ) where\n\
+        \  opaque\n\
+        \    secret : ℕ\n\
+        \    secret = n\n\
+         module N = M 1\n\
+         opaque\n\
+        \  unfolding N.secret\n\
+        \  known : N.secret ≡ 1\n\
+        \  known = refl\n";
+      (* Pinned Agda warns that a transparent name in an unfolding clause has
+         no effect, so the opaque name it mentions stays sealed. *)
+      rejects
+        "opaque\n\
+        \  secret : ℕ\n\
+        \  secret = 1\n\
+         alias : ℕ\n\
+         alias = secret\n\
+         opaque\n\
+        \  unfolding alias\n\
+        \  known : secret ≡ 1\n\
+        \  known = refl\n"
+        "!=<");
   (* Conformance with SealedDefinitions in core/eval.agda (record 0485):
      outside its scope a sealed definition is a constant, so the answers
      there do not depend on its body, and a transparent definition that

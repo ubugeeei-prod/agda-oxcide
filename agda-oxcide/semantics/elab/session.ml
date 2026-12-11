@@ -140,6 +140,8 @@ type session = {
   fields : (int * int) Ids.t;
   (* Type names made by applying a module, and the record each applies. *)
   applied_records : int Ids.t;
+  (* Definitions made by applying a module, and the definition each copies. *)
+  applied_copies : int Ids.t;
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
   field_names : unit Ids.t;

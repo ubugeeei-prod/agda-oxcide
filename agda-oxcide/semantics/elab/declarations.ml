@@ -406,24 +406,14 @@ and opaque_block e (names : Parse.expr list) =
   block
 
 (* What applying a module made of an opaque definition unfolds as the
-   original does. *)
+   original does. A definition the user wrote is not followed: a transparent
+   alias of an opaque name unfolds nothing. *)
 and opaque_original e id =
   if Ids.mem e.session.seals id then id
   else
-    let rec head = function
-      | App (fn, _) -> head fn
-      | Def other -> Some other
-      | _ -> None
-    in
-    let rec body = function
-      | Bind rest -> body rest
-      | Body term -> head term
-      | _ -> None
-    in
-    match (Core.global e.core id).definition with
-    | Function { tree = Some tree; _ } -> (
-        match body tree with Some other -> other | None -> id)
-    | _ -> id
+    match Ids.find_opt e.session.applied_copies id with
+    | Some member -> opaque_original e member
+    | None -> id
 
 and declarations_in_block e ctx inner =
   (* Keyword blocks share the surrounding scope and pending signatures. The
