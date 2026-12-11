@@ -90,6 +90,10 @@ For 512 long string patterns and proofs of 10,000 lookups, the median
 source check took 44 ms with agx and 765 ms with Agda 2.8.0.
 [Timing conditions and samples](.x/bench/history/2026_12_11_literal_pattern_dispatch/README.md#long-shared-prefixes)
 
+For a 49-clause function under 4,096 outer parameters, skipping the
+termination walk for call-free bodies reduced agx's median source check
+from 1.74 s to 64–65 ms. [Timing conditions and samples](.x/bench/history/2026_12_11_termination_scan/README.md)
+
 For an 8 MiB ASCII string literal, formatting fell from 64 ms to
 9–10 ms with byte-identical output. The isolated lexer was 16.4–16.6
 times faster on the same source. [Timing conditions and samples](.x/bench/history/2026_12_11_text_literals/README.md)

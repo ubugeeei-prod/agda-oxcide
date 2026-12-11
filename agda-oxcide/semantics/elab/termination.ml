@@ -76,6 +76,25 @@ let rec tree_arity = function
         0 branches
   | Body _ | Unreachable -> 0
 
+let[@zero_alloc strict] rec group_member (id : int) (functions @ local) =
+  match functions with
+  | [] -> false
+  | (other, _, _, _) :: rest -> other = id || group_member id rest
+
+(* Only a group reference or a metavariable can expose a recursive call.
+   Scan applications from the last argument to the head, so a long chain of
+   applications stays in tail position. *)
+let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
+  match term with
+  | Def id -> group_member id functions
+  | Meta _ -> true
+  | App (fn, argument) -> may_call functions argument || may_call functions fn
+  | Pi (_, domain, body) -> may_call functions domain || may_call functions body
+  | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
+    ->
+      may_call functions body
+  | Var _ | Con _ | Lit _ | Sort (Omega _) -> false
+
 (* Check a group of mutually recursive functions. Each recursive call found in
    a case-tree leaf is compared with the caller's parameter patterns; the call
    graph is then closed and inspected by the size-change library. *)
@@ -89,7 +108,23 @@ let check e group =
         | _ -> None)
       group
   in
-  let member id = List.exists (fun (other, _, _, _) -> other = id) functions in
+  (* Scan before reconstructing branch environments. Metavariables still
+     need the regular walk to examine their instantiated terms. *)
+  let rec has_calls tree =
+    Core.tick core;
+    match tree with
+    | Bind rest -> has_calls rest
+    | Bound (term, rest) -> may_call functions term || has_calls rest
+    | Split { branches; _ } ->
+        Array.exists
+          (function Some (_, subtree) -> has_calls subtree | None -> false)
+          branches
+    | Split_literal { cases; fallback; _ } ->
+        Array.exists (fun (_, subtree) -> has_calls subtree) cases
+        || has_calls fallback
+    | Body term -> may_call functions term
+    | Unreachable -> false
+  in
   let arity id =
     match List.find_opt (fun (other, _, _, _) -> other = id) functions with
     | Some (_, _, _, tree) -> tree_arity tree
@@ -154,7 +189,7 @@ let check e group =
     | App _ | Def _ | Meta _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
-        | Def callee when member callee ->
+        | Def callee when group_member callee functions ->
             record caller parameters size callee
               (List.map (shape env) arguments);
             List.iter (calls caller parameters env size) arguments
@@ -281,7 +316,10 @@ let check e group =
                         (size + count)))
           branches
   in
-  (try List.iter (fun (id, _, _, tree) -> walk id tree [] 0 []) functions
+  (try
+     List.iter
+       (fun (id, _, _, tree) -> if has_calls tree then walk id tree [] 0 [])
+       functions
    with error ->
      restore ();
      raise
