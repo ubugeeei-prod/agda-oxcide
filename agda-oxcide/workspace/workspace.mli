@@ -37,6 +37,8 @@ val change : t -> document -> version:int -> Source.t -> unit
 (** Replace the source. Raises [Stale_version] unless the version increases. *)
 
 val close : t -> document -> unit
+(** Release the document's source bytes and open-document slot. Its URI
+    identity stays interned. *)
 
 (** {1 Document queries}
 
