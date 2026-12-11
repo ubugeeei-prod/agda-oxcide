@@ -27,6 +27,5 @@ still fails, now at the location Agda reports.
 [Metavariable and standard-library measurements](../bench/history/2026_12_12_inferred_solution_erasure/README.md)
 
 The check covers metavariables introduced with a type obligation.
-Agda also tracks quantity while solving its core equations and can
-report a weak occurrence as an unsolved constraint instead of a direct
-erasure error.
+The [follow-up on weak occurrences](0565_weak_erasure_in_inferred_solutions.md)
+describes how the obligation reports an unsolved constraint.

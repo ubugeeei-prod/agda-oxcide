@@ -24,6 +24,7 @@ let expect_meta_type e ctx token meta type_ =
       obligation_type = type_;
       obligation_token = token;
       obligation_mode = mode;
+      obligation_irrelevant = e.erasing > 0;
     }
     :: e.obligations;
   Sizes.bounded_meta e ctx token meta type_
@@ -36,36 +37,53 @@ let typed_meta e ctx token type_ =
 let needs_erasure_check obligation =
   obligation.obligation_mode = Run_time_with_erasure
 
+type erasure_position = Strong | Weak | Undetermined
+type erasure_check = Usable | Waiting | Erasure_constraint
+
+let weaken = function Strong -> Weak | position -> position
+
 (* Check the quantity of heads in an inferred solution. Explicit arguments
    are checked during elaboration, but inferred arguments can come from
    unification with a type, where erased names can appear freely. *)
 let check_solution_erasure e obligation solution =
   let core = e.core in
-  let waiting = ref false in
+  let status = ref Usable in
+  let wait () = if !status = Usable then status := Waiting in
   let depth = Core.depth core in
   let exception Erased_head in
-  let name ~known id =
+  let name ~position id =
     if Ids.mem e.session.erased id then
-      if known then raise Erased_head else waiting := true
+      match position with
+      | Strong -> raise Erased_head
+      | Weak -> status := Erasure_constraint
+      | Undetermined -> wait ()
   in
-  let rec check ctx ~known expected value =
+  let rec check ctx ~position expected value =
     Core.tick core;
     Core.enter core;
     (match Core.force core value with
     | VDef (id, _) when id = Core.erased -> ()
     | VDef (id, spine) ->
-        name ~known id;
-        check_spine ctx ~known
+        name ~position id;
+        let global = Core.global core id in
+        let position =
+          match global.definition with
+          | Datatype _ -> position
+          | _ -> weaken position
+        in
+        check_spine ctx ~position
           (VDef (id, []))
-          (Some (Core.global core id).type_value) (List.rev spine)
+          (Some global.type_value) (List.rev spine)
     | VBlocked (id, spine, blocker) ->
-        let known = known && blocker = Core.rigid in
-        name ~known id;
-        check_spine ctx ~known
+        let position =
+          if blocker = Core.rigid then position else Undetermined
+        in
+        name ~position id;
+        check_spine ctx ~position:(weaken position)
           (VBlocked (id, [], blocker))
           (Some (Core.global core id).type_value) (List.rev spine)
     | VCon (id, fields) ->
-        name ~known id;
+        name ~position id;
         let info = constructor_of e id in
         let signature = (Core.global core id).type_value in
         let type_ =
@@ -78,7 +96,7 @@ let check_solution_erasure e obligation solution =
                      (take info.parameters (arguments_of_spine spine)))
             | _ -> None
         in
-        check_spine ctx ~known
+        check_spine ctx ~position
           (VCon (id, []))
           type_
           (List.rev_map (fun field -> EApp field) fields)
@@ -87,7 +105,9 @@ let check_solution_erasure e obligation solution =
           if level >= 0 && level < ctx.level then Some (slot_type ctx level)
           else None
         in
-        check_spine ctx ~known (VRigid (level, [])) type_ (List.rev spine)
+        check_spine ctx ~position:(weaken position)
+          (VRigid (level, []))
+          type_ (List.rev spine)
     | VLam (binder, closure) ->
         let domain, body_type =
           match Option.map (Core.force core) expected with
@@ -97,57 +117,82 @@ let check_solution_erasure e obligation solution =
           | _ -> (VDef (Core.erased, []), None)
         in
         let body = Core.instantiate core closure (VRigid (ctx.level, [])) in
-        check (bind e ctx binder.name binder domain) ~known body_type body
+        check (bind e ctx binder.name binder domain) ~position body_type body
     | VPi (binder, domain, closure) ->
-        if not binder.erased then check ctx ~known None domain;
+        if not binder.erased then
+          check ctx
+            ~position:(if binder.irrelevant then weaken position else position)
+            None domain;
         let body = Core.instantiate core closure (VRigid (ctx.level, [])) in
-        check (bind e ctx binder.name binder domain) ~known None body
-    | VFlex (meta, _) ->
-        if not (Core.meta_frozen core meta) then waiting := true
+        check (bind e ctx binder.name binder domain) ~position None body
+    | VFlex (meta, _) -> if not (Core.meta_frozen core meta) then wait ()
     | VSort (VUniverse level | VProposition level | VStrict level) ->
-        check ctx ~known None level
+        check ctx ~position None level
     | VLevel (_, atoms) ->
-        List.iter (fun (atom, _) -> check ctx ~known None atom) atoms
+        List.iter (fun (atom, _) -> check ctx ~position None atom) atoms
     | VSort _ | VLit _ -> ());
     Core.restore_depth core (Core.depth core - 1)
-  and check_spine ctx ~known head type_ = function
+  and check_spine ctx ~position head type_ = function
     | [] -> ()
     | EApp argument :: rest -> (
         Core.tick core;
         match Option.map (Core.force core) type_ with
         | Some (VPi (binder, domain, codomain)) ->
-            if not binder.erased then check ctx ~known (Some domain) argument;
+            if not binder.erased then
+              check ctx
+                ~position:
+                  (if binder.irrelevant then weaken position else position)
+                (Some domain) argument;
             if rest <> [] then
-              check_spine ctx ~known
+              check_spine ctx ~position
                 (Core.apply core head argument)
                 (Some (Core.instantiate core codomain argument))
                 rest
         | _ ->
-            check ctx ~known:false None argument;
-            check_spine ctx ~known head None rest)
+            check ctx ~position:Undetermined None argument;
+            check_spine ctx ~position head None rest)
     | (EProj (_, projection) as field) :: rest ->
         Core.tick core;
-        name ~known projection;
+        name ~position projection;
         if rest <> [] then
           let type_ =
             Option.bind type_ (fun type_ -> spine_type e type_ head [ field ])
           in
-          check_spine ctx ~known (Core.apply_elim core head field) type_ rest
+          check_spine ctx ~position (Core.apply_elim core head field) type_ rest
   in
   let ctx = obligation.obligation_ctx in
+  let position = if obligation.obligation_irrelevant then Weak else Strong in
   match
     Fun.protect
       ~finally:(fun () -> Core.restore_depth core depth)
-      (fun () ->
-        check ctx ~known:true (Some obligation.obligation_type) solution)
+      (fun () -> check ctx ~position (Some obligation.obligation_type) solution)
   with
-  | () -> !waiting
+  | () -> !status
   | exception Erased_head ->
       fail e obligation.obligation_token
         (Printf.sprintf
            "[MetaErasedSolution] Cannot instantiate a run-time metavariable to \
             %s because the solution uses an erased definition"
            (show e ctx solution))
+
+let finish_solution_erasure e obligation =
+  let solution = obligation.obligation_meta in
+  match check_solution_erasure e obligation solution with
+  | Usable -> ()
+  | Waiting ->
+      fail e obligation.obligation_token
+        "cannot determine the erasure of this metavariable solution"
+  | Erasure_constraint ->
+      let message =
+        if obligation.obligation_irrelevant then
+          "unsolved metavariable: the solution uses an erased definition"
+        else
+          Printf.sprintf
+            "[UnsolvedConstraints] Cannot solve erasure constraint: the \
+             solution %s uses an erased definition"
+            (show e obligation.obligation_ctx solution)
+      in
+      fail e obligation.obligation_token message
 
 (* Agda's [scopeCheckTactic]: a tactic on an explicit or instance binder is
    ignored with a warning. *)
@@ -351,7 +396,7 @@ let settle e =
                a generalizable variable has a type to compare with. *)
             let waiting_for_erasure =
               needs_erasure_check obligation
-              && check_solution_erasure e obligation solution
+              && check_solution_erasure e obligation solution <> Usable
             in
             if
               (not
@@ -864,13 +909,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
          can no longer learn anything from a following declaration. *)
       e.obligations <- List.filter needs_erasure_check e.obligations;
       if e.pending = [] then (
-        List.iter
-          (fun obligation ->
-            if check_solution_erasure e obligation obligation.obligation_meta
-            then
-              fail e obligation.obligation_token
-                "cannot determine the erasure of this metavariable solution")
-          (List.rev e.obligations);
+        List.iter (finish_solution_erasure e) (List.rev e.obligations);
         e.obligations <- []);
       (match !(e.size_constraints) with
       | c :: _ -> Sizes.cannot_solve e c "unsolved"

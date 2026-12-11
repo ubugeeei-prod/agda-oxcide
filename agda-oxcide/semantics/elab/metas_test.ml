@@ -17,6 +17,7 @@ let () =
   i : {@0 X : Set} → P X
   Irrelevant : .Set → Set
   erasedIrrelevant : .{@0 X : Set} → Irrelevant X
+  ordinaryIrrelevant : .{X : Set} → Irrelevant X
   forget : @0 Set → Set
   Fn : (ℕ → ℕ) → Set
   getFn : (f : ℕ → ℕ) → Fn f
@@ -36,8 +37,12 @@ postulate
           "bad : P A\nbad = p _\n";
           "bad : P A\nbad = h\n";
           "bad : P (A → ℕ)\nbad = p _\n";
+          "bad : P (Box A)\nbad = p _\n";
           "bad : Fn (λ _ → n)\nbad = getFn _\n";
         ];
+      rejects ~options
+        (declarations ^ "bad : Irrelevant A\nbad = ordinaryIrrelevant\n")
+        "unsolved metavariable: the solution uses an erased definition";
       accepts ~options
         (declarations
        ^ {|explicit : P A
@@ -63,6 +68,7 @@ erasedField = shape _
   @0 A : Set
   P : Set → Set
   p : (X : Set) → P X
+  wrap : Set → Set
 
 F : Set → Set
 test : P (F A)
@@ -70,7 +76,10 @@ test = p _
 |}
       in
       accepts ~options (declarations ^ "F X = ℕ\n");
-      rejects ~options (declarations ^ "F X = X\n") "[MetaErasedSolution]");
+      rejects ~options (declarations ^ "F X = X\n") "[MetaErasedSolution]";
+      rejects ~options
+        (declarations ^ "F X = wrap X\n")
+        "[UnsolvedConstraints] Cannot solve erasure constraint");
   it "should type a header parameter from the module body" (fun () ->
       (* [{ℓ}] has no type; its use as a level in the body gives it one. *)
       accepts ~bare:true

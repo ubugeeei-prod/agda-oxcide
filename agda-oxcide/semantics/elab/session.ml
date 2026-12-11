@@ -353,6 +353,7 @@ type obligation = {
   obligation_type : value;
   obligation_token : int;
   obligation_mode : obligation_mode;
+  obligation_irrelevant : bool;
 }
 
 type scoped_instance = {
