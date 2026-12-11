@@ -626,7 +626,8 @@ and unify_sort st solving level left right =
   | VOmega left, VOmega right | VStrict_omega left, VStrict_omega right ->
       if left <> right then raise Mismatch
   | VStrict left, VStrict right -> unify st solving level left right
-  | VInterval_universe, VInterval_universe -> ()
+  | VInterval_universe, VInterval_universe | VLevel_universe, VLevel_universe ->
+      ()
   | _ -> raise Mismatch
 
 and level_equal st level (left_constant, left_atoms)
@@ -648,7 +649,7 @@ and unify_level st solving level left right =
     let rec has_meta = function
       | Meta _ -> true
       | Var _ | Def _ | Con _ | Lit _
-      | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
           false
       | Lam (_, body) | Proj (body, _, _) -> has_meta body
       | Pi (_, left, right) | App (left, right) ->
@@ -885,7 +886,7 @@ and prune_neutral_arguments st level meta spine value =
           forbidden scope sort_level
       | VLevel (_, atoms) ->
           List.exists (fun (atom, _) -> forbidden scope atom) atoms
-      | VSort (VOmega _ | VStrict_omega _ | VInterval_universe)
+      | VSort (VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe)
       | VLit _ | VFlex _ ->
           false
     in
@@ -1539,6 +1540,7 @@ let sort_leq st level left right =
   | (VUniverse _ | VProposition _ | VStrict _), VStrict_omega _ -> true
   | VInterval_universe, (VInterval_universe | VStrict _ | VStrict_omega _) ->
       true
+  | VLevel_universe, VLevel_universe -> true
   | _ -> false
 
 let[@zero_alloc strict] outer_level_atom level (value @ local) =
@@ -1606,6 +1608,12 @@ let pi_sort st level domain codomain =
       VStrict left
   | (VOmega _ | VStrict_omega _), _ | _, (VOmega _ | VStrict_omega _) ->
       omega_sort (max (omega domain) (omega codomain))
+  (* Among small sorts, only LevelUniv can quantify into LevelUniv.
+     Quantifying over LevelUniv into an ordinary universe yields an omega. *)
+  | VLevel_universe, VLevel_universe -> VLevel_universe
+  | _, VLevel_universe | VLevel_universe, VInterval_universe ->
+      raise Invalid_function_sort
+  | VLevel_universe, (VUniverse _ | VProposition _ | VStrict _) -> omega_sort 0
   | ( (VUniverse left | VProposition left | VStrict left),
       (VUniverse right | VProposition right | VStrict right) ) -> (
       match strengthen_codomain_level st level right with
@@ -1624,3 +1632,4 @@ let successor_sort st = function
   | VStrict level -> VStrict (level_successor st level)
   | VStrict_omega level -> VStrict_omega (level + 1)
   | VInterval_universe -> VStrict (VLevel (1, []))
+  | VLevel_universe -> VUniverse (VLevel (1, []))

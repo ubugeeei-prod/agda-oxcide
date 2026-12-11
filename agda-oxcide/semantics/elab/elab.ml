@@ -51,6 +51,9 @@ let primitive_module () =
     add scope "Level" (global_entity Core.level_type 0 0) Mixfix.default_fixity
   in
   let scope =
+    add scope "LevelUniv" (Sort_name Level_universe_name) Mixfix.default_fixity
+  in
+  let scope =
     add scope "lzero" (global_entity Core.level_zero 0 0) Mixfix.default_fixity
   in
   let scope =
@@ -377,6 +380,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     (match Parse.header file with
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
+  e.core.level_universe <- Options.level_universe e.options;
   Declaration_warnings.check e file;
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];
@@ -425,6 +429,8 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   let before = Core.remaining_steps core in
   let pending = Core.postponed core in
   let origin = Core.origin core in
+  (* The imported module shares the core but reduces sorts in its own mode. *)
+  let level_universe = core.level_universe in
   core.postponed <- [];
   Core.set_origin core 0;
   session.view <- view;
@@ -445,6 +451,7 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
       ~finally:(fun () ->
         session.view <- outer;
         core.postponed <- pending;
+        core.level_universe <- level_universe;
         Core.set_origin core origin)
   in
   let steps = before - Core.remaining_steps core in
@@ -557,4 +564,5 @@ let check session ~load ?solve ?observe ~path (file : Parse.t) =
       file
   in
   Hashtbl.replace session.modules name (Checked interface);
+  session.core.level_universe <- Options.level_universe interface.options;
   interface.warnings

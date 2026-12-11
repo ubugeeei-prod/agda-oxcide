@@ -321,7 +321,7 @@ and check_type e ctx (expr : Parse.expr) =
       in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),
-        function_sort e ctx domain_sort codomain_sort )
+        function_sort e ctx expr.first domain_sort codomain_sort )
   | _ -> (
       (* What is not a function type is a term; the sorts in it are used. *)
       let unused = e.sorts_unused in
@@ -363,11 +363,19 @@ and pi_type ?(shared = None) e ctx names body =
                   let term, sort = check_type e ctx annotation in
                   (term, sort, eval e ctx term)
             in
-            (term, sort, domain, share_annotation annotation (domain, sort) rest)
+            ( term,
+              Some sort,
+              domain,
+              share_annotation annotation (domain, sort) rest )
+        | None when e.core.level_universe ->
+            (* A use of the binder in the codomain can determine its domain
+               to be Level, whose sort is outside the Set hierarchy. *)
+            let term = fresh_meta e ctx in
+            (term, None, eval e ctx term, None)
         | None ->
             let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
             let term = typed_meta e ctx name (VSort sort) in
-            (term, sort, eval e ctx term, None)
+            (term, Some sort, eval e ctx term, None)
       in
       let binder = { name = spelling; visibility; irrelevant } in
       let inner =
@@ -380,8 +388,20 @@ and pi_type ?(shared = None) e ctx names body =
             Binders.scoped_pattern e inner pattern domain (fun inner ->
                 pi_type ~shared e inner rest body)
       in
+      let domain_sort =
+        match domain_sort with
+        | Some sort -> sort
+        | None -> (
+            match Option.map (Core.force e.core) (type_of e ctx domain) with
+            | Some (VSort sort) -> sort
+            | _ ->
+                Core.set_origin e.core name;
+                let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
+                expect_meta_type e ctx name domain (VSort sort);
+                sort)
+      in
       ( Pi (binder, domain_term, codomain_term),
-        function_sort e ctx domain_sort codomain_sort )
+        function_sort e ctx name domain_sort codomain_sort )
 
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;

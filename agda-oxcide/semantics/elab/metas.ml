@@ -7,7 +7,7 @@ open Session
 let rec term_has_meta e = function
   | Meta meta -> not (Ids.mem e.session.kept_types meta)
   | Var _ | Def _ | Con _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
       false
   | Lam (_, body) -> term_has_meta e body
   | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
@@ -19,7 +19,7 @@ let rec term_has_meta e = function
 let sort_has_meta e level = function
   | VUniverse value | VProposition value | VStrict value ->
       term_has_meta e (Core.quote e.core level value)
-  | VOmega _ | VStrict_omega _ | VInterval_universe -> false
+  | VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe -> false
 
 (* The type of a neutral value, read from its head and eliminations. Lambdas
    and constructors have no inferable type here. *)
@@ -54,9 +54,12 @@ let rec type_of e ctx value =
           | Some (VSort codomain_sort)
             when sort_has_meta e (ctx.level + 1) codomain_sort ->
               None
-          | Some (VSort codomain_sort) ->
-              Some
-                (VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort))
+          | Some (VSort codomain_sort) -> (
+              try
+                Some
+                  (VSort
+                     (Core.pi_sort e.core ctx.level domain_sort codomain_sort))
+              with Invalid_function_sort -> None)
           | _ -> None)
       | _ -> None)
   | VFlex (meta, spine) -> (
@@ -112,16 +115,19 @@ and spine_type e type_ head = function
 (* A metavariable inserted for an argument of a known type. Once it is solved,
    the type of its solution must agree with that type; this is what determines
    universe levels such as the [a] in [{A : Set a}]. *)
-let typed_meta e ctx token type_ =
-  let term = fresh_meta e ctx in
+let expect_meta_type e ctx token meta type_ =
   e.obligations <-
     {
       obligation_ctx = ctx;
-      obligation_meta = eval e ctx term;
+      obligation_meta = meta;
       obligation_type = type_;
       obligation_token = token;
     }
-    :: e.obligations;
+    :: e.obligations
+
+let typed_meta e ctx token type_ =
+  let term = fresh_meta e ctx in
+  expect_meta_type e ctx token (eval e ctx term) type_;
   term
 
 (* An omitted hidden irrelevant argument, or an omitted irrelevant field: as
@@ -313,7 +319,7 @@ let expand_projected e ctx left right =
     | Lam (_, body) | Sort (Universe body | Proposition body | Strict body) ->
         visit body
     | Var _ | Def _ | Con _ | Lit _ | Meta _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
         ()
   in
   visit (Core.quote e.core ctx.level left);
@@ -350,7 +356,7 @@ let used_function_sort e ctx domain codomain =
     | VUniverse level | VProposition level | VStrict level ->
         let term = Core.quote core (ctx.level + 1) level in
         term_has_meta e term && Core.free_in 0 term
-    | VOmega _ | VStrict_omega _ | VInterval_universe -> false
+    | VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe -> false
   in
   if open_level codomain then settle e;
   let codomain =
@@ -372,8 +378,19 @@ let used_function_sort e ctx domain codomain =
 
 (* The sort of a signature is unused. Its level can depend on any argument,
    including the index of a type family. Leave that level unconstrained. *)
-let function_sort e ctx domain codomain =
-  if e.sorts_unused then VOmega 0 else used_function_sort e ctx domain codomain
+let function_sort_error e ctx domain codomain =
+  Printf.sprintf "funSort %s %s is not a valid sort"
+    (show e ctx (VSort domain))
+    (show e ctx (VSort codomain))
+
+let function_sort e ctx token domain codomain =
+  if e.sorts_unused && not e.core.level_universe then VOmega 0
+  else
+    try
+      if e.sorts_unused then Core.pi_sort e.core ctx.level domain codomain
+      else used_function_sort e ctx domain codomain
+    with Invalid_function_sort ->
+      fail e token (function_sort_error e ctx domain codomain)
 
 let unsolved e first limit =
   for meta = first to limit - 1 do

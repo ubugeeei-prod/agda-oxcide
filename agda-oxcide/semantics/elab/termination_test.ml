@@ -78,7 +78,8 @@ length (_ ∷ xs) = suc (length xs)
       let rec free_below bound depth = function
         | Var index -> index < depth + bound
         | Def _ | Con _ | Meta _ | Lit _
-        | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe)
+          ->
             true
         | Lam (_, body) -> free_below bound (depth + 1) body
         | Pi (_, domain, body) ->
@@ -124,7 +125,8 @@ length (_ ∷ xs) = suc (length xs)
       let rec mentions marker = function
         | Def id -> id = marker
         | Var _ | Con _ | Meta _ | Lit _
-        | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe)
+          ->
             false
         | Lam (_, body) -> mentions marker body
         | Pi (_, domain, body) -> mentions marker domain || mentions marker body

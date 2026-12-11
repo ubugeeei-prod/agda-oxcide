@@ -233,6 +233,7 @@ let rec term out depth outer (node : Core.term) =
   | Sort (Strict_omega level) ->
       enclosed out "SSetω[" "]" (fun () -> int out level)
   | Sort Interval_universe -> add out "IUniv"
+  | Sort Level_universe -> add out "LevelUniv"
   | Lit atom -> literal out atom
 
 let rec separated out item = function
@@ -289,6 +290,7 @@ let rec value out depth (node : Core.value) =
   | VSort (VStrict_omega level) ->
       enclosed out "SSetω[" "]" (fun () -> int out level)
   | VSort VInterval_universe -> add out "IUniv"
+  | VSort VLevel_universe -> add out "LevelUniv"
   | VLit atom -> literal out atom
   | VLevel (base, atoms) ->
       enclosed out "level[" "]" (fun () ->

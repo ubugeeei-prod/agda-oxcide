@@ -435,7 +435,7 @@ let check_application ~check ~apply e ctx token term type_
   let rec has_meta = function
     | Meta _ -> true
     | Var _ | Def _ | Con _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
         false
     | Lam (_, body) | Proj (body, _, _) -> has_meta body
     | Pi (_, domain, body) | App (domain, body) ->
@@ -1301,6 +1301,9 @@ let sort_application ~check e ctx token universe arguments =
       ( Sort (Proposition (Def Core.level_zero)),
         VSort (VUniverse (closed_level 1)) )
   | Omega_name, [] -> (Sort (Omega 0), VSort (VOmega 1))
+  | Level_universe_name, [] ->
+      (Sort Level_universe, VSort (VUniverse (closed_level 1)))
+  | Level_universe_name, _ -> fail e token "LevelUniv takes no arguments"
   | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
       let level = check e ctx arg_tree (VDef (Core.level_type, [])) in
       let successor =

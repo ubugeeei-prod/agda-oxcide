@@ -14,7 +14,8 @@ let rec lower count depth = function
   | Var index when index >= depth ->
       if index < depth + count then raise Exit else Var (index - count)
   | ( Var _ | Def _ | Con _ | Meta _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ) as
+    term ->
       term
   | Lam (binder, body) -> Lam (binder, lower count (depth + 1) body)
   | Pi (binder, domain, body) ->
@@ -76,7 +77,9 @@ let rec same_shifted depth inner term needle =
   | Sort (Omega left), Sort (Omega right)
   | Sort (Strict_omega left), Sort (Strict_omega right) ->
       left = right
-  | Sort Interval_universe, Sort Interval_universe -> true
+  | Sort Interval_universe, Sort Interval_universe
+  | Sort Level_universe, Sort Level_universe ->
+      true
   | _ -> false
 
 let rec replace needle placeholder depth term =
@@ -84,7 +87,7 @@ let rec replace needle placeholder depth term =
   else
     match term with
     | Var _ | Def _ | Con _ | Meta _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
         term
     | Lam (binder, body) ->
         Lam (binder, replace needle placeholder (depth + 1) body)
@@ -118,7 +121,8 @@ let relevel ~size ~base ~of_level ~of_placeholder term =
           if target < 0 || target >= base then raise Exit;
           Var (base + depth - target - 1)
     | ( Def _ | Con _ | Meta _ | Lit _
-      | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+      | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) )
+      as term ->
         term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->

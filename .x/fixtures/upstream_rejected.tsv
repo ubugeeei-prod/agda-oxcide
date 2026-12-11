@@ -27,6 +27,12 @@ OpaqueSibling.agda	UnequalTerms	typing: suc (suc (suc h)) ≡ suc (suc (suc h)) 
 UnequalTerms.agda	UnequalTerms	typing: One !=< Zero
 UnsolvedMetas.agda	UnsolvedMetaVariables	typing: unsolved goal
 
+# The dedicated level universe
+Issue5810.agda	InvalidTypeSort	typing: funSort Set LevelUniv is not a valid sort
+LevelUnivFunSorts.agda	InvalidTypeSort	typing: funSort Set₁ LevelUniv is not a valid sort
+noLevelUnivData.agda	SortDoesNotAdmitDataDefinitions	typing: LevelUniv does not admit data or record definitions
+noLevelUnivToSet.agda	UnequalSorts	typing: LevelUniv ≡ LevelUniv !=< LevelUniv ≡ Set
+
 # Scope, declarations, relevance, and safe mode
 CantOpenConstructorsFromRecordModule.agda	NotInScope	typing: not in scope: foo
 ClashingDefinition.agda	ClashingDefinition	typing: duplicate definition of X

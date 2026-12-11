@@ -84,6 +84,7 @@ and sort =
   | Strict of term
   | Strict_omega of int
   | Interval_universe
+  | Level_universe
 
 type value =
   | VRigid of int * spine
@@ -104,6 +105,7 @@ and vsort =
   | VStrict of value
   | VStrict_omega of int
   | VInterval_universe
+  | VLevel_universe
 
 and spine = elim list
 and elim = EApp of value | EProj of int * int
@@ -273,6 +275,7 @@ type postponed = { level : int; left : value; right : value; origin : int }
 type resource = Steps | Depth | Globals | Metas | Literal
 
 exception Mismatch
+exception Invalid_function_sort
 exception Resource_exhausted of resource
 exception Internal of string
 
@@ -295,6 +298,7 @@ type t = {
   mutable nat_suc : int;
   mutable bool_true : int;
   mutable bool_false : int;
+  mutable level_universe : bool;
 }
 
 let level_type = 0
@@ -335,6 +339,7 @@ let dummy_meta () =
   }
 
 let zero_level = VLevel (0, [])
+let set_zero = VSort (VUniverse zero_level)
 let explicit name = { name; visibility = Explicit; irrelevant = false }
 
 (* Small de Bruijn indices are shared: quotation and metavariable terms build
@@ -381,6 +386,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       nat_suc = -1;
       bool_true = -1;
       bool_false = -1;
+      level_universe = false;
     }
   in
   let level = Def level_type in
@@ -391,7 +397,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
   let add name type_ type_value primitive =
     ignore (add_global st ~name ~type_ ~type_value (Primitive primitive))
   in
-  add "Level" set (VSort (VUniverse zero_level)) Level_type;
+  add "Level" (Sort Level_universe) (VSort VLevel_universe) Level_type;
   add "lzero" level level_value Level_zero;
   add "lsuc" (arrow level level)
     (VPi (explicit "_", level_value, closure level))
@@ -473,6 +479,7 @@ let fork st ~fuel =
     nat_suc = st.nat_suc;
     bool_true = st.bool_true;
     bool_false = st.bool_false;
+    level_universe = st.level_universe;
   }
 
 let bind_naturals st ~zero ~suc =
@@ -614,14 +621,15 @@ let rec free_in index = function
   | Proj (record, _, _) -> free_in index record
   | Sort (Universe level | Proposition level | Strict level) ->
       free_in index level
-  | Sort (Omega _ | Strict_omega _ | Interval_universe) -> false
+  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+      false
 
 (* Under a binder, the same interval starts one index later. *)
 let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
   match term with
   | Var index -> index >= bound && index - bound < count
   | Def _ | Con _ | Meta _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
       false
   | Lam (_, body) -> free_in_range (bound + 1) count body
   | Pi (_, domain, body) ->
@@ -650,7 +658,8 @@ let rec free_rigidly index = function
   | Proj (record, _, _) -> free_rigidly index record
   | Sort (Universe level | Proposition level | Strict level) ->
       free_rigidly index level
-  | Sort (Omega _ | Strict_omega _ | Interval_universe) -> false
+  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+      false
 
 and applies_metavariable = function
   | Meta _ -> true
@@ -685,7 +694,9 @@ let rec equal_terms left right =
   | Sort (Omega left), Sort (Omega right)
   | Sort (Strict_omega left), Sort (Strict_omega right) ->
       left = right
-  | Sort Interval_universe, Sort Interval_universe -> true
+  | Sort Interval_universe, Sort Interval_universe
+  | Sort Level_universe, Sort Level_universe ->
+      true
   | _ -> false
 
 let rec spine_view arguments = function

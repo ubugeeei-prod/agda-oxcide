@@ -33,11 +33,13 @@ let rec core_infer e ctx term =
                        (show e ctx other
                       ^ " is applied but is not a function type")))
             (core_infer e ctx head) arguments)
-  | Pi (binder, domain, codomain) ->
+  | Pi (binder, domain, codomain) -> (
       let domain_sort = infer_sort e ctx domain in
       let inner = bind e ctx "" binder (eval e ctx domain) in
       let codomain_sort = infer_sort e inner codomain in
-      VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort)
+      try VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort)
+      with Invalid_function_sort ->
+        raise (Ill_typed (function_sort_error e ctx domain_sort codomain_sort)))
   | Sort (Universe level | Proposition level) ->
       core_check e ctx level (VDef (Core.level_type, []));
       VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))
@@ -48,6 +50,7 @@ let rec core_infer e ctx term =
   | Sort (Strict_omega level) -> VSort (VStrict_omega (level + 1))
   | Sort Interval_universe ->
       VSort (Core.successor_sort e.core VInterval_universe)
+  | Sort Level_universe -> VSort (Core.successor_sort e.core VLevel_universe)
   | Lit (Nat _) -> (
       match builtin e "NATURAL" with
       | Some nat -> VDef (nat, [])

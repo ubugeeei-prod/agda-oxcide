@@ -2,7 +2,7 @@
    are embedded so a distributed agx needs no Agda installation. *)
 
 let bool =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Bool where
 
@@ -15,7 +15,7 @@ data Bool : Set where
 |}
 
 let nat =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Nat where
 
@@ -80,7 +80,7 @@ mod-helper k m (suc n) (suc j) = mod-helper (suc k) m n j
 |}
 
 let list =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.List where
 
@@ -94,7 +94,7 @@ data List {a} (A : Set a) : Set a where
 |}
 
 let maybe =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Maybe where
 
@@ -106,7 +106,7 @@ data Maybe {a} (A : Set a) : Set a where
 |}
 
 let equality =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Equality where
 
@@ -119,7 +119,7 @@ data _≡_ {a} {A : Set a} (x : A) : A → Set a where
 |}
 
 let unit =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Unit where
 
@@ -130,7 +130,7 @@ record ⊤ : Set where
 |}
 
 let sigma =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Sigma where
 
@@ -150,7 +150,7 @@ infixr 4 _,_
 |}
 
 let strict =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Strict where
 
@@ -162,7 +162,7 @@ primitive
 |}
 
 let char =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Char where
 
@@ -187,7 +187,7 @@ primitive
 |}
 
 let char_properties =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Char.Properties where
 
@@ -200,7 +200,7 @@ primitive
 |}
 
 let string =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.String where
 
@@ -231,7 +231,7 @@ primitive
 |}
 
 let string_properties =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.String.Properties where
 
@@ -246,7 +246,7 @@ primitive
 |}
 
 let int =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Int where
 
@@ -267,7 +267,7 @@ primitive primShowInteger : Int → String
 |}
 
 let word =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Word where
 
@@ -287,7 +287,7 @@ primitive
 |}
 
 let word_properties =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Word.Properties where
 
@@ -302,7 +302,7 @@ primitive
 let literal_converter ~module_ ~class_ ~input_module ~input ~function_ ~builtin
     =
   Printf.sprintf
-    {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+    {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.%s where
 
@@ -326,7 +326,7 @@ record %s {a} (A : Set a) : Set (lsuc a) where
 (* Under --safe, Agda allows these postulates because the BUILTIN pragmas
    below define them. *)
 let coinduction =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --guardedness #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --guardedness --level-universe #-}
 
 module Agda.Builtin.Coinduction where
 

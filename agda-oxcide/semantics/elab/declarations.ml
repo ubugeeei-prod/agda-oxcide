@@ -915,7 +915,7 @@ let lambda_reference e (ctx : ctx) id =
       | Meta _ -> raise Keep
       | Def found when found = id -> raise Keep
       | Def _ | Con _ | Lit _
-      | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
           ()
       | Lam (_, body) -> inspect ~outer (inner + 1) body
       | Pi (_, domain, body) ->
@@ -1025,7 +1025,8 @@ let lambda_reference e (ctx : ctx) id =
         | Sort (Proposition level) -> Sort (Proposition (same inner level))
         | Sort (Strict level) -> Sort (Strict (same inner level))
         | ( Def _ | Con _ | Meta _ | Lit _
-          | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+          | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe)
+            ) as term ->
             term
       in
       let rename_clause = rename ~outer:capture_count ~kept:retained in

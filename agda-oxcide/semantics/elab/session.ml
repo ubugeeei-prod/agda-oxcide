@@ -7,7 +7,7 @@ module Ids = Interface.Ids
 module Spellings = Set.MakePortable (String)
 
 type ctx = Context.t
-type universe = Set_name | Prop_name | Omega_name
+type universe = Set_name | Prop_name | Omega_name | Level_universe_name
 
 type pattern =
   | P_var of string * int

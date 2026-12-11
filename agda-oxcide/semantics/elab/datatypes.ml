@@ -91,6 +91,8 @@ let data_header ?(is_record = false) e ctx token name params
           ^ " is not a sort")
   in
   let indices, level, sort = peel inner.level 0 (eval e inner term) in
+  if sort = VLevel_universe then
+    fail e signature.first "LevelUniv does not admit data or record definitions";
   if is_record && indices <> 0 then
     fail e signature.first "a record type cannot have indices";
   let sort_term = Core.quote e.core level (VSort sort) in

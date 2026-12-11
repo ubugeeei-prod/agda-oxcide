@@ -215,6 +215,8 @@ and eval_sort st env = function
   | Strict level -> VStrict (eval st env level)
   | Strict_omega level -> VStrict_omega level
   | Interval_universe -> VInterval_universe
+  | Level_universe ->
+      if st.level_universe then VLevel_universe else VUniverse zero_level
 
 (* Hold the first argument separately. Neutral globals can build their
    retained spine directly, without boxing that argument in a temporary list. *)
@@ -776,6 +778,7 @@ and reapply st id spine =
 
 and force st value =
   match value with
+  | VSort VLevel_universe when not st.level_universe -> set_zero
   | VFlex (meta, spine) -> (
       match st.metas.(meta).solution with
       | Some solution -> force st (apply_spine st solution spine)
@@ -905,6 +908,7 @@ and quote st level value =
     | VSort (VStrict sort) -> Sort (Strict (quote st level sort))
     | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
+    | VSort VLevel_universe -> Sort Level_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant
@@ -1015,6 +1019,7 @@ let rec quote_shared st quotation level value =
   | VSort (VOmega sort) -> Sort (Omega sort)
   | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
   | VSort VInterval_universe -> Sort Interval_universe
+  | VSort VLevel_universe -> Sort Level_universe
   | VLit literal -> Lit literal
   | _ -> (
       match quotation.table with
@@ -1073,6 +1078,7 @@ and read_back st quotation level value =
         Sort (Strict (quote_shared st quotation level sort))
     | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
+    | VSort VLevel_universe -> Sort Level_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant

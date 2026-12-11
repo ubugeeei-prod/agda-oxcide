@@ -170,7 +170,7 @@ let (iter_free_levels @ portable) size (visit @ local) term =
   let rec go depth = function
     | Var index -> if index >= depth then visit (size - 1 - (index - depth))
     | Def _ | Con _ | Meta _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
         ()
     | Lam (_, body) -> go (depth + 1) body
     | Pi (_, domain, body) ->

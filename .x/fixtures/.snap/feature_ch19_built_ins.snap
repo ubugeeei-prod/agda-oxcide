@@ -30,7 +30,7 @@ ex29_renamed_sorts	accept	unsupported	ch19_built_ins/ex29_renamed_sorts.agda:1:1
 ex30_reject_sort_rebinding	reject	unsupported	ch19_built_ins/ex30_reject_sort_rebinding.agda:11:1: typing: unsupported: builtin TYPE
 ex31_unimported_sorts	accept	unsupported	ch19_built_ins/ex31_unimported_sorts.agda:1:1: typing: unsupported: option --no-import-sorts
 ex32_reject_unimported_set	reject	unsupported	ch19_built_ins/ex32_reject_unimported_set.agda:1:1: typing: unsupported: option --no-import-sorts
-ex33_universe_levels	accept	rejected	ch19_built_ins/ex33_universe_levels.agda:23:13: typing: not in scope: LevelUniv
+ex33_universe_levels	accept	accepted
 ex34_reject_level_rebinding	reject	unsupported	ch19_built_ins/ex34_reject_level_rebinding.agda:11:1: typing: unsupported: builtin LEVEL
 ex35_sized_type_builtins	accept	unsupported	ch19_built_ins/ex35_sized_type_builtins.agda:10:1: typing: unsupported: builtin SIZEUNIV
 ex36_coinduction_builtins	accept	accepted

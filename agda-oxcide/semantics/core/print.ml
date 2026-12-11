@@ -55,6 +55,7 @@ let print ?(projections = Prefix) st names term =
           add "SSetω";
           if level > 0 then add (subscript level)
       | Sort Interval_universe -> add "IUniv"
+      | Sort Level_universe -> add "LevelUniv"
       | Lam (binder, body) ->
           let name = fresh names binder.name in
           parenthesize precedence Binder (fun () ->

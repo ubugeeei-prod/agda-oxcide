@@ -392,7 +392,7 @@ let argument_meta e ctx token (binder : binder) domain =
 let rec mentions_fresh first = function
   | Meta meta -> meta >= first
   | Var _ | Def _ | Con _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
       false
   | Lam (_, body) -> mentions_fresh first body
   | Pi (_, domain, body) ->

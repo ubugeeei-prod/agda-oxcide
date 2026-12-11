@@ -9,7 +9,7 @@ ex08_function_sorts	accept	unsupported	ch29_sort_system/ex08_function_sorts.agda
 ex09_function_into_set_not_prop	reject	unsupported	ch29_sort_system/ex09_function_into_set_not_prop.agda:1:1: typing: unsupported: option --prop
 ex10_dependent_sorts	accept	accepted
 ex11_dependent_sort_too_small	reject	rejected	ch29_sort_system/ex11_dependent_sort_too_small.agda:10:13: typing: Setω !=< Set₁
-ex12_level_universe_sort	accept	unsupported	ch29_sort_system/ex12_level_universe_sort.agda:1:1: typing: unsupported: option --level-universe
-ex13_level_universe_not_small	reject	unsupported	ch29_sort_system/ex13_level_universe_not_small.agda:1:1: typing: unsupported: option --level-universe
+ex12_level_universe_sort	accept	accepted
+ex13_level_universe_not_small	reject	rejected	ch29_sort_system/ex13_level_universe_not_small.agda:12:12: typing: Setω !=< Set₁
 ex14_size_universe	accept	rejected	ch29_sort_system/ex14_size_universe.agda:7:1: typing: module not found: Agda.Builtin.Size
 ex15_unknown_sort	reject	rejected	ch29_sort_system/ex15_unknown_sort.agda:8:9: typing: unsolved metavariable: this implicit argument cannot be inferred

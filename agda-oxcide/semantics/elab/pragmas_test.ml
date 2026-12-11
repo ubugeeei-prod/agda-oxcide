@@ -174,8 +174,6 @@ open Pack
       rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
       (* These change what must be rejected, which is not implemented. *)
-      rejects ~options:"{-# OPTIONS --level-universe #-}\n" ""
-        "unsupported: option";
       rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
         "unsupported: option";
       (* Under --warning=error, a warning that agx does not decide could stop
@@ -188,6 +186,61 @@ open Pack
         ~options:
           "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
         "");
+  it "should put Level in its own universe when requested" (fun () ->
+      let options = "{-# OPTIONS --safe --level-universe #-}\n" in
+      let primitive = "open import Agda.Primitive\n" in
+      accepts ~options
+        (primitive
+       ^ {|
+LevelType : LevelUniv
+LevelType = Level
+
+twice : Level → Level
+twice n = n ⊔ n
+
+Family : Setω
+Family = Level → Set
+
+identity : ∀ {a} {A : Set a} → A → A
+identity x = x
+
+identity-check : identity 2 ≡ 2
+identity-check = refl
+|}
+        );
+      rejects ~options
+        (primitive ^ "toLevel : ℕ → Level\ntoLevel _ = lzero\n")
+        "funSort Set LevelUniv is not a valid sort";
+      rejects ~options
+        (primitive ^ "data Empty : LevelUniv where\n")
+        "LevelUniv does not admit data or record definitions";
+      rejects ~options
+        (primitive ^ "record Empty : LevelUniv where\n")
+        "LevelUniv does not admit data or record definitions");
+  it "should use the importing module's level universe mode" (fun () ->
+      let options = "{-# OPTIONS --safe --level-universe #-}\n" in
+      let modules =
+        [
+          ( "Dedicated",
+            options
+            ^ "module Dedicated where\n\
+               open import Agda.Primitive\n\
+               U : Set₁\n\
+               U = LevelUniv\n" );
+          ("Ordinary", "{-# OPTIONS --safe #-}\nmodule Ordinary where\n");
+        ]
+      in
+      accepts ~modules
+        "open import Agda.Primitive\n\
+         open import Dedicated\n\
+         L : U\n\
+         L = Level\n\
+         Plain : Set\n\
+         Plain = L\n";
+      accepts ~options ~modules
+        "open import Agda.Primitive\nopen import Dedicated\nL : U\nL = Level\n";
+      rejects ~options ~modules "open import Ordinary\n"
+        "not using the --level-universe flag");
   it "should ensure that pragmas that weaken checking are refused" (fun () ->
       rejects "{-# TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
         "unsupported: pragma TERMINATING";

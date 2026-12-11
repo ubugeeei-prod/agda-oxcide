@@ -157,10 +157,15 @@ block or a parameter of the enclosing module. A function's clauses may solve
 metavariables its signature left open; a postulate's must be solved by the
 signature alone.
 
-Only `Set` is always in scope. `Setω` is a name of `Agda.Primitive`, and
-`Prop` needs an option that is not supported. Options that would require
-rejecting more, such as `--level-universe`, `--no-import-sorts`, and turning
-warnings into errors, are refused rather than ignored. A function is bound to
+Only `Set` is always in scope. `Setω` and `LevelUniv` are names of
+`Agda.Primitive`, and `Prop` needs an option that is not supported.
+`--level-universe` gives `Level` the dedicated sort `LevelUniv`. Among small
+universes, a function into `LevelUniv` can quantify over `LevelUniv` only.
+Without the option, `LevelUniv` reduces to `Set`. The option is coinfective,
+so a module that enables it also requires it on its imports.
+
+Options that change what is accepted, such as `--no-import-sorts`, are
+refused until their checking rules are implemented. A function is bound to
 an arithmetic builtin only if it has the builtin's type and its clauses
 satisfy the builtin's defining equations on open terms, because the kernel
 then computes it on literals by machine arithmetic.
