@@ -87,6 +87,32 @@ constraints.
   undecided warning, until `PatternShadowsConstructor` and the warnings of
   each case are decided.
 
+## Which warnings reject a module
+
+[`warnings.agda`](../../agda-oxcide/semantics/elab/warnings.agda) also models
+a check as a sequence of option updates and raised warnings, following
+`warnings'` in Agda 2.8.0's `TypeChecking/Warnings.hs`. A warning raised
+under a mode with `--warning=error` that enables it stops the check. Any
+other warning is kept, and a kept error warning rejects the module at the
+end, as `classifyWarnings` does. For a fixed mode:
+
+- `rejects-under-error`: under `--warning=error`, when the mode enables every
+  error warning (`ErrorsOn`), the module is rejected exactly when it raises
+  an enabled warning.
+- `rejects-without-error`: without it, exactly when it raises an error
+  warning.
+- `benign-under-error`, `error-under-error`: a warning is fatal under
+  `--warning=error` exactly when it is enabled, and every error warning is.
+- `apply-errors-on`: every `-W` update keeps `ErrorsOn`, provided the named
+  sets it installs contain the error warnings. Agda's `all`, `warn`, and
+  `ignore` do, and `-WnoX` refuses an error warning.
+
+So `--warning=error` keeps the error warnings errors and turns exactly the
+enabled benign warnings into errors. The model omits the options that
+conform warnings to themselves, such as `--allow-unsolved-metas`, which can
+disable error warnings, and which warnings are shown. It is a
+specification proof, not a proof about `warnings.ml` or `session.ml`.
+
 ## Open questions
 
 - Decide `PatternShadowsConstructor`, `UselessPragma` at the remaining
