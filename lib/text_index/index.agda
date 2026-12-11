@@ -360,3 +360,278 @@ _ = refl
 
 _ : count (cr ∷ cr ∷ lf ∷ other ∷ []) ≡ 3
 _ = refl
+
+------------------------------------------------------------------------
+-- The binary searches find the holding line
+
+-- `position` finds the line of an offset with
+--   while low < high do middle = low + (high - low) / 2;
+--     if starts.(middle) <= offset then low := middle + 1 else high := middle
+-- and takes line = low - 1; `resolve_offset` runs the same loop over the
+-- checkpoint columns. The model searches any predicate that holds on a
+-- prefix of the indices, with `/` taken from Agda's builtin `div-helper`,
+-- which equals OCaml's `/` on the non-negative operands of the loop. It
+-- proves that the loop stops after `high - low` probes at the end of the
+-- prefix, and that for nondecreasing line starts with the first start at
+-- zero the line found starts at or before the offset and the next line,
+-- if any, starts after it. The arrays, the checkpoint walk, and machine
+-- integers are not modelled; this is not a refinement proof of index.ml.
+
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Nat using (div-helper) renaming (_-_ to _∸_; _<_ to _<ᵇ_)
+
+infix 4 _≤_ _<_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+data ⊥ : Set where
+
+infixr 2 _×_
+infixr 4 _,_
+data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n q = z≤n
+≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s p) = s≤s (≤-step p)
+
+<-irrefl : ∀ {n} → n < n → ⊥
+<-irrefl (s≤s p) = <-irrefl p
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+≡-≤ {m} refl = ≤-refl m
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
+-- The native midpoint lies in [low, high) for a non-empty range.
+middle : ℕ → ℕ → ℕ
+middle low high = low + div-helper 0 1 (high ∸ low) 1
+
+div-bounded : ∀ k m n j → div-helper k m n j ≤ k + n
+div-bounded k m zero j = ≡-≤ (sym (+-identityʳ k))
+div-bounded k m (suc n) zero =
+  ≤-trans (div-bounded (suc k) m n m) (≡-≤ (sym (+-suc k n)))
+div-bounded k m (suc n) (suc j) =
+  ≤-trans (≤-step (div-bounded k m n j)) (≡-≤ (sym (+-suc k n)))
+
+middle-inside : ∀ low high → low < high →
+  (low ≤ middle low high) × (middle low high < high)
+middle-inside zero (suc high) inside = z≤n , half high
+  where
+  half : ∀ n → div-helper 0 1 (suc n) 1 < suc n
+  half zero = s≤s z≤n
+  half (suc n) = s≤s (div-bounded 1 1 n 1)
+middle-inside (suc low) (suc high) (s≤s inside)
+  with middle-inside low high inside
+... | from , below = s≤s from , s≤s below
+
+-- The loop, with fuel for its termination.
+search : (ℕ → Bool) → (fuel low high : ℕ) → ℕ
+search holds zero low high = low
+search holds (suc fuel) low high with low <ᵇ high
+... | false = low
+... | true with holds (middle low high)
+...   | true = search holds fuel (suc (middle low high)) high
+...   | false = search holds fuel low (middle low high)
+
+Prefix : (ℕ → Bool) → Set
+Prefix holds = ∀ i j → i ≤ j → holds j ≡ true → holds i ≡ true
+
+Before : (ℕ → Bool) → ℕ → Set
+Before holds low = ∀ i → i < low → holds i ≡ true
+
+From : (ℕ → Bool) → ℕ → ℕ → Set
+From holds high size = ∀ i → high ≤ i → i < size → holds i ≡ false
+
+<ᵇ-true : ∀ m n → (m <ᵇ n) ≡ true → m < n
+<ᵇ-true zero (suc n) p = s≤s z≤n
+<ᵇ-true (suc m) (suc n) p = s≤s (<ᵇ-true m n p)
+
+<ᵇ-false : ∀ m n → (m <ᵇ n) ≡ false → n ≤ m
+<ᵇ-false m zero p = z≤n
+<ᵇ-false (suc m) (suc n) p = s≤s (<ᵇ-false m n p)
+
+≤-antisym : ∀ {m n} → m ≤ n → n ≤ m → m ≡ n
+≤-antisym z≤n z≤n = refl
+≤-antisym (s≤s p) (s≤s q) = cong suc (≤-antisym p q)
+
+-- A probe that fails fails for every later index.
+failed-from : ∀ holds → Prefix holds → ∀ probe {size} →
+  holds probe ≡ false → From holds probe size
+failed-from holds prefix probe failed i from within with holds i in found
+... | false = refl
+... | true with sym (prefix probe i from found)
+...   | p = trans′ p failed
+  where
+  trans′ : ∀ {x y z : Bool} → x ≡ y → y ≡ z → x ≡ z
+  trans′ refl q = q
+
+≤-pred : ∀ {m n} → suc m ≤ suc n → m ≤ n
+≤-pred (s≤s p) = p
+
+∸-suc : ∀ {m n} → m < n → n ∸ m ≡ suc (n ∸ suc m)
+∸-suc {zero} {suc n} (s≤s z≤n) = refl
+∸-suc {suc m} {suc n} (s≤s p) = ∸-suc p
+
++-∸ : ∀ {m n} → m ≤ n → m + (n ∸ m) ≡ n
++-∸ {n = n} z≤n = refl
++-∸ (s≤s p) = cong suc (+-∸ p)
+
+-- Fuel for the range: each probe leaves a strictly smaller range.
+search-end : ∀ holds → Prefix holds → ∀ size fuel low high →
+  high ∸ low ≤ fuel → low ≤ high → high ≤ size →
+  Before holds low → From holds high size →
+  Before holds (search holds fuel low high) ×
+  From holds (search holds fuel low high) size
+search-end holds prefix size zero low high spent ordered within before from =
+  before , λ i above inside →
+    from i (≤-trans (≡-≤ (sym (+-∸ ordered)))
+      (≤-trans (plus spent) above)) inside
+  where
+  plus : ∀ {k} → k ≤ zero → low + k ≤ low
+  plus z≤n = ≡-≤ (+-identityʳ low)
+search-end holds prefix size (suc fuel) low high spent ordered within before from
+  with low <ᵇ high in range
+... | false =
+  before , λ i above inside →
+    from i (≤-trans (<ᵇ-false low high range) above) inside
+... | true with middle-inside low high (<ᵇ-true low high range)
+...   | from-low , below-high with holds (middle low high) in probe
+...     | true =
+  search-end holds prefix size fuel (suc (middle low high)) high
+    (≤-pred (≤-trans (≡-≤ (sym (∸-suc below-high)))
+      (≤-trans (shrink from-low) spent)))
+    below-high within
+    (λ i inside → case i inside)
+    from
+  where
+  shrink : ∀ {a b c} → a ≤ b → c ∸ b ≤ c ∸ a
+  shrink {zero} {b} {c} z≤n = minus c b
+    where
+    minus : ∀ c b → c ∸ b ≤ c
+    minus c zero = ≤-refl c
+    minus zero (suc b) = z≤n
+    minus (suc c) (suc b) = ≤-step (minus c b)
+  shrink {suc a} {suc b} {zero} (s≤s p) = z≤n
+  shrink {suc a} {suc b} {suc c} (s≤s p) = shrink p
+  case : ∀ i → i < suc (middle low high) → holds i ≡ true
+  case i (s≤s at) = prefix i (middle low high) at probe
+...     | false =
+  search-end holds prefix size fuel low (middle low high)
+    (≤-pred (≤-trans (narrow from-low below-high) spent))
+    from-low (≤-trans (≤-step (≤-refl _)) (≤-trans below-high within))
+    before
+    (λ i above inside → failed-from holds prefix (middle low high) probe i above inside)
+  where
+  narrow : ∀ {a m h} → a ≤ m → m < h → m ∸ a < h ∸ a
+  narrow {zero} {m} {suc h} z≤n (s≤s p) = s≤s p
+  narrow {suc a} {suc m} {suc h} (s≤s p) (s≤s q) = narrow p q
+
+-- The loop never leaves the range it started with.
+search-bounded : ∀ holds fuel low high → low ≤ high →
+  search holds fuel low high ≤ high
+search-bounded holds zero low high ordered = ordered
+search-bounded holds (suc fuel) low high ordered with low <ᵇ high in range
+... | false = ordered
+... | true with middle-inside low high (<ᵇ-true low high range)
+...   | from-low , below-high with holds (middle low high)
+...     | true = search-bounded holds fuel (suc (middle low high)) high below-high
+...     | false =
+  ≤-trans (search-bounded holds fuel low (middle low high) from-low)
+    (≤-step′ below-high)
+  where
+  ≤-step′ : ∀ {m n} → suc m ≤ n → m ≤ n
+  ≤-step′ below = ≤-trans (≤-step (≤-refl _)) below
+
+-- `starts.(middle) <= offset`.
+not : Bool → Bool
+not true = false
+not false = true
+
+started : (ℕ → ℕ) → ℕ → ℕ → Bool
+started starts offset i = not (offset <ᵇ starts i)
+
+started-≤ : ∀ start offset → not (offset <ᵇ start) ≡ true → start ≤ offset
+started-≤ start offset p with offset <ᵇ start in before
+started-≤ start offset refl | false = <ᵇ-false offset start before
+
+≤-started : ∀ {start offset} → start ≤ offset → not (offset <ᵇ start) ≡ true
+≤-started {start} {offset} below with offset <ᵇ start in before
+... | false = refl
+... | true = ⊥-elim (<-irrefl (≤-trans (<ᵇ-true offset start before) below))
+  where
+  ⊥-elim : ∀ {A : Set} → ⊥ → A
+  ⊥-elim ()
+
+started-false : ∀ start offset → not (offset <ᵇ start) ≡ false → offset < start
+started-false start offset p with offset <ᵇ start in before
+started-false start offset refl | true = <ᵇ-true offset start before
+
+Nondecreasing : (ℕ → ℕ) → Set
+Nondecreasing starts = ∀ i j → i ≤ j → starts i ≤ starts j
+
+started-prefix : ∀ starts offset → Nondecreasing starts →
+  Prefix (started starts offset)
+started-prefix starts offset sorted i j ordered found =
+  ≤-started (≤-trans (sorted i j ordered) (started-≤ (starts j) offset found))
+
+-- The line found: it starts at or before the offset, and the next line, if
+-- there is one, starts after it.
+data Holding (starts : ℕ → ℕ) (offset size : ℕ) : ℕ → Set where
+  holding : ∀ found → found < size → starts found ≤ offset →
+    (suc found < size → offset < starts (suc found)) →
+    Holding starts offset size (suc found)
+
+⊥-elim : ∀ {A : Set} → ⊥ → A
+⊥-elim ()
+
+nothing-before : ∀ {holds} → Before holds 0
+nothing-before i ()
+
+nothing-from : ∀ {holds} size → From holds size size
+nothing-from size i above inside = ⊥-elim (<-irrefl (≤-trans inside above))
+
+true≢false : true ≡ false → ⊥
+true≢false ()
+
+holding-line : ∀ starts offset size result → starts 0 ≤ offset → 0 < size →
+  result ≤ size → Before (started starts offset) result →
+  From (started starts offset) result size → Holding starts offset size result
+holding-line starts offset size zero first nonempty bounded before from =
+  ⊥-elim (true≢false (trans (sym (≤-started first)) (from 0 z≤n nonempty)))
+holding-line starts offset size (suc found) first nonempty bounded before from =
+  holding found bounded
+    (started-≤ (starts found) offset (before found (≤-refl (suc found))))
+    (λ more → started-false (starts (suc found)) offset
+      (from (suc found) (≤-refl (suc found)) more))
+
+-- `position`: with nondecreasing line starts and the first at zero, the
+-- loop returns one more than the line that holds the offset.
+position-line : ∀ starts offset size → Nondecreasing starts →
+  starts 0 ≡ 0 → 0 < size →
+  Holding starts offset size (search (started starts offset) size 0 size)
+position-line starts offset size sorted first nonempty
+  with search-end (started starts offset) (started-prefix starts offset sorted)
+         size size 0 size (≤-refl size) z≤n (≤-refl size)
+         nothing-before (nothing-from size)
+... | before , from =
+  holding-line starts offset size (search (started starts offset) size 0 size)
+    (≤-trans (≡-≤ first) z≤n) nonempty
+    (search-bounded (started starts offset) size 0 size z≤n) before from

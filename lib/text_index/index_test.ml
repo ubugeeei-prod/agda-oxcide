@@ -162,6 +162,36 @@ let () =
               require (at index start = (line, 0)) "line start position")
             expected)
         (List.concat_map sources (List.init 7 Fun.id)));
+  it "should find the last line starting at or before every offset" (fun () ->
+      (* Conformance with `position-line` in index.agda: the binary search
+         returns the line whose start is the last one at or before the
+         offset, so the next line starts after it. *)
+      let rec sources length =
+        if length = 0 then [ "" ]
+        else
+          List.concat_map
+            (fun tail ->
+              List.map (fun head -> head ^ tail) [ "\n"; "\r"; "a"; "\r\n" ])
+            (sources (length - 1))
+      in
+      List.iter
+        (fun source ->
+          let index = create source in
+          let starts =
+            List.init (Index.lines index) (fun line ->
+                Index.byte_offset index ~line ~character:0)
+          in
+          for offset = 0 to String.length source do
+            let expected =
+              List.fold_left
+                (fun (line, found) start ->
+                  (line + 1, if start <= offset then line else found))
+                (0, 0) starts
+              |> snd
+            in
+            equal_int ~expected (fst (at index offset))
+          done)
+        (List.concat_map sources (List.init 6 Fun.id)));
   (* U+FFFF is one UTF-16 unit; U+10000 is the first that takes two. *)
   it "should ensure that the surrogate boundary is U+10000" (fun () ->
       List.iter
