@@ -17,14 +17,12 @@ let native_cases = ref 0
 
 type verification = Incremental | Full | Uncached
 
-let excerpt_limit () =
-  if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then 1600 else 8000
+(* Concise output for logs and AI agents, which [x --output] sets. *)
+let compact_output () = Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact"
+let excerpt_limit () = if compact_output () then 1600 else 8000
 
 let make_progress () =
-  let mode =
-    if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then Progress.Compact
-    else Rich
-  in
+  let mode = if compact_output () then Progress.Compact else Rich in
   let interactive = Unix.isatty Unix.stdout in
   let preference =
     match Sys.getenv_opt "AGX_DEV_COLOR" with
