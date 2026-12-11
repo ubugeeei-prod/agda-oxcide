@@ -1,17 +1,16 @@
 # Language server
 
 Run `agx lsp [--include DIR]...` with a client's standard input/output
-transport. The serial session
-implements initialization, shutdown, incremental document synchronization,
-versioned check/lint diagnostics, document and range formatting, flat document
-symbols, and checked proof code actions for clients supporting versioned
-document edits.
-Every feature reads the shared document queries. UTF-16 ranges come from the
+transport. The serial session implements initialization, shutdown, incremental
+document synchronization, versioned check/lint diagnostics, document and range
+formatting, flat document symbols, and checked proof code actions for clients
+supporting versioned document edits. Every feature reads the shared document
+queries. UTF-16 ranges come from the
 owned text index. Protocol output contains framed JSON only.
 
 | Module | Responsibility |
 | --- | --- |
-| `wire` | Request fields, protocol values, bounded message text |
+| `wire` | Request fields, protocol values, diagnostic objects, and bounded message text |
 | `sync` | Document updates, watched file batches, and published diagnostics |
 | `document_imports` | Local file URI decoding, import lookup, and bounded dependency tracking |
 | `outline` | Flat document symbols in source order |
@@ -23,9 +22,8 @@ a notification addresses the text produced by the previous one. The server
 checks and publishes the final snapshot once. Columns past the line end
 clamp to that end. Invalid lines, reversed ranges, and positions splitting a
 surrogate pair are rejected. Range work shares a per-notification budget.
-Stale versions are ignored. A rejected newer update
-invalidates the document's synchronized state: reopen it before requesting
-analysis. Closing clears diagnostics. Document versions use signed LSP integers.
+Stale versions are ignored. A rejected newer update invalidates the document's
+synchronized state: reopen it before requesting analysis. Closing clears diagnostics. Document versions use signed LSP integers.
 
 Range formatting returns complete formatter edits contained in the UTF-16
 selection. A nonempty selection reaching the end of the document can include
@@ -65,17 +63,16 @@ literals and versioned `documentChanges`; otherwise this capability is omitted.
 Search and output limits apply even when no candidate is found.
 
 Only implemented capabilities are advertised. This is an initial server for the
-documented dependent-function subset. Hover, completion,
-asynchronous scheduling, and preemptive cancellation
-are not implemented. The serial loop completes one bounded request before the
+documented dependent-function subset. Hover, completion, asynchronous
+scheduling, and preemptive cancellation are not implemented. The serial loop completes one bounded request before the
 next; it does not advertise or claim asynchronous cancellation.
 
 Each module has a safe model beside it. `lsp` proves that an exited session
 processes nothing, that exit code 0 is reached only from the shutdown phase,
 and that the code is 0 or 1. `sync` proves that versions never go back, that a
 stale or repeated message changes nothing, and that a range uses the current
-snapshot within a batch. `document_imports` models overlay precedence and ordered search.
-`wire` proves that bounded text stays within its budget, is a prefix of
+snapshot within a batch. `document_imports` models overlay precedence and
+ordered search. `wire` proves that bounded text stays within its budget, is a prefix of
 the text, and is the whole text when it fits. `outline` proves that the flat
 outline preserves source order and lists every declared name once. `edits`
 proves that editor positions are strictly ordered and that overlap is
