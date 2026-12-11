@@ -289,6 +289,8 @@ measures release builds at `4cb7856` and `dd5fbe1` on single-file, batch,
 serial, and parallel checks and on the language server.
 The [variable operand comparison](history/2026_12_11_variable_operands/README.md)
 measures reading variable arguments without a call to the evaluator.
+The [structural parameter comparison](history/2026_12_11_lazy_structural_parameters/README.md)
+measures reading the structural parameters of a caller only once it records a call.
 
 ## Continuous collection
 

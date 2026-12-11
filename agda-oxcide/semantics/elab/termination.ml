@@ -408,17 +408,11 @@ let check e group =
     | Some (_, _, _, tree) -> tree_arity e core ~kept:(fun _ -> false) tree
     | None -> 0
   in
-  let structural =
-    List.map
-      (fun (id, _, _, _) ->
-        ( id,
-          if Options.without_k e.options then
-            Some (structural_parameters e (Core.global core id).type_value)
-          else None ))
-      functions
-  in
   (* Calls are compared without unfolding the functions being checked. *)
-  List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions;
+  let remove () =
+    List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions
+  in
+  remove ();
   let restore () =
     List.iter
       (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
@@ -482,15 +476,37 @@ let check e group =
         Some
           (if difference > 0 then Lt else if difference = 0 then Le else Unknown)
   in
+  (* A caller's structural parameters are read with every function of the
+     group unfoldable, as before the walk, and only once a call of that caller
+     is recorded: most walked functions record none. *)
+  let structural = List.map (fun (id, _, _, _) -> (id, ref None)) functions in
+  let structural_of caller =
+    match List.assoc_opt caller structural with
+    | None -> None
+    | Some { contents = Some known } -> known
+    | Some cell ->
+        let known =
+          if Options.without_k e.options then (
+            restore ();
+            let parameters =
+              structural_parameters e (Core.global core caller).type_value
+            in
+            remove ();
+            Some parameters)
+          else None
+        in
+        cell := Some known;
+        known
+  in
   let graph = Size_change.create () in
   let record ~corner caller parameters size callee arguments =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
     let counts =
-      match List.assoc_opt caller structural with
-      | Some (Some structural) ->
+      match structural_of caller with
+      | Some structural ->
           fun column -> column < Array.length structural && structural.(column)
-      | Some None | None -> fun _ -> true
+      | None -> fun _ -> true
     in
     let shift = if corner = None then 0 else 1 in
     let rows = arity callee + shift
