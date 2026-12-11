@@ -465,4 +465,94 @@ let () =
       Test.assert_eq ~expected:Lex.Forall (Lex.kind tokens 2);
       equal_string ~expected:"hole" (Lex.kind_name (Lex.kind tokens 0));
       equal_string ~expected:"end"
-        (Lex.kind_name (Lex.kind tokens (Lex.count tokens))))
+        (Lex.kind_name (Lex.kind tokens (Lex.count tokens))));
+  it "should classify every reserved word and leave primed spellings as names"
+    (fun () ->
+      List.iter
+        (fun word ->
+          let tokens = scan word in
+          require
+            (Lex.count tokens = 1 && Lex.kind tokens 0 <> Lex.Name)
+            (Printf.sprintf "%S was not reserved: %d tokens, %s" word
+               (Lex.count tokens)
+               (Lex.kind_name (Lex.kind tokens 0)));
+          let primed = scan (word ^ "'") in
+          require
+            (Lex.count primed = 1 && Lex.kind primed 0 = Lex.Name)
+            (Printf.sprintf "%S' was not a name" word))
+        [
+          "=";
+          "|";
+          ":";
+          "?";
+          "\\";
+          "->";
+          "λ";
+          "do";
+          "in";
+          "→";
+          "∀";
+          "let";
+          "data";
+          "open";
+          "with";
+          "field";
+          "infix";
+          "macro";
+          "quote";
+          "using";
+          "where";
+          "forall";
+          "hiding";
+          "import";
+          "infixl";
+          "infixr";
+          "module";
+          "mutual";
+          "opaque";
+          "public";
+          "record";
+          "syntax";
+          "tactic";
+          "overlap";
+          "pattern";
+          "private";
+          "rewrite";
+          "unquote";
+          "abstract";
+          "instance";
+          "renaming";
+          "variable";
+          "inductive";
+          "postulate";
+          "primitive";
+          "quoteTerm";
+          "unfolding";
+          "unquoteDef";
+          "coinductive";
+          "constructor";
+          "interleaved";
+          "unquoteDecl";
+          "eta-equality";
+          "no-eta-equality";
+        ];
+      List.iter
+        (fun word ->
+          let tokens = scan word in
+          require
+            (Lex.count tokens = 1 && Lex.kind tokens 0 = Lex.Name)
+            (Printf.sprintf "%S was reserved" word))
+        [
+          "dot";
+          "lets";
+          "datas";
+          "fields";
+          "modules";
+          "abstracts";
+          "eta-equalit";
+        ]);
+  it "should refuse negative byte and diagnostic budgets" (fun () ->
+      let source = Source.of_string "" in
+      invalid_argument (fun () -> ignore (Lex.scan ~max_bytes:(-1) source));
+      invalid_argument (fun () ->
+          ignore (Lex.scan ~max_diagnostics:(-1) source)))
