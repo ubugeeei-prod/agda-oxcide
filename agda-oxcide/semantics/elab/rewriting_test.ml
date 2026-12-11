@@ -1147,7 +1147,10 @@ let () =
                     ~load:(fun _ -> Check.Missing)
                     (Source.of_string (source name body))
                 with
-                | Error d -> "\t" ^ d.message
+                | Error d ->
+                    (* One line per case: the replay reads them. *)
+                    "\t"
+                    ^ String.map (function '\n' -> ' ' | c -> c) d.message
                 | Ok _ -> ""
               in
               Printf.printf "%s %c%s\n" name (verdict name body) reason)

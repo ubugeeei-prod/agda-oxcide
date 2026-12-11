@@ -1,0 +1,18 @@
+(executable
+ (name replay_run)
+ (modules replay_run)
+ (libraries agx-exec unix))
+
+(test
+ (name replay_run_test)
+ (modules replay_run_test)
+ (libraries agx-exec agx-test unix)
+ (deps
+  replay_run.exe
+  (glob_files %{project_root}/agda-oxcide/semantics/elab/*_test.ml))
+ (action
+  (run %{test} %{dep:replay_run.exe})))
+
+(install
+ (section lib)
+ (files replay_run.agda))

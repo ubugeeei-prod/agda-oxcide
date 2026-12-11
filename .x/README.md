@@ -10,7 +10,7 @@ under `lib/`. [Workspace libraries](../lib/README.md)
 | [`verify/`](verify/licensing.md) | `check`, `test`, and `oracle`: audits, proofs, native tests, and the fixture manifest |
 | [`bench/`](bench/README.md) | Benchmarks, the compatibility corpus collector, the dashboard, and recorded history |
 | [`fixtures/`](fixtures/README.md) | Pinned upstream corpora and owned accepted and rejected cases |
-| `cover/`, `mutate/`, `snap/` | The `cover`, `mutate`, and `snap` task programs |
+| `cover/`, `mutate/`, `snap/`, `replay/` | The `cover`, `mutate`, `snap`, and `replay` task programs |
 | [`source_cases/`](source_cases/README.md) | Test helpers that check Agda sources through the real pipeline |
 | `unicode/` | The generator for the Unicode property tables in `lib/text/unicode` |
 | [`decisions/`](decisions/README.md) | Decision records |
@@ -80,6 +80,7 @@ build session.
 | `dashboard` | Render the README figure after a successful `check --full` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
 | `cover` | Report the lines and decision outcomes that no test reaches |
+| `replay` | Check freshly seeded differential cases with pinned Agda |
 | `snap` | Collect, review, and accept explicit test snapshot proposals |
 
 `./x check` and `./x test` rerun Dune test actions when their dependencies
@@ -103,6 +104,14 @@ test reached; `.tools/coverage/report.txt` always has that list and
 `.tools/coverage/coverage.json` has the counts. The build happens in
 `_build_cover/`, so the working tree is never changed.
 [Coverage regions](../lib/cover/cover.mli)
+
+`./x replay --seed N` writes 1,000 cases from seed N with each seeded
+differential generator in the elaboration tests, checks them with pinned
+Agda, and lists every case where agx's verdict differs. It fails when agx
+accepts a case that Agda rejects. Name generators to replay fewer, pass
+`--seed` again for more seeds, and `--count`, `--jobs`, and `--timeout` to
+size the run. The cases, Agda's logs, and `report.txt` stay under
+`.tools/replay/`; `--list` names the generators.
 
 Tests keep one bounded activity line with group and test counts on interactive
 terminals; redirected rich output emits at most one progress line per second.

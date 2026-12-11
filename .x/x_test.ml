@@ -128,6 +128,21 @@ let () =
         (contains result.stdout "\"--missed\" \"lib/json\"")
         "the arguments were not forwarded";
       assert_eq ~expected:(Exec.Exited 0) (invoke [ "--plan"; "cover" ]).status);
+  it "should ensure that replay plans build the generators and forward"
+    (fun () ->
+      let result =
+        invoke [ "--plan"; "replay"; "--seed"; "7"; "--count"; "10" ]
+      in
+      assert_eq ~expected:(Exec.Exited 0) result.status;
+      require
+        (contains result.stdout
+           "\".x/replay/replay_run.exe\" \"@agda-oxcide/semantics/elab/all\"")
+        "the replay runner and the generators are not built";
+      require
+        (contains result.stdout
+           "\"_build/default/.x/replay/replay_run.exe\" \"--seed\" \"7\" \
+            \"--count\" \"10\"")
+        "the arguments were not forwarded");
   it "should collect snapshots through native tests and forward review paths"
     (fun () ->
       let all = invoke [ "--plan"; "snap"; "test" ] in

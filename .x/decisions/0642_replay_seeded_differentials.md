@@ -1,0 +1,49 @@
+# Replay seeded differentials
+
+The proof lane has 21 seeded differential generators in the elaboration
+tests. Each one pins pinned Agda 2.8.0's verdicts on the cases from one
+seed. Other lanes keep changing the same areas after a generator is
+pinned. A regression can show up first on cases that the pinned seed never
+produced, so the pinned tests alone do not show it.
+
+## Decision
+
+`./x replay` runs every generator with fresh seeds, checks each case with
+pinned Agda, and lists the cases whose verdicts differ.
+
+- The generators remain the native tests. Each one already writes the
+  cases of a given seed to a directory when `AGX_<PREFIX>_DUMP`,
+  `AGX_<PREFIX>_SEED`, and `AGX_<PREFIX>_COUNT` are set, and prints agx's
+  verdict for each case. The replay reads those verdicts, so it uses the
+  same pipeline as the pinned test (`Source_cases.check`), not the
+  `agx` executable.
+- [`replay_run.ml`](../replay/replay_run.ml) names the generators.
+  Its test reads every `AGX_*_DUMP` variable in the elaboration tests and
+  fails when a generator is missing from the list or the list names one
+  that no longer exists.
+- Agda's exit status gives its verdict: 0 accepts and 42 rejects. Any
+  other exit, a signal, or a timeout leaves the case undecided and is
+  never counted as agreement.
+- A case agx accepts and Agda rejects is a wrong acceptance. The command
+  exits with status 1 if it finds one or if a generator fails.
+  Refusals, where agx rejects and Agda accepts, are listed but do not
+  fail the run, because some generators already pin known refusals.
+- The cases, Agda's log for each case, and `report.txt` stay under
+  `.tools/replay/NAME_SEED/`. That gives the input for `git bisect run`
+  directly.
+
+The rewriting generator printed agx's diagnostic after a tab, and a
+multi-line message split that case's verdict line. It now prints the
+diagnostic on one line.
+
+## Evidence
+
+[`replay_run.agda`](../replay/replay_run.agda) proves, over a model of
+the verdicts, that the classification agrees exactly when Agda decided
+the same way, that each disagreement kind has exactly one cause, that the
+four counts partition the cases, and that the run fails exactly when some
+case is a wrong acceptance. This is a specification proof about the
+model. The native test runs the executable against a stand-in generator
+and a stand-in Agda that produce every outcome, including a crash and a
+timeout. That is executable conformance for the runner. It is not a
+refinement proof.

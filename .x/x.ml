@@ -101,6 +101,7 @@ let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate_run.exe"
 let coverage = "_build/default/.x/cover/cover_run.exe"
 let snapshots = "_build/default/.x/snap/snap_run.exe"
+let replayer = "_build/default/.x/replay/replay_run.exe"
 
 let verify action arguments =
   if not !dry_run then heading "▶ Prepare verification runner";
@@ -179,9 +180,10 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|feature-matrix|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap>\n\
-   Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
-   forwarded unchanged.\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|feature-matrix|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap|replay>\n\
+   Benchmark, profile, corpus, mutate, cover, snapshot, and replay arguments \
+   are forwarded unchanged.\n\
+   replay checks freshly seeded differential cases with pinned Agda.\n\
    oracle accepts --features [FILTER] and --jobs N for the owned feature\n\
    cases. oracle --upstream-accepted and oracle --upstream-rejected select one \
    upstream suite. feature-matrix regenerates the feature READMEs from the \
@@ -201,7 +203,7 @@ let valid = function
         (function "--full" | "--no-cache" -> true | _ -> false)
         flags
   | ("bench" | "bench-agda" | "bench-lsp" | "profile" | "corpus") :: _ -> true
-  | ("snap" | "cover") :: _ -> true
+  | ("snap" | "cover" | "replay") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | [ "feature-matrix" ] -> true
@@ -385,6 +387,10 @@ let dispatch = function
   | "cover" :: arguments ->
       build [ ".x/cover/cover_run.exe" ];
       opam (coverage :: arguments)
+  | "replay" :: arguments ->
+      (* The generators are the elaboration tests. *)
+      build [ ".x/replay/replay_run.exe"; "@agda-oxcide/semantics/elab/all" ];
+      opam (replayer :: arguments)
   | "snap" :: "test" :: targets ->
       if not (List.for_all (String.starts_with ~prefix:"@") targets) then
         invalid_arg "x snap test: expected Dune aliases beginning with @";
