@@ -515,7 +515,12 @@ and[@inline never] run_literal st id slot cases fallback env size arguments all
 
 and instantiate st closure argument =
   enter st;
-  let value = eval st (argument :: closure.env) closure.body in
+  let value =
+    match closure.body with
+    | Var 0 -> argument
+    | Var index -> lookup closure.env (index - 1)
+    | body -> eval st (argument :: closure.env) body
+  in
   st.depth <- st.depth - 1;
   value
 
