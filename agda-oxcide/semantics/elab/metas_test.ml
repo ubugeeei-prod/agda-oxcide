@@ -1369,8 +1369,8 @@ module _ (x : A) (all : ∀[ R ]) where
          open, and matching [refl] is stuck. Upstream postpones checking the
          definition. The forward declared [_≟_] keeps the mutual block open
          until its clause uses [lit-injective] at [Lit], and the definition
-         is then checked. Without that block the metavariables are frozen
-         and the definition stays stuck. *)
+         is then checked. Without that block, or without such a use before
+         it ends, the definition stays stuck. *)
       let prefix =
         {|
 data Lit : Set where
@@ -1408,10 +1408,19 @@ _ ≟ _ = no (λ _ → 0)
 |}
       and declaration = "\n_≟_ : (t u : Term) → Dec (t ≡ u)\n" in
       accepts (prefix ^ declaration ^ injective ^ decide);
+      (* Another forward declaration keeps the block open after [_≟_]:
+         the definition is checked once its signature is solved, and a
+         declaration that solves nothing leaves it waiting. *)
+      accepts
+        (prefix ^ declaration ^ "\nother : ℕ\n" ^ injective
+       ^ "\nunrelated : ℕ\nunrelated = 0\n" ^ decide ^ "\nother = 1\n");
       List.iter
         (fun source -> rejects source "cannot decide whether the constructor")
         [
           prefix ^ injective ^ declaration ^ decide;
+          (* The block ends without a use that solves the signature. *)
+          prefix ^ declaration ^ injective
+          ^ "\nlit l ≟ lit l′ = no (λ _ → 1)\n_ ≟ _ = no (λ _ → 0)\n";
           prefix ^ injective
           ^ "\n\
              use : (l l′ : Lit) → lit l ≡ lit l′ → l ≡ l′\n\

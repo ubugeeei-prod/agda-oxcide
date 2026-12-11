@@ -2451,6 +2451,29 @@ let () =
       require (Unify.retry st <> None) "a false retried equation was accepted";
       postpone (VDef (p, [])) (VLit (Nat 0));
       require (Unify.retry st <> None) "a false retried equation was accepted");
+  it "should undo a run that raises and keep one that returns" (fun () ->
+      let st = create () in
+      let kept = fresh_meta st and undone = fresh_meta st in
+      let count = Term.meta_count st in
+      let run () =
+        Unify.equate st 0 (VFlex (undone, [])) set_value;
+        ignore (fresh_meta st);
+        raise Exit
+      in
+      (match Unify.undo_on_error st run with
+      | () -> fail "the run returned"
+      | exception Exit -> ());
+      assert_eq ~expected:false (meta_solved st undone);
+      equal_int ~expected:count (Term.meta_count st);
+      (* Inside a trial, what a returning run solves is undone with it. *)
+      assert_eq ~expected:Unify.Fits
+        (Unify.trial ~commit:false st (fun () ->
+             Unify.undo_on_error st (fun () ->
+                 Unify.equate st 0 (VFlex (kept, [])) set_value)));
+      assert_eq ~expected:false (meta_solved st kept);
+      Unify.undo_on_error st (fun () ->
+          Unify.equate st 0 (VFlex (kept, [])) set_value);
+      assert_eq ~expected:true (meta_solved st kept));
   it "should take proofs of a proposition as equal" (fun () ->
       let st = create ~max_steps:4096 () in
       let prop = Sort (Proposition (Def level_zero)) in
