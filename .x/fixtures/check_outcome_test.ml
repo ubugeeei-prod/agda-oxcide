@@ -51,7 +51,7 @@ let options = function
       | Ok flags -> Upstream_flags.agx flags
       | Error message -> Test.fail message)
 
-let upstream_accept executable root path flags =
+let upstream_accept executable root path flags expected =
   describe "accepted upstream fixtures" @@ fun it ->
   it
     ("should accept " ^ Filename.basename path)
@@ -65,7 +65,32 @@ let upstream_accept executable root path flags =
         (result.status = Exec.Exited 0
         && String.starts_with ~prefix:("checked " ^ path ^ " (") result.stdout)
         (Printf.sprintf "%s: expected acceptance, got\n%s%s" path result.stdout
-           result.stderr))
+           result.stderr);
+      let prefix = path ^ ":" in
+      let start = String.length prefix in
+      let warnings =
+        String.split_on_char '\n' result.stderr
+        |> List.filter_map (fun line ->
+               if String.starts_with ~prefix line then
+                 let header =
+                   String.sub line start (String.length line - start)
+                 in
+                 match String.split_on_char ':' header with
+                 | _line :: _column :: " warning" :: message :: _ ->
+                     Some message
+                 | _ -> None
+               else None)
+      in
+      List.iter
+        (fun code ->
+          require
+            (List.exists
+               (String.starts_with ~prefix:(" [" ^ code ^ "] "))
+               warnings)
+            (Printf.sprintf
+               "%s: expected agx warning %s in the selected source\n%s" path
+               code result.stderr))
+        expected)
 
 let upstream_reject executable root path flags expected =
   describe "rejected upstream fixtures" @@ fun it ->
@@ -107,10 +132,10 @@ let upstream_reject executable root path flags expected =
            expected diagnostic))
 
 let () =
-  match Sys.argv with
-  | [| _; executable |] -> owned (Exec.absolute executable)
-  | [| _; executable; root; path; flags |] ->
-      upstream_accept (Exec.absolute executable) root path flags
-  | [| _; executable; root; path; flags; expected |] ->
+  match Array.to_list Sys.argv with
+  | [ _; executable ] -> owned (Exec.absolute executable)
+  | _ :: executable :: root :: path :: flags :: "accept" :: expected ->
+      upstream_accept (Exec.absolute executable) root path flags expected
+  | [ _; executable; root; path; flags; "reject"; expected ] ->
       upstream_reject (Exec.absolute executable) root path flags expected
   | _ -> Test.fail "expected the checker executable and optional upstream case"

@@ -49,7 +49,11 @@ from Agda's `test/Succeed` directory. Each row gives a filename and an optional
 second column for supporting files in the same format as the rejection
 inventory. The include roots are `test/Succeed` and `test/`. Each Dune test
 requires agx to exit 0 and report that it checked the selected source.
-Warnings are allowed. Run the suite with
+An optional third column lists the warning codes that both checkers must
+report in the selected source, separated by commas. Leave the second column
+empty for a warning case without supporting files. Warning checks use the
+categories recorded in the upstream `.warn` files and allow additional
+diagnostics. Run the suite with
 `dune build @.x/fixtures/upstream_accepted/runtest`. `./x oracle` also checks
 the selected modules with pinned Agda using private copies of the declared
 inputs. Select only that suite with `./x oracle --upstream-accepted`.

@@ -1,5 +1,6 @@
 # File in Agda's test/Succeed directory.
 # Optional second column: comma-separated supporting files relative to Agda's test directory.
+# Optional third column: comma-separated warning codes in the selected source.
 
 # Arithmetic and literals
 Div.agda
@@ -67,3 +68,15 @@ TerminationSubExpression.agda
 Issue4907.agda
 Issue586.agda
 SafeFlagSafePragmas.agda
+
+# Warnings on accepted modules
+Issue1076.agda		UselessPragma
+Issue3108.agda		HiddenGeneralize
+Issue3115.agda		HiddenGeneralize
+Issue3306.agda		HiddenGeneralize
+Issue3361.agda		EmptyGeneralize
+Issue3803.agda		EmptyField
+Issue759.agda	Common/Level.agda	OpenImportAbstract
+Issue760.agda		OpenImportAbstract,OpenImportPrivate
+UnknownWarning.agda		WarningProblem
+emptyprimitive.agda		EmptyPrimitive

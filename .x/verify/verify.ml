@@ -1026,7 +1026,7 @@ type upstream_rejection = { agda : agda_rejection; agx_reason : string }
 let upstream_test_directory = "git/agda/test"
 let upstream_test_root = Filename.concat ".x/fixtures" upstream_test_directory
 
-let upstream_cases ~directory ~inventory expectation =
+let upstream_cases ~directory ~inventory ~expectation_description expectation =
   let inventory = Filename.concat ".x/fixtures" inventory in
   let valid_component component =
     component <> "" && component <> "." && component <> ".."
@@ -1056,10 +1056,7 @@ let upstream_cases ~directory ~inventory expectation =
                  let expected, rest =
                    match expectation fields with
                    | Some fields -> fields
-                   | None ->
-                       invalid
-                         "expected an Agda error code and an agx diagnostic \
-                          fragment"
+                   | None -> invalid expectation_description
                  in
                  let dependencies =
                    match rest with
@@ -1097,7 +1094,24 @@ let upstream_cases ~directory ~inventory expectation =
 
 let upstream_acceptances () =
   upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
-    (fun dependencies -> Some ((), dependencies))
+    ~expectation_description:
+      "expected optional dependencies and comma-separated warning codes"
+    (function
+    | [] -> Some ([], [])
+    | [ dependencies ] -> Some ([], [ dependencies ])
+    | [ dependencies; codes ] ->
+        let codes = String.split_on_char ',' codes in
+        let valid_code code =
+          code <> ""
+          && String.for_all
+               (function
+                 | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true | _ -> false)
+               code
+        in
+        if List.for_all valid_code codes then
+          Some (codes, if dependencies = "" then [] else [ dependencies ])
+        else None
+    | _ -> None)
 
 let agda_rejection codes =
   let valid_code code =
@@ -1114,7 +1128,9 @@ let agda_rejection codes =
   | _ -> None
 
 let upstream_rejections () =
-  upstream_cases ~directory:"Fail" ~inventory:"upstream_rejected.tsv" (function
+  upstream_cases ~directory:"Fail" ~inventory:"upstream_rejected.tsv"
+    ~expectation_description:
+      "expected an Agda error code and an agx diagnostic fragment" (function
     | codes :: agx_reason :: dependencies when String.trim agx_reason <> "" ->
         Option.map
           (fun agda -> ({ agda; agx_reason }, dependencies))
@@ -1190,11 +1206,32 @@ let check_upstream_acceptances agda ~version =
   let cases = upstream_acceptances () in
   List.iter
     (fun case ->
-      let path, _, result = run_upstream agda ~directory:"Succeed" case in
+      let path, source, result = run_upstream agda ~directory:"Succeed" case in
+      let output = result.stdout ^ "\n" ^ result.stderr in
       if result.status <> Exec.Exited 0 then
-        fail
-          (Printf.sprintf "%s: expected Agda acceptance\n%s%s" path
-             result.stdout result.stderr))
+        fail (Printf.sprintf "%s: expected Agda acceptance\n%s" path output);
+      let prefix = source ^ ":" in
+      let start = String.length prefix in
+      let codes =
+        String.split_on_char '\n' output
+        |> List.filter_map (fun line ->
+               if String.starts_with ~prefix line then
+                 let header =
+                   String.sub line start (String.length line - start)
+                 in
+                 match String.split_on_char ':' header with
+                 | [ _position; " warning"; code ] -> Some (String.trim code)
+                 | _ -> None
+               else None)
+      in
+      List.iter
+        (fun code ->
+          if not (List.mem ("-W[no]" ^ code) codes) then
+            fail
+              (Printf.sprintf
+                 "%s: expected Agda warning %s in the selected source\n%s" path
+                 code output))
+        case.expected)
     cases;
   Printf.printf "oracle: %d upstream modules accepted by Agda %s\n%!"
     (List.length cases) version
@@ -2123,12 +2160,14 @@ let verification () =
       0
   | "upstream-accepted-rules" ->
       upstream_rules ~directory:"Succeed"
-        ~arguments:(fun () -> "")
+        ~arguments:(fun codes ->
+          "\n   accept"
+          ^ String.concat "" (List.map (Printf.sprintf " %S") codes))
         (upstream_acceptances ());
       0
   | "upstream-rejected-rules" ->
       upstream_rules ~directory:"Fail"
-        ~arguments:(fun case -> Printf.sprintf "\n   %S" case.agx_reason)
+        ~arguments:(fun case -> Printf.sprintf "\n   reject %S" case.agx_reason)
         (upstream_rejections ());
       0
   | "feature-matrix" ->
