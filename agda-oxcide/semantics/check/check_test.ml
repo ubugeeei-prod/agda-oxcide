@@ -621,4 +621,36 @@ proof f g = refl
 proof : (f : ℕ → Hidden ℕ) (g : Bool → Hidden ℕ) → accepted f ≡ accepted g
 proof f g = refl
 |}
-        ))
+        ));
+  it "should search roots in order and never read malformed module names"
+    (fun () ->
+      let reads = ref [] in
+      let read path =
+        reads := path :: !reads;
+        if path = Filename.concat "second" ("A" ^ Filename.dir_sep ^ "B.agda")
+        then Check.Loaded (path, Source.of_string "module A.B where\n")
+        else Check.Missing
+      in
+      let load = Check.resolve_import ~roots:[ "first"; "second" ] ~read in
+      (match load "A.B" with
+      | Check.Loaded (path, _) ->
+          equal_string
+            ~expected:
+              (Filename.concat "second" ("A" ^ Filename.dir_sep ^ "B.agda"))
+            path
+      | _ -> fail "a module in the second root was not loaded");
+      Test.assert_eq
+        ~expected:
+          [
+            Filename.concat "first" ("A" ^ Filename.dir_sep ^ "B.agda");
+            Filename.concat "second" ("A" ^ Filename.dir_sep ^ "B.agda");
+          ]
+        (List.rev !reads);
+      reads := [];
+      List.iter
+        (fun name ->
+          match load name with
+          | Check.Missing -> ()
+          | _ -> fail ("a malformed module name was resolved: " ^ name))
+        [ "A..B"; ".A"; "A."; "A/B"; "A\\B"; "A\000B" ];
+      Test.assert_eq ~expected:[] !reads)
