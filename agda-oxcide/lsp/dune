@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (library
  (name wire)
  (public_name agx-lsp.wire)
@@ -117,7 +121,9 @@
 (test
  (name lsp_test)
  (modules lsp_test)
- (libraries agx-lsp agx-test))
+ (deps
+  (glob_files .snap/*.snap))
+ (libraries agx-lsp agx-snap agx-test))
 
 (install
  (section lib)

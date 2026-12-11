@@ -14,12 +14,12 @@ let () =
   in
   let result step = field (only step) "result" in
   let error_code step = int_field (field (only step) "error") "code" in
-  let call session method_ params =
+  let call ?(id = 7) session method_ params =
     Lsp.handle session
       (object_
          [
            ("jsonrpc", Json.string "2.0");
-           ("id", Json.int 7);
+           ("id", Json.int id);
            ("method", Json.string method_);
            ("params", params);
          ])
@@ -294,8 +294,9 @@ let () =
             ] );
       ]
   in
-  let initialize_proofs session =
-    call session "initialize" (object_ [ ("capabilities", proof_capabilities) ])
+  let initialize_proofs ?id session =
+    call ?id session "initialize"
+      (object_ [ ("capabilities", proof_capabilities) ])
   in
   let action_params ?(only = [ "quickfix" ]) first last =
     let point column =
@@ -313,6 +314,55 @@ let () =
             ] );
       ]
   in
+  it "should capture diagnostics and checked edits across an editor session"
+    (fun () ->
+      let session = Lsp.create () in
+      let transcript = Buffer.create 2048 in
+      let indent depth = String.make (2 * depth) ' ' in
+      let rec render depth value =
+        let compact = Json.render value in
+        if String.length compact <= 48 then compact
+        else
+          match value with
+          | Json.Object fields ->
+              let field (name, value) =
+                Json.render (Json.string name) ^ ": " ^ render (depth + 1) value
+              in
+              block depth "{" "}" (List.map field fields)
+          | Json.Array values ->
+              block depth "[" "]" (List.map (render (depth + 1)) values)
+          | _ -> compact
+      and block depth first last lines =
+        let margin = "\n" ^ indent (depth + 1) in
+        first ^ margin
+        ^ String.concat ("," ^ margin) lines
+        ^ "\n" ^ indent depth ^ last
+      in
+      let record method_ (step : Lsp.step) =
+        if Buffer.length transcript > 0 then Buffer.add_char transcript '\n';
+        Printf.bprintf transcript "> %s\n" method_;
+        List.iter
+          (fun message ->
+            let wire = Json.parse (Lsp.encode message) in
+            Printf.bprintf transcript "%s\n" (render 0 wire))
+          step.messages
+      in
+      record "initialize" (initialize_proofs ~id:1 session);
+      record "textDocument/didOpen"
+        (open_document session "id : (A : Set) → A → A\nid A 😀 = ?  \n");
+      record "textDocument/formatting"
+        (call ~id:2 session "textDocument/formatting" format_params);
+      (* The binder name is one scalar and two UTF-16 code units. *)
+      record "textDocument/codeAction"
+        (call ~id:3 session "textDocument/codeAction" (action_params 10 11));
+      record "textDocument/didChange"
+        (replace session 2 "id : (A : Set) → A → A\nid A 😀 = 😀\n");
+      record "textDocument/didClose"
+        (notify session "textDocument/didClose" document_params);
+      let file = ".snap/editor_session.snap" in
+      Snap.check ~file
+        ~path:("agda-oxcide/lsp/" ^ file)
+        (Buffer.contents transcript));
   it "should ensure that proof actions reuse queries and check again as source"
     (fun () ->
       let edits_from_action value =

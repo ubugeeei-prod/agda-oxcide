@@ -1,0 +1,115 @@
+> initialize
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "capabilities": {
+      "positionEncoding": "utf-16",
+      "textDocumentSync": {"openClose":true,"change":1},
+      "documentFormattingProvider": true,
+      "documentSymbolProvider": true,
+      "codeActionProvider": true
+    },
+    "serverInfo": {"name":"agx","version":"development"}
+  }
+}
+
+> textDocument/didOpen
+{
+  "jsonrpc": "2.0",
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "uri": "file:///identity.agda",
+    "diagnostics": [
+      {
+        "range": {
+          "start": {"line":1,"character":10},
+          "end": {"line":1,"character":11}
+        },
+        "severity": 1,
+        "source": "agx",
+        "message": "unsolved goal"
+      },
+      {
+        "range": {
+          "start": {"line":1,"character":10},
+          "end": {"line":1,"character":11}
+        },
+        "severity": 2,
+        "source": "agx",
+        "message": "visible unsolved goal"
+      },
+      {
+        "range": {
+          "start": {"line":1,"character":11},
+          "end": {"line":1,"character":13}
+        },
+        "severity": 2,
+        "source": "agx",
+        "message": "trailing whitespace"
+      }
+    ],
+    "version": 1
+  }
+}
+
+> textDocument/formatting
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": [
+    {
+      "range": {
+        "start": {"line":1,"character":11},
+        "end": {"line":1,"character":13}
+      },
+      "newText": ""
+    }
+  ]
+}
+
+> textDocument/codeAction
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": [
+    {
+      "title": "Fill checked goals in this document",
+      "kind": "quickfix",
+      "edit": {
+        "documentChanges": [
+          {
+            "textDocument": {"uri":"file:///identity.agda","version":1},
+            "edits": [
+              {
+                "range": {
+                  "start": {"line":1,"character":10},
+                  "end": {"line":1,"character":11}
+                },
+                "newText": "😀"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
+
+> textDocument/didChange
+{
+  "jsonrpc": "2.0",
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "uri": "file:///identity.agda",
+    "diagnostics": [],
+    "version": 2
+  }
+}
+
+> textDocument/didClose
+{
+  "jsonrpc": "2.0",
+  "method": "textDocument/publishDiagnostics",
+  "params": {"uri":"file:///identity.agda","diagnostics":[]}
+}
