@@ -302,6 +302,10 @@ let rec expression output depth role (value : Parse.expr) =
           | Parse.Do_bind { name; arrow; value } ->
               token_ref output (depth + 1) "bind" name;
               token_ref output (depth + 2) "arrow" arrow;
+              expression output (depth + 2) "value" value
+          | Parse.Do_match { pattern; arrow; value } ->
+              nested "match" pattern;
+              token_ref output (depth + 2) "arrow" arrow;
               expression output (depth + 2) "value" value)
         statements;
       nested "result" body

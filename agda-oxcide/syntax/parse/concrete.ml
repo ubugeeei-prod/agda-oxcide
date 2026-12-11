@@ -34,6 +34,8 @@ and form =
 and do_statement =
   | Do_then of expr
   | Do_bind of { name : int; arrow : int; value : expr }
+  (* [p ← e] with a pattern [p] that is not a single name. *)
+  | Do_match of { pattern : expr; arrow : int; value : expr }
 
 and module_assignment = {
   module_name : expr;

@@ -59,7 +59,11 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
             | Parse.Do_bind { name; value; _ } ->
                 let found = generalized_name e ctx bound "_>>=_" found in
                 let found = generalized e ctx bound value found in
-                (text e name :: bound, found))
+                (text e name :: bound, found)
+            | Parse.Do_match { value; _ } ->
+                let found = generalized_name e ctx bound "_>>=_" found in
+                let found = generalized e ctx bound value found in
+                (bound, found))
           (bound, found) statements
       in
       generalized e ctx bound result found

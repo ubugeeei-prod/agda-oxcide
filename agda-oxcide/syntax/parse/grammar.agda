@@ -112,6 +112,22 @@ skip-to-absurd = λ _ ()
 absurd-where : Empty → ℕ
 absurd-where = (λ where ())
 
+-- A do bind with a record pattern passes a function of the pattern to
+-- _>>=_. A where block at the column of the statements is the clause's.
+_>>=_ : {A B : Set} → A → (A → B) → B
+x >>= k = k x
+
+swap : Σ ℕ (λ _ → ℕ) → Σ ℕ (λ _ → ℕ)
+swap p = do
+  (a , b) ← p
+  pair b a
+  where
+  pair : ℕ → ℕ → Σ ℕ (λ _ → ℕ)
+  pair x y = x , y
+
+swap-β : swap (1 , 2) ≡ (2 , 1)
+swap-β = refl
+
 -- A hidden lambda binder may take its argument apart as well.
 second-hidden : ({p : Σ ℕ (λ _ → ℕ)} → ℕ) → ℕ
 second-hidden k = k {1 , 2}

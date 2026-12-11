@@ -31,6 +31,7 @@ let do_operators e ctx (origin : Parse.expr) statements =
   List.iter
     (function
       | Parse.Do_then _ -> sequence := true
+      | Parse.Do_match _ -> bind := true
       | Parse.Do_bind { name; _ } -> (
           bind := true;
           let spelling = binder_spelling e name in
@@ -405,6 +406,20 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
           arrow,
           value,
           explicit ~arg_binders:[ binder ] binder (Some continuation) )
+    | Parse.Do_match { pattern; arrow; value } ->
+        (* [p ← e] is [e >>= λ p → …]: the lambda's binder pattern takes a
+           record value apart and refuses any other pattern. *)
+        let continuation ctx expected =
+          let names =
+            [ (pattern.first, "_", Explicit, None, false, Some pattern) ]
+          in
+          check_lambda ~continuation:check_rest e ctx pattern.first names result
+            expected
+        in
+        ( "_>>=_",
+          arrow,
+          value,
+          explicit ~arg_binders:[ pattern ] pattern (Some continuation) )
   in
   match head_of_name e ctx token name with
   | Head_term (term, type_) ->

@@ -588,7 +588,7 @@ and do_block cursor =
   match List.rev statements with
   | Do_then result :: statements ->
       node cursor first (Do (List.rev statements, result))
-  | Do_bind { arrow; _ } :: _ ->
+  | (Do_bind { arrow; _ } | Do_match { arrow; _ }) :: _ ->
       fail_at arrow "a do block must end with an expression"
   | [] -> fail cursor "a do block needs a statement"
 
@@ -602,6 +602,11 @@ and do_statement cursor =
     let tokens = cursor.tokens in
     Lex.matches tokens expr.first "←" || Lex.matches tokens expr.first "<-"
   in
+  let bound_value (separator : expr) = function
+    | [] -> fail_at separator.first "a do bind needs an expression"
+    | [ value ] -> value
+    | first :: _ as rest -> node cursor first.first (Raw_app rest)
+  in
   match statement.form with
   | Raw_app atoms -> (
       match List.find_opt arrow atoms with
@@ -611,16 +616,38 @@ and do_statement cursor =
           | { first = name; last; form = Ident | Underscore }
             :: delimiter :: rest
             when name = last && delimiter == separator ->
-              let value =
-                match rest with
-                | [] -> fail_at separator.first "a do bind needs an expression"
-                | [ value ] -> value
-                | first :: _ -> node cursor first.first (Raw_app rest)
+              Do_bind
+                {
+                  name;
+                  arrow = separator.first;
+                  value = bound_value separator rest;
+                }
+          | first :: _ when first != separator ->
+              let rec split pattern = function
+                | atom :: rest when atom == separator -> (List.rev pattern, rest)
+                | atom :: rest -> split (atom :: pattern) rest
+                | [] -> (List.rev pattern, [])
               in
-              Do_bind { name; arrow = separator.first; value }
-          | _ ->
-              fail_at separator.first "unsupported syntax: pattern in a do bind"
-          ))
+              let pattern, rest = split [] atoms in
+              let pattern =
+                match pattern with
+                | [ pattern ] -> pattern
+                | _ ->
+                    let last = List.nth pattern (List.length pattern - 1) in
+                    spend cursor;
+                    {
+                      first = first.first;
+                      last = last.last;
+                      form = Raw_app pattern;
+                    }
+              in
+              Do_match
+                {
+                  pattern;
+                  arrow = separator.first;
+                  value = bound_value separator rest;
+                }
+          | _ -> fail_at separator.first "a do bind needs a pattern"))
   | _ -> Do_then statement
 
 and application cursor =

@@ -315,6 +315,18 @@ let () =
           equal_string ~expected:"h x" (text action);
           equal_string ~expected:"x" (text result)
       | _ -> fail "the do statements were not parsed in source order");
+  it "should keep the pattern of a do bind that is not one name" (fun () ->
+      let cursor = cursor "do\n  (a , b) ← f\n  c x ← g a\n  h b" in
+      let expression = Grammar.expression cursor in
+      let text = Concrete.name_text cursor.tokens in
+      match expression.form with
+      | Concrete.Do ([ Do_match pair; Do_match applied ], _) ->
+          equal_string ~expected:"(a , b)" (text pair.pattern);
+          equal_string ~expected:"f" (text pair.value);
+          equal_string ~expected:"c x" (text applied.pattern);
+          equal_string ~expected:"←" (Lex.text cursor.tokens applied.arrow);
+          equal_string ~expected:"g a" (text applied.value)
+      | _ -> fail "the pattern binds were not kept in source order");
   it "should ensure that malformed expressions are errors" (fun () ->
       rejects "" "expected an expression";
       rejects "(x" "expected right_paren";
@@ -334,7 +346,7 @@ let () =
       rejects "do" "a do block needs a statement";
       rejects "do x ←" "a do bind needs an expression";
       rejects "do x ← m" "a do block must end with an expression";
-      rejects "do\n  (f x) ← m\n  x" "unsupported syntax: pattern in a do bind";
+      rejects "do\n  ← m\n  x" "a do bind needs a pattern";
       rejects "do\n  x ← m\n    where b → n\n  x"
         "unsupported syntax: where clauses";
       rejects "do\n  let x = m\n  x" "unsupported syntax: let statement";

@@ -223,6 +223,45 @@ apply F wrap _>>=_ mf mx = do
         \  zero ← 1\n\
         \  zero\n"
         "constructor or pattern synonym in a do bind");
+  it "should take a record apart in a do bind and refuse other patterns"
+    (fun () ->
+      let pair =
+        {|
+record Pair : Set where
+  constructor _,_
+  field
+    first second : ℕ
+
+_>>=_ : {A B : Set} → A → (A → B) → B
+x >>= k = k x
+|}
+      in
+      accepts
+        (pair
+       ^ {|
+swap : Pair → Pair
+swap p = do
+  (a , b) ← p
+  b , a
+
+swapped : swap (1 , 2) ≡ (2 , 1)
+swapped = refl
+|}
+        );
+      rejects
+        (pair
+       ^ {|
+data Maybe : Set where
+  nothing : Maybe
+  just : ℕ → Maybe
+
+unwrap : Maybe → ℕ
+unwrap m = do
+  just n ← m
+  n
+|}
+        )
+        "a pattern binder needs the constructor of a record with eta");
   it "should respect shadowing of generated operators under a do bind"
     (fun () ->
       let bind = {|
