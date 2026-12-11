@@ -195,9 +195,9 @@ bounded-no-depth zero p = refl
 bounded-no-depth (suc s) p = refl
 
 -- These are the two inductive steps of the engine's argument: one publish
--- and one validation. The model does not prove that the recursive refresh
--- keeps every edge of a whole graph faithful; the section on histories
--- below extends one edge across many revisions. It takes "recomputed at
+-- and one validation. The section on histories below extends one edge
+-- across many revisions, and the last section refreshes a whole graph in
+-- dependency order. It takes "recomputed at
 -- most once per revision" as the hypothesis s ≢ r.
 -- Dependency capture, dynamic dependency sets, cycles, and the
 -- mutable cells of the OxCaml engine are covered by its tests only;
@@ -424,3 +424,190 @@ reuse-after-histories : ∀ (f : List ℕ → ℕ) es cached → Histories es �
   cached ≡ f (map (λ e → value (now e)) es)
 reuse-after-histories f es cached hs =
   reuse-correct f es cached (histories-faithful es hs)
+
+------------------------------------------------------------------------
+-- Refreshing a whole graph gives the from-scratch values
+
+-- The sections above cover one dependent's edges. Here a graph of inputs
+-- and derived queries, numbered in dependency order, is refreshed at a
+-- revision r: each input publishes its new value, and each derived query,
+-- after its dependencies, reuses its cell when every dependency's stamp is
+-- unchanged and otherwise publishes its function of the new dependency
+-- values. The engine's memo of seen stamps is the dependencies' cells at
+-- the previous refresh. The model proves that if every derived cell held
+-- its function of its dependencies' cells and every stamp was below r,
+-- then after the refresh every cell holds the value a from-scratch
+-- evaluation gives, the same consistency holds again, and every stamp is
+-- below r + 1, so the argument repeats at every later revision. It refreshes
+-- every query at every revision in order; demand-driven refresh, queries
+-- left unverified across revisions, dynamic dependency sets, cycles,
+-- failures, and the budgets are not part of this section. This is a
+-- specification proof about the model, not a refinement proof of
+-- `incremental.ml`.
+
+module Refresh where
+  data Fin : ℕ → Set where
+    fzero : ∀ {n} → Fin (suc n)
+    fsuc : ∀ {n} → Fin n → Fin (suc n)
+
+  infixl 5 _▷_
+
+  -- Vectors grow at the end, so a node's dependencies index the prefix.
+  data Vec (A : Set) : ℕ → Set where
+    [] : Vec A zero
+    _▷_ : ∀ {n} → Vec A n → A → Vec A (suc n)
+
+  lookup : ∀ {A n} → Vec A n → Fin n → A
+  lookup (xs ▷ x) fzero = x
+  lookup (xs ▷ x) (fsuc i) = lookup xs i
+
+  data Node (n : ℕ) : Set where
+    input : ℕ → Node n
+    derived : List (Fin n) → (List ℕ → ℕ) → Node n
+
+  data Graph : ℕ → Set where
+    [] : Graph zero
+    _▷_ : ∀ {n} → Graph n → Node n → Graph (suc n)
+
+  -- From-scratch evaluation with the inputs ι.
+  fresh : ∀ {n} → (ℕ → ℕ) → Graph n → Vec ℕ n
+  fresh ι [] = []
+  fresh ι (g ▷ input k) = fresh ι g ▷ ι k
+  fresh ι (g ▷ derived ds f) = fresh ι g ▷ f (map (lookup (fresh ι g)) ds)
+
+  values : ∀ {n} → Vec Cell n → Vec ℕ n
+  values [] = []
+  values (cs ▷ c) = values cs ▷ value c
+
+  reads : ∀ {n} → Vec Cell n → List (Fin n) → List ℕ
+  reads cells ds = map (λ d → value (lookup cells d)) ds
+
+  edges : ∀ {n} → Vec Cell n → Vec Cell n → List (Fin n) → List Edge
+  edges old new ds = map (λ d → edge (lookup old d) (lookup new d)) ds
+
+  choose : Bool → Cell → Cell → Cell
+  choose true kept recomputed = kept
+  choose false kept recomputed = recomputed
+
+  -- One node, after its dependencies were refreshed from `old` to `new`.
+  step-node : ∀ {n} (r : ℕ) (ι : ℕ → ℕ) → Node n → Vec Cell n → Vec Cell n → Cell → Cell
+  step-node r ι (input k) old new c = publish r c (ι k)
+  step-node r ι (derived ds f) old new c =
+    choose (all-unchanged (edges old new ds)) c (publish r c (f (reads new ds)))
+
+  refresh : ∀ {n} (r : ℕ) (ι : ℕ → ℕ) → Graph n → Vec Cell n → Vec Cell n
+  refresh r ι [] [] = []
+  refresh r ι (g ▷ node) (old ▷ c) =
+    refresh r ι g old ▷ step-node r ι node old (refresh r ι g old) c
+
+  -- Every derived cell holds its function of its dependencies' cells.
+  data Consistent : ∀ {n} → Graph n → Vec Cell n → Set where
+    [] : Consistent [] []
+    input : ∀ {n} {g : Graph n} {cells c k} →
+      Consistent g cells → Consistent (g ▷ input k) (cells ▷ c)
+    derived : ∀ {n} {g : Graph n} {cells c ds f} →
+      Consistent g cells → value c ≡ f (reads cells ds) →
+      Consistent (g ▷ derived ds f) (cells ▷ c)
+
+  data Below (r : ℕ) : ∀ {n} → Vec Cell n → Set where
+    [] : Below r []
+    _▷_ : ∀ {n} {cells : Vec Cell n} {c} → Below r cells → changed c < r → Below r (cells ▷ c)
+
+  -- Each cell reached its new state through publishes after it was read.
+  data Moved : ∀ {n} → Vec Cell n → Vec Cell n → Set where
+    [] : Moved [] []
+    _▷_ : ∀ {n} {old new : Vec Cell n} {c d} → Moved old new → History c d →
+      Moved (old ▷ c) (new ▷ d)
+
+  moved-at : ∀ {n} {old new : Vec Cell n} → Moved old new → ∀ d → History (lookup old d) (lookup new d)
+  moved-at (moved ▷ h) fzero = h
+  moved-at (moved ▷ h) (fsuc d) = moved-at moved d
+
+  edges-faithful : ∀ {n} {old new : Vec Cell n} → Moved old new → ∀ ds → All Faithful (edges old new ds)
+  edges-faithful moved [] = ∅
+  edges-faithful {old = old} {new} moved (d ∷ ds) =
+    history-faithful (lookup old d) (lookup new d) (moved-at moved d) ▸ edges-faithful moved ds
+
+  now-reads : ∀ {n} (old new : Vec Cell n) ds →
+    map (λ e → value (now e)) (edges old new ds) ≡ reads new ds
+  now-reads old new [] = refl
+  now-reads old new (d ∷ ds) = cong (value (lookup new d) ∷_) (now-reads old new ds)
+
+  seen-reads : ∀ {n} (old new : Vec Cell n) ds →
+    map (λ e → value (seen e)) (edges old new ds) ≡ reads old ds
+  seen-reads old new [] = refl
+  seen-reads old new (d ∷ ds) = cong (value (lookup old d) ∷_) (seen-reads old new ds)
+
+  lookup-values : ∀ {n} (cells : Vec Cell n) d → lookup (values cells) d ≡ value (lookup cells d)
+  lookup-values (cells ▷ c) fzero = refl
+  lookup-values (cells ▷ c) (fsuc d) = lookup-values cells d
+
+  reads-values : ∀ {n} (cells : Vec Cell n) ds → reads cells ds ≡ map (lookup (values cells)) ds
+  reads-values cells [] = refl
+  reads-values cells (d ∷ ds) = cong₂ _∷_ (sym (lookup-values cells d)) (reads-values cells ds)
+
+  publish-below : ∀ r c n → changed c < r → changed (publish r c n) < suc r
+  publish-below r c n older with n == value c
+  ... | true = ≤-step older
+  ... | false = ≤-refl′ r
+    where
+    ≤-refl′ : ∀ r → r < suc r
+    ≤-refl′ zero = s≤s z≤n
+    ≤-refl′ (suc r) = s≤s (≤-refl′ r)
+
+  -- What the refresh establishes, for a prefix of the graph.
+  record Refreshed {n} (r : ℕ) (ι : ℕ → ℕ) (g : Graph n) (old new : Vec Cell n) : Set where
+    constructor refreshed
+    field
+      exact : values new ≡ fresh ι g
+      consistent : Consistent g new
+      stamped : Below (suc r) new
+      moved : Moved old new
+
+  -- A derived node keeps or recomputes its cell correctly.
+  record Stepped (r : ℕ) (c d : Cell) (result : ℕ) : Set where
+    constructor stepped
+    field
+      right-value : value d ≡ result
+      history : History c d
+      stamp : changed d < suc r
+
+  derived-step : ∀ {n} r (old new : Vec Cell n) c ds (f : List ℕ → ℕ) →
+    Moved old new → value c ≡ f (reads old ds) → changed c < r →
+    Stepped r c (choose (all-unchanged (edges old new ds)) c (publish r c (f (reads new ds))))
+      (f (reads new ds))
+  derived-step r old new c ds f moved cached older with all-unchanged (edges old new ds) in same
+  ... | true =
+    stepped
+      (trans cached (cong f (trans (sym (seen-reads old new ds))
+        (trans (sym (unchanged-values (edges old new ds) (edges-faithful moved ds) same))
+          (now-reads old new ds)))))
+      done (≤-step older)
+  ... | false =
+    stepped (publish-value r c (f (reads new ds))) (rerun r (f (reads new ds)) older done)
+      (publish-below r c (f (reads new ds)) older)
+
+  refresh-correct : ∀ {n} r ι (g : Graph n) old → Consistent g old → Below r old →
+    Refreshed r ι g old (refresh r ι g old)
+  refresh-correct r ι [] [] [] [] = refreshed refl [] [] []
+  refresh-correct r ι (g ▷ input k) (old ▷ c) (input cons) (below ▷ older)
+    with refresh-correct r ι g old cons below
+  ... | refreshed exact consistent stamped moved =
+    refreshed (cong₂ _▷_ exact (publish-value r c (ι k))) (input consistent)
+      (stamped ▷ publish-below r c (ι k) older) (moved ▷ rerun r (ι k) older done)
+  refresh-correct r ι (g ▷ derived ds f) (old ▷ c) (derived cons cached) (below ▷ older)
+    with refresh-correct r ι g old cons below
+  ... | refreshed exact consistent stamped moved
+    with derived-step r old (refresh r ι g old) c ds f moved cached older
+  ...   | stepped right-value history stamp =
+    refreshed
+      (cong₂ _▷_ exact
+        (trans right-value (cong f (trans (reads-values (refresh r ι g old) ds)
+          (cong (λ vs → map (lookup vs) ds) exact)))))
+      (derived consistent right-value) (stamped ▷ stamp) (moved ▷ history)
+
+  -- So a refresh gives every query its from-scratch value, and the state it
+  -- leaves satisfies the hypotheses of the next refresh.
+  refresh-exact : ∀ {n} r ι (g : Graph n) old → Consistent g old → Below r old →
+    values (refresh r ι g old) ≡ fresh ι g
+  refresh-exact r ι g old cons below = Refreshed.exact (refresh-correct r ι g old cons below)
