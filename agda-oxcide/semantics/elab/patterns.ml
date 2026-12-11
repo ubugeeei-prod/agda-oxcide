@@ -445,7 +445,12 @@ let align_fields e (binders : binder list) (patterns : arg_pattern list) =
   placed
 
 let align e token (binders : binder list) (patterns : arg_pattern list) =
-  if List.exists by_field patterns then align_fields e binders patterns
+  if
+    List.exists by_field patterns
+    || (patterns = [] && Lex.matches e.tokens token "record")
+  then
+    (* [record {}] leaves every field a wildcard. *)
+    align_fields e binders patterns
   else
     let rec go (binders : binder list) (patterns : arg_pattern list) =
       match (binders, patterns) with

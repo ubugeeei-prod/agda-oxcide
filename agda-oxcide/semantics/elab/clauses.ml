@@ -224,6 +224,16 @@ let matches_argument visibility name (argument : arg_pattern) =
   | None -> true
   | Some written -> String.equal name written
 
+(* An irrelevant constructor field is defined as the erased value rather
+   than bound, so it has no variable to split. *)
+let erased_field (p : problem) slot =
+  (not (slot_bound p.ctx slot))
+  && (slot_binder p.ctx slot).irrelevant
+  &&
+  match slot_value p.ctx slot with
+  | VDef (erased, []) -> erased = Core.erased
+  | _ -> false
+
 let empty_argument e (p : problem) =
   let rec find slot =
     if slot >= p.ctx.level then None
@@ -241,6 +251,10 @@ let empty_argument e (p : problem) =
                  index_refinements = None;
                })
       | _ -> raise (Internal "empty slot type")
+    else if erased_field p slot && uninhabited e p slot then
+      (* An irrelevant field cannot be split, but its empty type still
+         leaves no value for this case. *)
+      Some Unreachable
     else find (slot + 1)
   in
   find p.flexible
@@ -506,6 +520,16 @@ and compile_normal e p row =
             | VLit literal
               when match pattern with P_literal _ -> true | _ -> false ->
                 compile e { p with rows = select_literal e p slot literal }
+            | VDef _ when absurd && erased_field p slot -> (
+                (* An irrelevant constructor field has no variable to split,
+                   but an absurd pattern only needs its type to be empty.
+                   Another split may still refine that type. *)
+                match absurd_field e p row slot token with
+                | tree -> tree
+                | exception Undecided_split (token, message) ->
+                    attempt
+                      (if first = None then Some (token, message) else first)
+                      true rest)
             | other ->
                 fail e token
                   ("cannot match on " ^ show e p.ctx other
@@ -615,15 +639,29 @@ and introduce e p (first : row) =
       fail e token
         ("too many arguments: the remaining type is " ^ show e p.ctx other)
 
-and split e p (row : row) variable absurd token =
-  if absurd && row.rhs.node.body <> None then
+and absurd_clause e (row : row) token =
+  if row.rhs.node.body <> None then
     fail e token "an absurd clause cannot have a right-hand side";
   if
-    absurd
-    && (row.rhs.node.where_ <> None
-       || row.rhs.node.rewrites <> []
-       || row.rhs.node.using_ <> [] || row.rhs.node.withs <> [])
-  then unsupported e token "an absurd clause with auxiliary declarations";
+    row.rhs.node.where_ <> None
+    || row.rhs.node.rewrites <> []
+    || row.rhs.node.using_ <> [] || row.rhs.node.withs <> []
+  then unsupported e token "an absurd clause with auxiliary declarations"
+
+and absurd_field e p (row : row) slot token =
+  absurd_clause e row token;
+  if not (uninhabited e p slot) then
+    raise
+      (Undecided_split
+         ( token,
+           "this pattern is not absurd: the type "
+           ^ show e p.ctx (slot_type p.ctx slot)
+           ^ " is not known to be empty" ));
+  row.rhs.node.used <- true;
+  Unreachable
+
+and split e p (row : row) variable absurd token =
+  if absurd then absurd_clause e row token;
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";

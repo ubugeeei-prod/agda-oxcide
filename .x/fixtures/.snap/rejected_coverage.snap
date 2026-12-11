@@ -6,6 +6,8 @@ owned/rejected/coverage/fin_coverage.agda:12:1: typing: incomplete pattern match
 owned/rejected/coverage/helper_gap.agda:14:5: typing: incomplete pattern matching: no clause covers (true)
 owned/rejected/coverage/inhabited_equation.agda:12:10: typing: this pattern is not absurd: the constructor refl applies
 owned/rejected/coverage/inhabited_fin.agda:16:7: typing: this pattern is not absurd: the constructor fzero applies
+owned/rejected/coverage/inhabited_irrelevant_member.agda:25:16: typing: this pattern is not absurd: the type NonZero 1 is not known to be empty
+owned/rejected/coverage/irrelevant_member_gap.agda:25:1: typing: incomplete pattern matching: no clause covers (small (suc m) _ (s≤s m 0 _))
 owned/rejected/coverage/lambda_gap.agda:11:5: typing: incomplete pattern matching: no clause covers (false)
 owned/rejected/coverage/le_gap.agda:12:1: typing: incomplete pattern matching: no clause covers (suc m) (suc (suc n)) (s≤s (suc m) (suc n) (s≤s m n _))
 owned/rejected/coverage/literal_gap.agda:9:1: typing: incomplete pattern matching: no clause covers (suc (suc n))

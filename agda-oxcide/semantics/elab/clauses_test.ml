@@ -285,6 +285,60 @@ a ()
 |}
         )
         "this pattern is not absurd: the constructor mk applies");
+  it "should ensure that an irrelevant field of an empty type is absurd"
+    (fun () ->
+      let records =
+        {|
+record ⊤ : Set where
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+IsSuc : ℕ → Set
+IsSuc zero = ⊥
+IsSuc (suc _) = ⊤
+record NonZero (n : ℕ) : Set where
+  field nonZero : IsSuc n
+record Small : Set where
+  constructor small
+  field
+    {d} : ℕ
+    .{{nz}} : NonZero d
+    le : d ≤ 1
+|}
+      in
+      (* The split on [le] decides [d] before the absurd field is checked,
+         and the case [d = 0] needs no clause. *)
+      accepts
+        (records
+       ^ {|
+big : Small → ℕ
+big (small {{()}} z≤n)
+big (small (s≤s z≤n)) = 1
+only : Small → ℕ
+only (small (s≤s z≤n)) = 1
+|}
+        );
+      rejects
+        (records ^ "bad : Small → ⊥\nbad (small {{()}} (s≤s z≤n))\n")
+        "this pattern is not absurd: the type NonZero 1 is not known to be \
+         empty";
+      rejects
+        (records ^ "bad : Small → ℕ\nbad (small z≤n) = 0\n")
+        "incomplete pattern matching");
+  it "should ensure that an empty record pattern leaves every field open"
+    (fun () ->
+      let pair =
+        "record P : Set where\n\
+        \  constructor _,_\n\
+        \  field\n\
+        \    fst : ℕ\n\
+        \    snd : ℕ\n"
+      in
+      accepts (pair ^ "f : P → ℕ\nf record {} = 0\n");
+      (* No record type matches, so no clause covers the case. *)
+      rejects
+        (pair ^ "f : ℕ → ℕ\nf record {} = 0\n")
+        "incomplete pattern matching");
   it "should ensure that clauses that cannot be reached are rejected" (fun () ->
       rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
       rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n" "unreachable";
