@@ -3,6 +3,9 @@ let failf = Test.failf
 
 type expectation =
   | Check of (int, string) result
+  (* A check that stops at a resource bound, which is no diagnostic of the
+     module: the CLI exits with 3. *)
+  | Exhausted of string
   | Hir of string list
   | Lossless of string
 
@@ -22,11 +25,9 @@ let cases =
         ".x/fixtures/git/agda2hs/lib/base";
         ".x/fixtures/git/agda2hs/lib/containers/agda";
       ],
-      Check
-        (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim.agda:74:3: typing: \
-            unsupported: clauses of iIsStringAgdaString both with and without \
-            a projection\n") );
+      Exhausted
+        ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda:1:1: \
+         resource: literal is outside the supported range\n" );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -427,6 +428,7 @@ let () =
         match expectation with
         | Check (Ok _) -> ("check", [ "check" ], 0)
         | Check (Error _) -> ("check", [ "check" ], 1)
+        | Exhausted _ -> ("check", [ "check" ], 3)
         | Hir _ -> ("dump HIR", [ "dump"; "hir" ], 0)
         | Lossless error ->
             ("dump syntax", [ "dump"; "lossless" ], if error = "" then 0 else 1)
@@ -465,7 +467,7 @@ let () =
               in
               equal_string ~expected result.stdout;
               equal_string ~expected:"" result.stderr
-          | Check (Error message) ->
+          | Check (Error message) | Exhausted message ->
               equal_string ~expected:message result.stderr;
               equal_string ~expected:"" result.stdout
           | Hir fragments ->

@@ -174,6 +174,19 @@ remaining one, `ex06_recursive_instances`, fails termination checking of
 `eqList`, whose recursive call goes through instance search and a
 projection.
 
+## Record instance constructors and the literal classes
+
+`instance constructor c` in a record declaration registers the record's
+constructor as an instance, as `Agda.Builtin.Unit` does for `tt`; until
+then no goal `⊤` had a candidate, which held back every literal whose
+`Constraint` reduces to `⊤`. The embedded `Agda.Builtin.FromNat`,
+`FromNeg`, and `FromString` are now Agda's own text: the overloaded
+function is what `open Number {{...}} public using (fromNat)` makes of the
+field, so an instance can define it by a copattern, as agda2hs's
+`iIsStringAgdaString .fromString s = s` does. The literal-overloading
+feature cases accept 3 more, and the agda2hs conformance case moves on to
+a natural literal beyond the supported range.
+
 ## Open questions
 
 - Termination through an instance found by search, as in

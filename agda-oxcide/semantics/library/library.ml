@@ -304,29 +304,30 @@ primitive
     ∀ a b → primWord64ToNat a ≡ primWord64ToNat b → a ≡ b
 |}
 
-let literal_converter ~module_ ~class_ ~input_module ~input ~function_ ~builtin
+(* The literal classes as Agda 2.8.0 ships them: the overloaded function is
+   what opening the class with [{{...}}] makes of its field, so an instance
+   can define it by a copattern such as [i .fromString s = s]. *)
+let literal_converter ~module_ ~class_ ~input_module ~field ~function_ ~builtin
     =
   Printf.sprintf
     {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.%s where
 
-open import Agda.Primitive using (lsuc)
-open import Agda.Builtin.%s using (%s)
+open import Agda.Primitive
+open import Agda.Builtin.%s
 
 record %s {a} (A : Set a) : Set (lsuc a) where
   field
-    Constraint : %s → Set a
-    %s : (literal : %s) → {{_ : Constraint literal}} → A
+    %s
 
-%s : ∀ {a} {A : Set a} {{r : %s A}} (literal : %s) →
-     {{_ : %s.Constraint r literal}} → A
-%s {{r}} literal {{p}} = %s.%s r literal {{p}}
+open %s {{...}} public using (%s)
 
 {-# BUILTIN %s %s #-}
+{-# DISPLAY %s.%s _ n = %s n #-}
 |}
-    module_ input_module input class_ input function_ input function_ class_
-    input class_ function_ class_ function_ builtin function_
+    module_ input_module class_ field class_ function_ builtin function_ class_
+    function_ function_
 
 (* Under --safe, Agda allows these postulates because the BUILTIN pragmas
    below define them. *)
@@ -1028,15 +1029,24 @@ let modules =
     ("Agda.Builtin.Size", size);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
-        ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );
+        ~field:
+          "Constraint : Nat → Set a\n\
+          \    fromNat : ∀ n → {{_ : Constraint n}} → A"
+        ~function_:"fromNat" ~builtin:"FROMNAT" );
     ( "Agda.Builtin.FromNeg",
       literal_converter ~module_:"FromNeg" ~class_:"Negative"
-        ~input_module:"Nat" ~input:"Nat" ~function_:"fromNeg" ~builtin:"FROMNEG"
-    );
+        ~input_module:"Nat"
+        ~field:
+          "Constraint : Nat → Set a\n\
+          \    fromNeg : ∀ n → {{_ : Constraint n}} → A"
+        ~function_:"fromNeg" ~builtin:"FROMNEG" );
     ( "Agda.Builtin.FromString",
       literal_converter ~module_:"FromString" ~class_:"IsString"
-        ~input_module:"String" ~input:"String" ~function_:"fromString"
-        ~builtin:"FROMSTRING" );
+        ~input_module:"String"
+        ~field:
+          "Constraint : String → Set a\n\
+          \    fromString : (s : String) {{_ : Constraint s}} → A"
+        ~function_:"fromString" ~builtin:"FROMSTRING" );
   ]
 
 let find : string -> string option =

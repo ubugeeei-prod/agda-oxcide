@@ -129,6 +129,22 @@ let record ~body:elaborate ~between e ctx token name params signature body =
          to the fields that follow, over the fields so far as variables and
          without being exported; with the rest of the body it is elaborated
          again over a value of the record, as what the module holds. *)
+      (* [instance constructor c]: the constructor is an instance, as
+         Agda.Builtin.Unit's [tt]. *)
+      let instance_constructor =
+        List.exists
+          (fun (declaration : Parse.declaration) ->
+            match declaration.decl with
+            | Parse.Block (Parse.Instance_block, inner) ->
+                List.exists
+                  (fun (inner : Parse.declaration) ->
+                    match inner.decl with
+                    | Parse.Record_constructor _ -> true
+                    | _ -> false)
+                  inner
+            | _ -> false)
+          body
+      in
       let body = flatten_instances body in
       let last_field =
         List.fold_left
@@ -462,7 +478,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       (match !constructor_name with
       | Some named ->
           fresh e named (text e named) Constructor;
-          declare e (text e named) (Constructors [ constructor ])
+          declare e (text e named) (Constructors [ constructor ]);
+          if instance_constructor then Instances.register e named constructor
       | None -> ());
       e.fixities <- outer_fixities;
       e.scope <- Scope.add_module e.scope [ text e name ] !space;

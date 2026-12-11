@@ -1099,4 +1099,36 @@ not false = true
         (anonymous ^ "test : A\ntest = f\n");
       rejects
         ~modules:[ ("Anonymous", "module Anonymous where\n" ^ anonymous) ]
-        "open import Anonymous\ntest : A\ntest = f\n" "no instance found for A")
+        "open import Anonymous\ntest : A\ntest = f\n" "no instance found for A");
+  it "should use record instance constructors and literal classes" (fun () ->
+      (* Agda.Builtin.Unit declares [instance constructor tt]. *)
+      accepts
+        (classes
+       ^ {|
+open import Agda.Builtin.Unit
+
+unit : ⊤
+unit = it
+
+record Empty : Set where
+  instance constructor empty
+
+e : Empty
+e = it
+|}
+        );
+      (* The literal classes are Agda's, so their functions are fields. *)
+      accepts
+        {|
+open import Agda.Builtin.FromString
+open import Agda.Builtin.String
+open import Agda.Builtin.Unit
+
+instance
+  iIsString : IsString String
+  iIsString .IsString.Constraint _ = ⊤
+  iIsString .fromString s = s
+
+hello : String
+hello = "hello"
+|})
