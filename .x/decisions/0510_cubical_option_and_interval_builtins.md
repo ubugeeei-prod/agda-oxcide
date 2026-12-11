@@ -65,12 +65,14 @@ the algorithm, not refinement of the OCaml.
 
 ## Evidence
 
-- `elab_test` cases bind the interval builtins in a `--cubical` module:
-  - Commutativity, De Morgan, absorption and `~ i1 = i0` are accepted by
-    conversion.
-  - `i ∨ ~ i = i1` and `i ∧ ~ i = i0` are rejected.
-  - `Interval : Set; Interval = I` is rejected with `IUniv`.
-  - The builtins are rejected without a cubical mode.
+- A correction made after the first push: pinned Agda loads
+  `Agda.Primitive.Cubical` before every cubical module. A module of its own
+  that binds `INTERVAL` therefore fails with `[DuplicateBuiltinBinding]`
+  (checked with Agda 2.8.0). The first push accepted such a module. agx now
+  rejects these builtins outside `Agda.Primitive.Cubical`, and an
+  `elab_test` case covers that. The interval's conversion is covered by the
+  `unify_test` cases and by the proof lane's exhaustive comparison with the
+  De Morgan model.
 - The feature snapshots change only in their diagnostics. ch45, ch46, ch44
   and ch47 cases that agx refused for `--cubical` are now refused at
   `BUILTIN ISONE` or at the strict universes.

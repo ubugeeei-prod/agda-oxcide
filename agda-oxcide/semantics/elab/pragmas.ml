@@ -610,10 +610,15 @@ let musical e token builtin name bind has_type =
 
 (* The builtins of Agda.Primitive.Cubical that introduce their names: the
    sort [IUniv], the interval [I], and its endpoints. Upstream binds them
-   only under a cubical mode. *)
+   only under a cubical mode, and it loads that module before every cubical
+   module, so binding them anywhere else repeats the binding. *)
 let interval_builtin e token kind name =
   if Options.cubical e.options = `None then
     fail e token ("the " ^ kind ^ " builtin needs --cubical or --erased-cubical");
+  if not (String.equal e.qualifier "Agda.Primitive.Cubical") then
+    fail e token
+      ("Duplicate binding for built-in thing " ^ kind
+     ^ ", previous binding to Agda.Primitive.Cubical");
   if Interface.bound e.session.view kind <> None then
     fail e token ("duplicate binding for builtin " ^ kind);
   fresh e token name Definition;
