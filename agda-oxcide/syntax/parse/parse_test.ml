@@ -196,6 +196,62 @@ two = Set
       | _ -> fail "the reflection declarations were not kept");
       rejects "unquoteDecl = m\n" "expected a name to define";
       rejects "unquoteDecl data D = m\n" "unsupported syntax: unquoteDecl data");
+  it "should keep overlapping fields and the names an opaque block unfolds"
+    (fun () ->
+      (match
+         declarations
+           "record R : Set₁ where\n\
+           \  field\n\
+           \    overlap ⦃ x ⦄ : Set\n\
+            opaque\n\
+           \  unfolding f M.g\n\
+           \  h = f\n"
+       with
+      | [
+       {
+         decl =
+           Parse.Record
+             {
+               body =
+                 Some
+                   [
+                     {
+                       decl =
+                         Parse.Block
+                           ( Parse.Field,
+                             [
+                               {
+                                 decl =
+                                   Parse.Block
+                                     ( Parse.Overlap,
+                                       [
+                                         {
+                                           decl =
+                                             Parse.Signature
+                                               { visibility = Instance; _ };
+                                           _;
+                                         };
+                                       ] );
+                                 _;
+                               };
+                             ] );
+                       _;
+                     };
+                   ];
+               _;
+             };
+         _;
+       };
+       {
+         decl =
+           Parse.Block
+             (Parse.Opaque, [ { decl = Parse.Unfolding [ _; _ ]; _ }; _ ]);
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "the overlap block or the unfolding was not kept");
+      rejects "opaque\n  unfolding\n" "expected a name to unfold");
   it "should read consecutive rewrite keywords as one sequence" (fun () ->
       match declarations "f x\n  rewrite p x\n  rewrite q x | r x\n  = s\n" with
       | [ declaration ] ->

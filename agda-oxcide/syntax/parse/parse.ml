@@ -378,6 +378,15 @@ and declaration cursor =
         else if word cursor "field" then block_of Field
         else if word cursor "opaque" then block_of Opaque
         else if word cursor "macro" then block_of Macro
+        else if word cursor "overlap" then block_of Overlap
+        else if word cursor "unfolding" then (
+          ignore (take cursor);
+          let names = ref [] in
+          while kind cursor = Lex.Name do
+            names := qualified_name cursor :: !names
+          done;
+          if !names = [] then fail cursor "expected a name to unfold";
+          { token = first; decl = Unfolding (List.rev !names) })
         else if word cursor "unquoteDecl" || word cursor "unquoteDef" then (
           ignore (take cursor);
           if keyword cursor "data" then unsupported cursor "unquoteDecl data";

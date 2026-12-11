@@ -206,6 +206,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                                   :: e.field_notations)
                               (Mixfix.notation spelling (field_fixity spelling)))
                         names
+                  | Parse.Block (Parse.Overlap, _) ->
+                      unsupported e field.token "overlapping instance fields"
                   | _ -> fail e field.token "expected a field signature")
                 signatures
           | Parse.Fixity _ | Parse.Pragma -> ()

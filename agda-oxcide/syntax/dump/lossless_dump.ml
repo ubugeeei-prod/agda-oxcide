@@ -163,6 +163,7 @@ let block_name = function
   | Parse.Field -> "field"
   | Parse.Opaque -> "opaque"
   | Parse.Macro -> "macro"
+  | Parse.Overlap -> "overlap"
 
 let erasure output depth (entry : Parse.erasure) =
   token_ref output depth "erasure" entry.at;
@@ -473,6 +474,9 @@ and declaration output depth (value : Parse.declaration) =
       node "unquote";
       List.iter (name "name") names;
       expr "value" value
+  | Unfolding names ->
+      node "unfolding";
+      List.iter (expr "name") names
 
 let concrete output syntax =
   row output 0 "concrete";

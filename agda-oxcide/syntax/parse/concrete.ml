@@ -136,6 +136,8 @@ and decl =
     }
   (* [unquoteDecl x y = e] or [unquoteDef x = e]: names a macro defines. *)
   | Unquote of { names : int list; value : expr }
+  (* [unfolding x y] at the start of an [opaque] block. *)
+  | Unfolding of expr list
 
 and associativity = Left | Right | Non
 
@@ -150,6 +152,8 @@ and block =
   | Field
   | Opaque
   | Macro
+  (* [overlap ⦃ x ⦄ : A]: instance fields that may overlap. *)
+  | Overlap
 
 and clause = {
   lhs : expr;

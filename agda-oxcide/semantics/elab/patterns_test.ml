@@ -131,6 +131,12 @@ values = refl
       rejects "x : ℕ\nx = quote x\n" "unsupported: reflection";
       rejects "unquoteDecl f = m\n" "unsupported: reflection";
       rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros");
+  it "should refuse overlapping fields and unfolding until they are checked"
+    (fun () ->
+      rejects "record R : Set₁ where\n  field\n    overlap ⦃ x ⦄ : Set\n"
+        "unsupported: overlapping instance fields";
+      rejects "x : ℕ\nx = 0\nopaque\n  unfolding x\n"
+        "unsupported: abstract and opaque blocks");
   it "should refuse face constraints in patterns and expressions" (fun () ->
       rejects "f : ℕ → ℕ\nf (n = 0) = 0\n"
         "unsupported: cubical face constraints";
