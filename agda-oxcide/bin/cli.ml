@@ -751,53 +751,57 @@ let execute ~reader
         file
       |> finish
 
+(* The language server accepts only bounded include directories. *)
+let parse_lsp_includes arguments =
+  let includes = ref [] in
+  let add_include directory =
+    if directory = "" || List.length !includes = 64 then
+      raise (Arg.Bad "lsp expects up to 64 nonempty include directories");
+    includes := directory :: !includes
+  in
+  Arg.parse_argv ~current:(ref 0) arguments
+    [
+      ( "--include",
+        Arg.String add_include,
+        "DIR Resolve imported modules under DIR" );
+    ]
+    (fun _ -> raise (Arg.Bad "lsp expects options only"))
+    "Usage: agx lsp [--include DIR]...";
+  List.rev !includes
+
 let main ~reader arguments =
   let print_line text =
     write_stdout (text ^ "\n");
     0
+  in
+  (* [Arg] treats the first element as the program name, so a subcommand's
+     arguments start at its last word. *)
+  let after words =
+    Array.sub arguments words (Array.length arguments - words)
   in
   match Array.to_list arguments with
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
   | [ _; "--version" ] -> print_line "agx (development)"
   | _ :: "build" :: "object" :: _ ->
       Cli_io.use_binary_streams ();
-      parse_request Building_object
-        (Array.sub arguments 2 (Array.length arguments - 2))
-      |> execute ~reader
+      parse_request Building_object (after 2) |> execute ~reader
   | [ _; "build"; ("--help" | "-h") ] ->
       print_line (build_usage ^ "\n\n" ^ object_usage)
   | _ :: (("run" | "build") as command) :: _ ->
       Cli_io.use_binary_streams ();
       let mode = if command = "run" then Running else Building in
-      parse_request mode (Array.sub arguments 1 (Array.length arguments - 1))
-      |> execute ~reader
+      parse_request mode (after 1) |> execute ~reader
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
   | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->
       Cli_io.use_binary_streams ();
       let stage =
         match stage with "lossless" -> Lossless | "hir" -> Hir | _ -> Clif
       in
-      parse_request (Dumping stage)
-        (Array.sub arguments 2 (Array.length arguments - 2))
-      |> execute ~reader
+      parse_request (Dumping stage) (after 2) |> execute ~reader
   | _ :: "lsp" :: _ ->
-      let includes = ref [] in
-      let add_include directory =
-        if directory = "" || List.length !includes = 64 then
-          raise (Arg.Bad "lsp expects up to 64 nonempty include directories");
-        includes := directory :: !includes
-      in
-      Arg.parse_argv ~current:(ref 0)
-        (Array.sub arguments 1 (Array.length arguments - 1))
-        [
-          ( "--include",
-            Arg.String add_include,
-            "DIR Resolve imported modules under DIR" );
-        ]
-        (fun _ -> raise (Arg.Bad "lsp expects options only"))
-        "Usage: agx lsp [--include DIR]...";
+      let includes = parse_lsp_includes (after 1) in
       Cli_io.use_binary_streams ();
-      Cli_io.serve_lsp (List.rev !includes)
+      Cli_io.serve_lsp includes
   | _ :: (("check" | "fmt" | "lint" | "prove") as command) :: _ ->
       let mode =
         match command with
@@ -806,8 +810,7 @@ let main ~reader arguments =
         | "lint" -> Linting
         | _ -> Proving
       in
-      parse_request mode (Array.sub arguments 1 (Array.length arguments - 1))
-      |> execute ~reader
+      parse_request mode (after 1) |> execute ~reader
   | _ -> raise (Arg.Bad usage)
 
 let run ~reader ~console arguments =
