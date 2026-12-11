@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let raises, fail = Test.(raises, fail)
+let raises, fail, assert_eq = Test.(raises, fail, assert_eq)
 
 let () =
   describe "edits" @@ fun it ->
@@ -54,7 +54,8 @@ let () =
       let document = open_ "x : Set₁  \nx = Set\n" in
       (match formatting document (options ()) with
       | Json.Array [ edit ] ->
-          require (field edit "newText" = Json.string "") "the replacement";
+          assert_eq ~show:Json.render ~expected:(Json.string "")
+            (field edit "newText");
           let range = field edit "range" in
           equal_int ~expected:0 (int_field (field range "start") "line");
           equal_int ~expected:8 (int_field (field range "start") "character");
@@ -147,7 +148,8 @@ let () =
          proof_actions document (action_params (position 1 9) (position 1 9))
        with
       | Json.Array [ action ] -> (
-          require (field action "kind" = Json.string "quickfix") "the kind";
+          assert_eq ~show:Json.render ~expected:(Json.string "quickfix")
+            (field action "kind");
           match field (field action "edit") "documentChanges" with
           | Json.Array [ change ] -> (
               equal_int ~expected:7

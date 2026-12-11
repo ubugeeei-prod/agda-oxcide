@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, raises = Test.(equal_string, raises)
+let equal_string, raises, assert_eq = Test.(equal_string, raises, assert_eq)
 
 let () =
   describe "wire" @@ fun it ->
@@ -73,7 +73,8 @@ let () =
         Wire.diagnostic document ~severity:1 ~start:0 ~length:1 "m"
       in
       equal_int ~expected:1 (int_field diagnostic "severity");
-      require (field diagnostic "source" = Json.string "agx") "the source");
+      assert_eq ~show:Json.render ~expected:(Json.string "agx")
+        (field diagnostic "source"));
   it "should publish a diagnostics version only when given" (fun () ->
       let params message = field message "params" in
       let with_version = params (Wire.publish ~uri:"u" ~version:(-4) []) in
@@ -82,7 +83,8 @@ let () =
       require
         (Json.member without "version" = None)
         "an absent version was sent";
-      require (field without "diagnostics" = Json.array []) "the diagnostics");
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (field without "diagnostics"));
   it "should read absent nested objects as empty" (fun () ->
       let value =
         Wire.require_object
@@ -91,7 +93,7 @@ let () =
       let nested = Wire.object_path value [ "a"; "b" ] in
       equal_int ~expected:1
         (Option.get (Json.integer (Wire.required nested "c")));
-      require (Wire.object_path value [ "a"; "x"; "y" ] = []) "a missing path";
+      assert_eq ~expected:[] (Wire.object_path value [ "a"; "x"; "y" ]);
       rejected (-32602) (fun () ->
           Wire.object_path
             (Wire.require_object (object_ [ ("a", Json.int 1) ]))

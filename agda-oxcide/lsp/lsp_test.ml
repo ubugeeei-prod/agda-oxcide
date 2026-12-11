@@ -108,17 +108,17 @@ let () =
         (result (call session "shutdown" (object_ [])) = Json.null)
         "shutdown was not acknowledged";
       let exit = notify session "exit" (object_ []) in
-      require (exit.exit_code = Some 0) "graceful exit status changed";
+      assert_eq ~expected:(Some 0) exit.exit_code;
       let premature = notify (Lsp.create ()) "exit" (object_ []) in
-      require (premature.exit_code = Some 1) "premature exit succeeded");
+      assert_eq ~expected:(Some 1) premature.exit_code);
   it "should ignore every input after exit and retain the original status"
     (fun () ->
       let session = Lsp.create () in
       ignore (initialize session);
       ignore (call session "shutdown" (object_ []));
       let stopped (step : Lsp.step) =
-        require (step.exit_code = Some 0) "graceful exit status changed";
-        require (step.messages = []) "exited session emitted a message"
+        assert_eq ~expected:(Some 0) step.exit_code;
+        assert_eq ~expected:[] step.messages
       in
       stopped (notify session "exit" (object_ []));
       stopped (notify session "exit" (object_ []));
@@ -344,7 +344,7 @@ let () =
       let closed = call session "shutdown" (object_ []) in
       equal_int ~expected:1 (List.length (messages closed));
       let exited = notify session "exit" (object_ []) in
-      require (exited.exit_code = Some 0) "shutdown did not permit clean exit");
+      assert_eq ~expected:(Some 0) exited.exit_code);
   it "should drive a session over message bodies and stop reading on exit"
     (fun () ->
       let pending =
@@ -367,12 +367,14 @@ let () =
       let sent = ref [] in
       let send body = sent := Json.parse body :: !sent in
       equal_int ~expected:0 (Lsp.run (Lsp.create ()) ~next ~send);
-      require (!pending = [ "unread" ]) "the driver read past exit";
+      assert_eq ~expected:[ "unread" ] !pending;
       match List.rev !sent with
       | [ bad; initialized; closed ] ->
           equal_int ~expected:(-32700) (int_field (field bad "error") "code");
-          require (field initialized "id" = Json.string "λ") "lost request ID";
-          require (field closed "result" = Json.null) "lost shutdown reply"
+          assert_eq ~show:Json.render ~expected:(Json.string "λ")
+            (field initialized "id");
+          assert_eq ~show:Json.render ~expected:Json.null
+            (field closed "result")
       | _ -> fail "expected three encoded replies");
   let proof_capabilities =
     object_
@@ -705,7 +707,7 @@ let () =
       require
         (messages ignored = [])
         "exited session tried to parse another message";
-      require (ignored.exit_code = Some 0) "exited session lost its exit code");
+      assert_eq ~expected:(Some 0) ignored.exit_code);
   it "should snapshot handler failures as log messages and error responses"
     (fun () ->
       let workspace = Workspace.create ~max_documents:1 () in

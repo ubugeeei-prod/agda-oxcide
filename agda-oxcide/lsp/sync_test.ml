@@ -61,7 +61,8 @@ let () =
       let message = did_open workspace (item 3 valid) in
       equal_int ~expected:3 (int_field (published message) "version");
       equal_int ~expected:0 (count message);
-      require (field (published message) "uri" = Json.string uri) "the uri");
+      assert_eq ~show:Json.render ~expected:(Json.string uri)
+        (field (published message) "uri"));
   it "should report a type error as one error diagnostic" (fun () ->
       let workspace = Workspace.create () in
       let message = did_open workspace (item 1 broken) in
@@ -267,7 +268,7 @@ let () =
       let event ?(kind = 2) uri =
         object_ [ ("uri", Json.string uri); ("type", Json.int kind) ]
       in
-      require (watch None Json.null = []) "a view without files refreshed";
+      assert_eq ~expected:[] (watch None Json.null);
       rejected (fun () -> watch disk Json.null);
       rejected (fun () -> watch disk (Json.array [ event ~kind:0 base ]));
       rejected (fun () -> watch disk (Json.array [ event ~kind:4 base ]));

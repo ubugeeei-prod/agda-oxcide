@@ -1,6 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, same, raises = Test.(equal_string, same, raises)
-let invalid_argument, fail = Test.(invalid_argument, fail)
+let invalid_argument, fail, assert_eq = Test.(invalid_argument, fail, assert_eq)
 
 let unwrap = function
   | Some value -> value
@@ -54,7 +54,7 @@ let () =
       in
       equal_int ~expected:2 (Tree.offset comment);
       equal_int ~expected:5 (Tree.end_offset comment);
-      require (Tree.token_text comment = Some "--x") "comment spelling changed";
+      assert_eq ~expected:(Some "--x") (Tree.token_text comment);
       equal_int ~expected:2
         (Tree.Query.ancestors (fun count _ -> count + 1) 0 comment);
       equal_int ~expected:7 (Tree.Query.fold (fun count _ -> count + 1) 0 root);
