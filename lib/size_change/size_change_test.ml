@@ -28,28 +28,25 @@ let () =
       let all = [ Unknown; Le; Lt ] in
       List.iter
         (fun a ->
-          require (compose_order Le a = a) "≤ is not a left identity";
-          require (compose_order a Le = a) "≤ is not a right identity";
-          require
-            (compose_order Unknown a = Unknown)
-            "? does not absorb on the left";
-          require
-            (compose_order a Unknown = Unknown)
-            "? does not absorb on the right";
-          require (best a a = a) "best is not idempotent";
+          (* ≤ is the identity and ? absorbs. *)
+          assert_eq ~expected:a (compose_order Le a);
+          assert_eq ~expected:a (compose_order a Le);
+          assert_eq ~expected:Unknown (compose_order Unknown a);
+          assert_eq ~expected:Unknown (compose_order a Unknown);
+          (* best is idempotent and commutative. *)
+          assert_eq ~expected:a (best a a);
           List.iter
             (fun b ->
-              require (best a b = best b a) "best is not commutative";
+              assert_eq ~expected:(best b a) (best a b);
               List.iter
                 (fun c ->
-                  require
-                    (compose_order (compose_order a b) c
-                    = compose_order a (compose_order b c))
-                    "composition is not associative";
-                  require
-                    (compose_order a (best b c)
-                    = best (compose_order a b) (compose_order a c))
-                    "composition does not distribute over best")
+                  (* Composition is associative and distributes over best. *)
+                  assert_eq
+                    ~expected:(compose_order a (compose_order b c))
+                    (compose_order (compose_order a b) c);
+                  assert_eq
+                    ~expected:(best (compose_order a b) (compose_order a c))
+                    (compose_order a (best b c)))
                 all)
             all)
         all;
@@ -59,11 +56,7 @@ let () =
       for row = -2 to 4 do
         for column = -2 to 5 do
           let outside = row < 0 || row >= 2 || column < 0 || column >= 3 in
-          if outside then
-            require
-              (get known row column = Unknown)
-              (Printf.sprintf "cell %d,%d outside a 2x3 matrix is known" row
-                 column)
+          if outside then assert_eq ~expected:Unknown (get known row column)
         done
       done);
   it "should compose sparse rows with dense and sparse rows" (fun () ->
@@ -90,9 +83,7 @@ let () =
                   (compose_order (get second row middle)
                      (get first middle column))
             done;
-            require
-              (get composed row column = !expected)
-              "incorrect sparse composition"
+            assert_eq ~expected:!expected (get composed row column)
           done
         done
       in
@@ -293,12 +284,10 @@ let () =
         (not (terminates [ (0, 0, [ [ Unknown; Le ]; [ Le; Unknown ] ]) ]))
         "f x y = f y x";
       (* The least failing function is reported. *)
-      require
+      assert_eq ~expected:(Some 1)
         (check
            (graph
-              [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ])
-        = Some 1)
-        "the wrong function was reported";
+              [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ]));
       require (terminates []) "an empty graph does not terminate");
   it "should ensure that calls between components are not closed" (fun () ->
       let chain = create ~max_edges:400 () in
