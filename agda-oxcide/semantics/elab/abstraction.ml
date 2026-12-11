@@ -209,35 +209,26 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
   in
   (* Replace each value by its placeholder in everything bound after it. *)
   let equation_types = Array.make count None in
+  let record_equation index ~left ~right =
+    let universe = equation_terms.(index).(0) in
+    let carrier = item_types.(index) in
+    let apply argument function_ = App (function_, argument) in
+    let proposition =
+      Def (Lazy.force equality)
+      |> apply universe |> apply carrier |> apply left |> apply right
+    in
+    equation_types.(index) <- Some proposition
+  in
   for index = 0 to count - 1 do
     let needle = needles.(index) in
     let placeholder = Var (-1 - index) in
     let substitute term = replace needle placeholder 0 term in
     (match items.(index).item_equation with
     | Plain -> ()
-    | Bound_equation _ ->
-        let level = equation_terms.(index).(0) in
-        equation_types.(index) <-
-          Some
-            (App
-               ( App
-                   ( App
-                       ( App (Def (Lazy.force equality), level),
-                         item_types.(index) ),
-                     needle ),
-                 placeholder ))
+    | Bound_equation _ -> record_equation index ~left:needle ~right:placeholder
     | Rewrite_equation _ ->
-        let level = equation_terms.(index).(0) in
         let right = substitute equation_terms.(index).(1) in
-        equation_types.(index) <-
-          Some
-            (App
-               ( App
-                   ( App
-                       ( App (Def (Lazy.force equality), level),
-                         item_types.(index) ),
-                     placeholder ),
-                 right )));
+        record_equation index ~left:placeholder ~right);
     for later = index + 1 to count - 1 do
       needles.(later) <- substitute needles.(later);
       item_types.(later) <- substitute item_types.(later);
