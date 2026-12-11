@@ -1,4 +1,5 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, require, assert_eq = Test.(describe, require, assert_eq)
+let equal_int = Test.equal_int
 let equal_string, raises = Test.(equal_string, raises)
 let invalid_argument, failf = Test.(invalid_argument, failf)
 
@@ -20,7 +21,7 @@ let () =
       equal_int ~expected:!position token.#start;
       require (token.#length > 0) "a concrete token made no progress";
       if not (Lex.is_trivia token.#kind) then incr significant;
-      require (Lex.kind tokens index = token.#kind) "kind projection changed";
+      assert_eq ~expected:token.#kind (Lex.kind tokens index);
       equal_int ~expected:token.#line (Lex.line tokens index);
       equal_int ~expected:token.#column (Lex.column tokens index);
       require
@@ -33,7 +34,7 @@ let () =
     equal_int ~expected:(String.length text) !position;
     let eof = Lex.count tokens in
     let end_ = Lex.token tokens eof in
-    require (Lex.kind tokens eof = Lex.End) "kind projection lost EOF";
+    assert_eq ~expected:Lex.End (Lex.kind tokens eof);
     equal_int ~expected:end_.#line (Lex.line tokens eof);
     equal_int ~expected:end_.#column (Lex.column tokens eof);
     require (Lex.matches tokens eof "") "EOF should match the empty spelling";
@@ -69,9 +70,9 @@ let () =
            f→g = λx → x\n\
            _+_ data? :: 0b foo__bar _→_"
       in
-      require
-        (significant tokens
-        = [
+      assert_eq
+        ~expected:
+          [
             "module";
             "M";
             "where";
@@ -89,8 +90,8 @@ let () =
             "0b";
             "foo__bar";
             "_→_";
-          ])
-        "a keyword inside a name split the token";
+          ]
+        (significant tokens);
       equal_int ~expected:2 (List.length (Lex.diagnostics tokens)));
   it "should read natural magnitudes without changing their spellings"
     (fun () ->
@@ -116,20 +117,20 @@ let () =
       List.iter
         (fun spelling ->
           let tokens = scan spelling in
-          require (Lex.kind tokens 0 = Lex.Invalid) "expected an invalid name";
+          assert_eq ~expected:Lex.Invalid (Lex.kind tokens 0);
           equal_string ~expected:spelling (Lex.text tokens 0))
         [ "f_12"; "_0xAB_"; "0b1_g"; "1__2" ];
       List.iter
         (fun spelling ->
           let tokens = scan spelling in
-          require (Lex.kind tokens 0 = Lex.Name) "expected a name")
+          assert_eq ~expected:Lex.Name (Lex.kind tokens 0))
         [ "10th"; "0b102"; "0x"; "f_0xAg" ]);
   it "should recognize Unicode instance braces only as whole words" (fun () ->
       let text = "⦃ x ⦄ ⦃x x⦄" in
       preserves_every_byte text;
       let tokens = scan text in
       let token index expected kind =
-        require (Lex.kind tokens index = kind) "wrong delimiter kind";
+        assert_eq ~expected:kind (Lex.kind tokens index);
         equal_string ~expected (Lex.text tokens index)
       in
       token 0 "⦃" Lex.Left_instance;
@@ -141,22 +142,20 @@ let () =
   it "should ensure that names and spaces mix ASCII with longer scalars"
     (fun () ->
       let tokens = scan "aλb  \t\xc2\xa0 ∀x'" in
-      require
+      assert_eq
+        ~expected:
+          [ ("name", 0, 4, 1); ("whitespace", 4, 6, 4); ("name", 10, 5, 11) ]
         (List.init (Lex.count tokens) (fun index ->
              let token = Lex.token tokens index in
              ( Lex.kind_name token.#kind,
                token.#start,
                token.#length,
-               token.#column ))
-        = [ ("name", 0, 4, 1); ("whitespace", 4, 6, 4); ("name", 10, 5, 11) ])
-        "a name, mixed whitespace, and a name";
+               token.#column )));
       (* A no-break space ends a name; an invalid byte ends it and is kept. *)
-      require
-        (significant (scan "a\xc2\xa0b") = [ "a"; "b" ])
-        "a no-break space";
+      assert_eq ~expected:[ "a"; "b" ] (significant (scan "a\xc2\xa0b"));
       let broken = scan "ab\xffcd" in
       equal_int ~expected:3 (Lex.count broken);
-      require ((Lex.token broken 1).#kind = Lex.Invalid) "the invalid byte";
+      assert_eq ~expected:Lex.Invalid (Lex.token broken 1).#kind;
       require (Lex.has_errors broken) "the error state");
   it "should ensure that comments, pragmas, and holes retain distinct roles"
     (fun () ->
@@ -165,37 +164,27 @@ let () =
       in
       let tokens = scan text in
       require (not (Lex.has_errors tokens)) "well-formed nesting was rejected";
-      require
-        (significant tokens = [ "{-# OPTIONS --safe #-}"; "x"; "{! f {!x!} !}" ])
-        "pragma or hole became trivia";
+      assert_eq
+        ~expected:[ "{-# OPTIONS --safe #-}"; "x"; "{! f {!x!} !}" ]
+        (significant tokens);
       preserves_every_byte text);
   it "should ensure that quoted text does not start comments" (fun () ->
       let tokens = scan "\"{- not a comment -} \\\"\" '\\n' 'λ'" in
       require (not (Lex.has_errors tokens)) "escaped quote did not close";
-      require
-        (significant tokens = [ "\"{- not a comment -} \\\"\""; "'\\n'"; "'λ'" ])
-        "quoted content changed");
+      assert_eq
+        ~expected:[ "\"{- not a comment -} \\\"\""; "'\\n'"; "'λ'" ]
+        (significant tokens));
   it
     "should ensure that two dashes begin a comment only at the start of a token"
     (fun () ->
       (* Whatever follows them, as upstream reads it: [-->] and [--x] are
             comments, and [x--y] is one name. *)
-      require
-        (significant (scan "a --> b\nc") = [ "a"; "c" ])
-        "an arrow-like word";
-      require
-        (significant (scan "a --x\nc") = [ "a"; "c" ])
-        "dashes before a name";
-      require (significant (scan "a ---- b\nc") = [ "a"; "c" ]) "more dashes";
-      require
-        (significant (scan "x--y z") = [ "x--y"; "z" ])
-        "dashes inside a name";
-      require
-        (significant (scan "x-- z") = [ "x--"; "z" ])
-        "dashes ending a name";
-      require
-        (significant (scan "a {--} b") = [ "a"; "b" ])
-        "an empty block comment");
+      assert_eq ~expected:[ "a"; "c" ] (significant (scan "a --> b\nc"));
+      assert_eq ~expected:[ "a"; "c" ] (significant (scan "a --x\nc"));
+      assert_eq ~expected:[ "a"; "c" ] (significant (scan "a ---- b\nc"));
+      assert_eq ~expected:[ "x--y"; "z" ] (significant (scan "x--y z"));
+      assert_eq ~expected:[ "x--"; "z" ] (significant (scan "x-- z"));
+      assert_eq ~expected:[ "a"; "b" ] (significant (scan "a {--} b")));
   it "should ensure that positions handle BOM, CRLF, tabs, and Unicode"
     (fun () ->
       let tokens = scan "\xef\xbb\xbfλ\r\n\tx\n" in
@@ -210,20 +199,20 @@ let () =
   it
     "should ensure that positions after comments count scalars, tabs, and lines"
     (fun () ->
-      require (after "{- abc -}" = (1, 10)) "plain bytes";
+      assert_eq ~expected:(1, 10) (after "{- abc -}");
       (* A scalar of several bytes is one column. *)
-      require (after "{- λ→∀ -}" = (1, 10)) "scalars of several bytes";
+      assert_eq ~expected:(1, 10) (after "{- λ→∀ -}");
       (* A tab moves to the next multiple of eight, also inside a comment. *)
-      require (after "{-\t-}" = (1, 11)) "a tab in a comment";
-      require (after "{- a\tb\t-}" = (1, 19)) "two tabs";
-      require (after "{- a\nbc -}" = (2, 6)) "a line feed";
-      require (after "{- a\r\nbc -}" = (2, 6)) "a carriage return and line feed";
-      require (after "{- a\rbc -}" = (2, 6)) "a lone carriage return";
+      assert_eq ~expected:(1, 11) (after "{-\t-}");
+      assert_eq ~expected:(1, 19) (after "{- a\tb\t-}");
+      assert_eq ~expected:(2, 6) (after "{- a\nbc -}");
+      assert_eq ~expected:(2, 6) (after "{- a\r\nbc -}");
+      assert_eq ~expected:(2, 6) (after "{- a\rbc -}");
       (* Bytes that only begin a delimiter are ordinary. *)
-      require (after "{- a-b{c}d -}" = (1, 14)) "lone delimiter bytes";
-      require (after "{- {- - -} } -}" = (1, 16)) "a nested comment";
-      require (after "{! a!b !}" = (1, 10)) "a hole";
-      require (after "-- λ\tz\n" = (2, 1)) "a line comment";
+      assert_eq ~expected:(1, 14) (after "{- a-b{c}d -}");
+      assert_eq ~expected:(1, 16) (after "{- {- - -} } -}");
+      assert_eq ~expected:(1, 10) (after "{! a!b !}");
+      assert_eq ~expected:(2, 1) (after "-- λ\tz\n");
       (* A comment that ends the input leaves the end where its last scalar is. *)
       let tokens = scan "-- aλ\tb" in
       let end_ = Lex.token tokens (Lex.count tokens) in
@@ -242,9 +231,9 @@ let () =
             | 9 -> (1, column + (8 - ((column - 1) land 7)))
             | _ -> (1, column + 1)
           in
-          require
-            (after comment = (line, column + String.length tail))
-            "a byte in a comment word changed the source position"
+          assert_eq
+            ~expected:(line, column + String.length tail)
+            (after comment)
         done;
         let nested = "{-" ^ before ^ "{-nested-}" ^ tail in
         let tokens = scan (nested ^ "x") in
@@ -356,11 +345,10 @@ let () =
       done;
       equal_int ~expected:(String.length text) !position;
       equal_int ~expected:(2 * count) (Lex.count tokens);
-      require ((Lex.token tokens 0).#kind = Lex.Left_paren) "the first token";
-      require
-        (Lex.text tokens (Lex.count tokens - 2)
-        = Printf.sprintf "x%d" (count - 1))
-        "the last name");
+      assert_eq ~expected:Lex.Left_paren (Lex.token tokens 0).#kind;
+      assert_eq
+        ~expected:(Printf.sprintf "x%d" (count - 1))
+        (Lex.text tokens (Lex.count tokens - 2)));
   it "should decode quoted values and preserve their source bytes" (fun () ->
       let source =
         {| "é" "a\x1f600\&f" "span\
