@@ -185,6 +185,37 @@ bad {.(suc q * m)} {m} (multiple (suc q) refl) = q
             "wide : (%s : Bool) → (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ\n\
              wide %s (suc n) (fsuc i) j = 1\n"
             earlier earlier));
+  it "should ensure that a no-eta record needs the pattern directive" (fun () ->
+      rejects
+        "record R : Set where\n\
+        \  no-eta-equality\n\
+        \  constructor r\n\
+        \  field x : ℕ\n\
+         f : R → ℕ\n\
+         f (r n) = n\n"
+        "cannot match on the record R: it has no eta-equality and no pattern \
+         directive";
+      accepts
+        "record R : Set where\n\
+        \  no-eta-equality\n\
+        \  pattern\n\
+        \  constructor r\n\
+        \  field x : ℕ\n\
+         f : R → ℕ\n\
+         f (r n) = n\n";
+      (* A recursive record has no eta by default and can still be matched. *)
+      accepts
+        "data Maybe (A : Set) : Set where\n\
+        \  nothing : Maybe A\n\
+        \  just : A → Maybe A\n\
+         record L : Set where\n\
+        \  inductive\n\
+        \  constructor l\n\
+        \  field\n\
+        \    hd : ℕ\n\
+        \    tl : Maybe L\n\
+         f : L → ℕ\n\
+         f (l n _) = n\n");
   it "should ensure that a record with an empty field is empty" (fun () ->
       let records =
         {|

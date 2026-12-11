@@ -78,6 +78,7 @@ let session ?max_steps ?max_depth () =
     applied_records = Hashtbl.create 8;
     field_names = Hashtbl.create 64;
     inline = Hashtbl.create 16;
+    unmatchable = Hashtbl.create 8;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -150,6 +151,7 @@ end = struct
       applied_records = Hashtbl.copy state.applied_records;
       field_names = Hashtbl.copy state.field_names;
       inline = Hashtbl.copy state.inline;
+      unmatchable = Hashtbl.copy state.unmatchable;
       kept_types = Hashtbl.copy state.kept_types;
       generalized = Hashtbl.copy state.generalized;
     }

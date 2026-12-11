@@ -198,8 +198,8 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Base.agda:42:20: \
-            typing: unsupported: record directive pattern\n") );
+           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Base.agda:160:19: \
+            typing: the module does not export pos\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check

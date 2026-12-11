@@ -112,6 +112,9 @@ type session = {
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : (int, unit) Hashtbl.t;
+  (* Records declared [no-eta-equality] without [pattern]: no clause can
+     match on their constructor. *)
+  unmatchable : (int, unit) Hashtbl.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off

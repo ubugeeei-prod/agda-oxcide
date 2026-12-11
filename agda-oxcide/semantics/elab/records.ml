@@ -108,6 +108,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let sort = data_sort e inner id in
       let constructor_name = ref None in
       let eta = ref None in
+      let pattern = ref false in
       let fields = ref [] in
       let fielded = ref inner in
       let total = ref sort in
@@ -149,6 +150,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               | ("eta-equality" | "no-eta-equality") as spelling ->
                   if !eta = None then eta := Some (spelling = "eta-equality")
               | "inductive" -> ()
+              | "pattern" -> pattern := true
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
@@ -338,6 +340,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in
       info.eta <- (match !eta with Some eta -> eta | None -> not recursive);
+      (* Agda matches on a record with eta, one declared with [pattern],
+         or a recursive one whose eta was not turned off explicitly. *)
+      if !eta = Some false && not !pattern then
+        Hashtbl.replace e.session.unmatchable id ();
       info.defined <- true;
       (* What follows the fields is the rest of the record's module. It is
          elaborated over the parameters, hidden as they are for a projection,
