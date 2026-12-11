@@ -92,7 +92,7 @@ concat (block ∷ blocks) = block ++ concat blocks
 
 -- A block test answers for a whole block at once. It may report a candidate
 -- where there is none, but when it reports none the needle is not there.
--- Seven byte lanes in a machine word, or sixteen in a vector register, are
+-- Eight byte lanes in a machine word, or sixteen in a vector register, are
 -- such tests; nothing below depends on the size of a block.
 Sound : (ℕ → List ℕ → Bool) → Set
 Sound test = ∀ n block → test n block ≡ false → (n ∈ᵇ block) ≡ false
@@ -151,3 +151,72 @@ prefix-bounded plain (byte ∷ rest) with plain byte
 
 prefix-stops : ∀ plain byte rest → plain byte ≡ false → prefix plain (byte ∷ rest) ≡ 0
 prefix-stops plain byte rest rejected rewrite rejected = refl
+
+all-plain : (ℕ → Bool) → List ℕ → Bool
+all-plain plain [] = true
+all-plain plain (byte ∷ rest) with plain byte
+... | false = false
+... | true = all-plain plain rest
+
+prefix-skip : ∀ plain block tail → all-plain plain block ≡ true →
+  prefix plain (block ++ tail) ≡ length block + prefix plain tail
+prefix-skip plain [] tail admitted = refl
+prefix-skip plain (byte ∷ block) tail admitted with plain byte
+... | false with admitted
+...   | ()
+prefix-skip plain (byte ∷ block) tail admitted | true
+  rewrite prefix-skip plain block tail admitted = refl
+
+-- A conservative word predicate may stop at a harmless candidate. Refining
+-- from that byte range returns the same prefix as the scalar search.
+Clear : (ℕ → Bool) → (List ℕ → Bool) → Set
+Clear plain safe = ∀ block → safe block ≡ true → all-plain plain block ≡ true
+
+prefix-blocks : (ℕ → Bool) → (List ℕ → Bool) → List (List ℕ) → List ℕ → ℕ
+prefix-blocks plain safe [] tail = prefix plain tail
+prefix-blocks plain safe (block ∷ blocks) tail with safe block
+... | false = prefix plain (block ++ (concat blocks ++ tail))
+... | true = length block + prefix-blocks plain safe blocks tail
+
+prefix-blocks-correct : ∀ plain safe → Clear plain safe → ∀ blocks tail →
+  prefix-blocks plain safe blocks tail ≡ prefix plain (concat blocks ++ tail)
+prefix-blocks-correct plain safe clear [] tail = refl
+prefix-blocks-correct plain safe clear (block ∷ blocks) tail
+  rewrite ++-assoc block (concat blocks) tail
+  with safe block in admitted
+... | false = refl
+... | true
+  rewrite prefix-skip plain block (concat blocks ++ tail) (clear block admitted)
+        | prefix-blocks-correct plain safe clear blocks tail = refl
+
+-- The DEL mask tests the original high bit together with the high bit after
+-- adding one. Model a lane's low bits in carry order, least significant first.
+carry-into-high : List Bool → Bool
+carry-into-high [] = true
+carry-into-high (false ∷ _) = false
+carry-into-high (true ∷ low) = carry-into-high low
+
+high-after-increment : Bool → List Bool → Bool
+high-after-increment false low = carry-into-high low
+high-after-increment true low with carry-into-high low
+... | false = true
+... | true = false
+
+carry-out : Bool → List Bool → Bool
+carry-out false low = false
+carry-out true low = carry-into-high low
+
+marked-high : Bool → List Bool → Bool
+marked-high false low = high-after-increment false low
+marked-high true low = true
+
+-- For seven low bits, carry into the high bit singles out DEL. At the first
+-- marked lane, no preceding ASCII lane can have supplied an outgoing carry.
+mark-ascii : ∀ low → marked-high false low ≡ carry-into-high low
+mark-ascii low = refl
+
+mark-non-ascii : ∀ low → marked-high true low ≡ true
+mark-non-ascii low = refl
+
+ascii-stops-carry : ∀ low → carry-out false low ≡ false
+ascii-stops-carry low = refl

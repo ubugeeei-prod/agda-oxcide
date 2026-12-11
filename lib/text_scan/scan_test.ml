@@ -84,6 +84,28 @@ let () =
           done
         done
       done);
+  it "should preserve the first exception across adjacent word lanes" (fun () ->
+      let ordinary code =
+        code >= 32 && code < 127 && code <> 34 && code <> 92
+      in
+      List.iter
+        (fun lane ->
+          let source = Bytes.make 17 'a' in
+          for left = 0 to 255 do
+            Bytes.set source lane (Char.chr left);
+            for right = 0 to 255 do
+              Bytes.set source (lane + 1) (Char.chr right);
+              let expected =
+                if not (ordinary left) then lane
+                else if not (ordinary right) then lane + 1
+                else 17
+              in
+              equal_int ~expected
+                (Scan.printable_ascii (Bytes.to_string source) ~start:0 ~stop:17
+                   ~first:'"' ~second:'\\')
+            done
+          done)
+        [ 6; 7; 14 ]);
   it "should ensure that invalid ranges are rejected" (fun () ->
       List.iter
         (fun search ->
@@ -107,4 +129,17 @@ let () =
               (min_int, 0);
               (0, min_int);
             ])
-        [ Scan.scalar; Scan.swar ])
+        [ Scan.scalar; Scan.swar ]);
+  it "should reject every invalid printable range before loading bytes"
+    (fun () ->
+      List.iter
+        (fun (start, stop) ->
+          raises ~expected:"Scan: invalid byte range"
+            ~matches:(function
+              | Invalid_argument message ->
+                  String.equal message "Scan: invalid byte range"
+              | _ -> false)
+            (fun () ->
+              ignore
+                (Scan.printable_ascii "abc" ~start ~stop ~first:'"' ~second:'\\')))
+        [ (-1, 0); (1, 0); (0, 4); (max_int, max_int) ])
