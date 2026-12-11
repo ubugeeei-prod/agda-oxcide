@@ -45,6 +45,12 @@ let phase ?(announce = false) progress label action =
       Progress.fail progress;
       raise error
 
+(* A phase without a detail to report. *)
+let audit ?announce progress label check =
+  phase ?announce progress label (fun () ->
+      check ();
+      "")
+
 let count_cases text =
   String.split_on_char '\n' text
   |> List.fold_left
@@ -1400,9 +1406,8 @@ let verification () =
       print_logs ();
       0
   | "self" ->
-      phase ~announce:true progress "Check specifications with agx" (fun () ->
-          ignore (run [ "dune"; "build"; "@@self" ]);
-          "");
+      audit ~announce:true progress "Check specifications with agx" (fun () ->
+          ignore (run [ "dune"; "build"; "@@self" ]));
       print_logs ();
       0
   | "check-rules" ->
@@ -1417,19 +1422,14 @@ let verification () =
       check_oracle agda;
       0
   | "naming" ->
-      phase progress "Check authored filenames" (fun () ->
-          check_naming ();
-          "");
+      audit progress "Check authored filenames" check_naming;
       0
   | "dependencies" ->
-      phase progress "Check dependency boundaries" (fun () ->
-          check_dependencies ();
-          "");
+      audit progress "Check dependency boundaries" check_dependencies;
       0
   | "io-boundaries" ->
-      phase progress "Check production I/O boundaries" (fun () ->
-          check_io_boundaries (io_sources ());
-          "");
+      audit progress "Check production I/O boundaries" (fun () ->
+          check_io_boundaries (io_sources ()));
       0
   | "licenses" ->
       phase progress "Check crate licenses" (fun () ->
