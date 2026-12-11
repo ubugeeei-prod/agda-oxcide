@@ -98,7 +98,7 @@ let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
 external make_slots : int -> value -> value array @ local @@ portable
   = "%makearray_dynamic"
 
-let refresh_environment core size env =
+let environment_slots size env = exclave_
   let slots = make_slots size (VDef (Core.erased, [])) in
   let rec fill (slots @ local) index = function
     | [] -> ()
@@ -106,6 +106,11 @@ let refresh_environment core size env =
         slots.(index) <- value;
         fill slots (index + 1) rest
   in
+  fill slots 0 env;
+  slots
+
+let refresh_environment core size env =
+  let slots = environment_slots size env in
   let[@tail_mod_cons] rec refresh (slots @ local) = function
     | [] -> []
     | value :: rest ->
@@ -118,7 +123,6 @@ let refresh_environment core size env =
         in
         value :: refresh slots rest
   in
-  fill slots 0 env;
   refresh slots env [@nontail]
 
 (* Check a group of mutually recursive functions. Each recursive call found in
@@ -167,11 +171,53 @@ let check e group =
   let record caller parameters size callee arguments =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
-    Size_change.add graph ~caller ~callee
-      (Size_change.matrix ~rows:(arity callee)
-         ~columns:(Array.length parameters) (fun row column ->
-           if row >= Array.length arguments then Unknown
-           else compare_size core size arguments.(row) parameters.(column)))
+    let rows = arity callee and columns = Array.length parameters in
+    let relation row column =
+      if row >= Array.length arguments then Unknown
+      else compare_size core size arguments.(row) parameters.(column)
+    in
+    let matrix =
+      if Size_change.uses_dense_rows ~rows ~columns then
+        Size_change.matrix ~rows ~columns relation
+      else
+        (* Only an argument with the same rigid head can relate to a bare
+           parameter. Every other parameter keeps the complete comparison. *)
+        let variables = Hashtbl.create columns in
+        let other = ref [] in
+        for column = columns - 1 downto 0 do
+          match Core.force core parameters.(column) with
+          | VRigid (level, []) ->
+              let previous =
+                Option.value ~default:[] (Hashtbl.find_opt variables level)
+              in
+              Hashtbl.replace variables level (column :: previous)
+          | _ -> other := column :: !other
+        done;
+        Size_change.matrix_rows ~rows ~columns (fun row emit ->
+            if row < Array.length arguments then
+              let related =
+                match Core.force core arguments.(row) with
+                | VRigid (level, _) ->
+                    Option.value ~default:[] (Hashtbl.find_opt variables level)
+                | _ -> []
+              in
+              let rec merge left right =
+                match (left, right) with
+                | col :: next, [] ->
+                    emit col Le;
+                    merge next []
+                | col :: next, head :: _ when col < head ->
+                    emit col Le;
+                    merge next right
+                | _, col :: next ->
+                    let order = relation row col in
+                    if order <> Unknown then emit col order;
+                    merge left next
+                | [], [] -> ()
+              in
+              merge related !other [@nontail])
+    in
+    Size_change.add graph ~caller ~callee matrix
   in
   let rec identity size =
     if size = 0 then [] else VRigid (size - 1, []) :: identity (size - 1)
@@ -216,7 +262,7 @@ let check e group =
         let head, arguments = Core.spine_view [] term in
         match head with
         | Def callee when group_member callee functions ->
-            record caller parameters size callee
+            record caller (Lazy.force parameters) size callee
               (List.map (shape env) arguments);
             List.iter (calls caller parameters env size) arguments
         | Meta _ ->
@@ -239,15 +285,31 @@ let check e group =
         calls caller parameters env size level
     | Var _ | Con _ | Lit _ | Sort (Omega _) -> ()
   in
-  let patterns env size parameters =
-    List.map (fun level -> List.nth env (size - 1 - level)) parameters
+  (* Compare the original branch's parameters when a recursive call is found.
+     Analysis beneath a lambda may already have extended its own context. *)
+  let patterns env size = function
+    | [] -> lazy []
+    | parameters when size < 64 ->
+        Lazy.from_val
+          (List.rev_map
+             (fun level -> List.nth env (size - 1 - level))
+             parameters)
+    | parameters ->
+        lazy
+          (let slots = environment_slots size env in
+           let rec collect (slots @ local) found = function
+             | [] -> found
+             | level :: rest ->
+                 collect slots (slots.(size - 1 - level) :: found) rest
+           in
+           collect slots [] parameters [@nontail])
   in
   let rec walk caller tree env size parameters =
     match tree with
     | Bind rest ->
         walk caller rest
           (VRigid (size, []) :: env)
-          (size + 1) (parameters @ [ size ])
+          (size + 1) (size :: parameters)
     | Bound (term, rest) ->
         calls caller (patterns env size parameters) env size term;
         walk caller rest (shape env term :: env) (size + 1) parameters

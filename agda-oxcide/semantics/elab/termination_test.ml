@@ -26,6 +26,19 @@ length (_ ∷ xs) = suc (length xs)
       rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
         "termination checking failed for bad";
       rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should preserve descent with a wide enclosing telescope" (fun () ->
+      let parameters = List.init 144 (Printf.sprintf "n%d") in
+      let source call =
+        Printf.sprintf
+          "module Wide (%s : ℕ) where\n\
+          \  count : ℕ → ℕ\n\
+          \  count zero = n0\n\
+          \  count (suc n) = count %s\n"
+          (String.concat " " parameters)
+          call
+      in
+      accepts (source "n");
+      rejects (source "(suc n)") "termination checking failed for count");
   it "should use the index shape established by an indexed pattern" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       let counter =

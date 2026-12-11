@@ -27,6 +27,18 @@ val best : order -> order -> order
 (** The better of two comparisons between the same pair. *)
 
 val matrix : rows:int -> columns:int -> (int -> int -> order) -> matrix
+
+val matrix_rows :
+  rows:int ->
+  columns:int ->
+  (int -> (int -> order -> unit) @ local -> unit) @ local ->
+  matrix
+(** Emit the known cells of each row in strictly increasing column order. An
+    out-of-range or repeated column raises [Invalid_argument]. *)
+
+val uses_dense_rows : rows:int -> columns:int -> bool
+(** Whether enumerating all cells is suitable for the given dimensions. *)
+
 val rows : matrix -> int
 val columns : matrix -> int
 

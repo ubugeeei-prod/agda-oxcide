@@ -65,6 +65,42 @@ let () =
                  column)
         done
       done);
+  it "should compose sparse rows with dense and sparse rows" (fun () ->
+      let wide = 144 in
+      let first =
+        matrix_rows ~rows:wide ~columns:wide (fun row emit ->
+            emit row Le;
+            if row + 2 < wide then emit (row + 2) Lt)
+      in
+      let compare right_rows =
+        let second =
+          matrix ~rows:right_rows ~columns:wide (fun row column ->
+              if row + 1 = column then Le
+              else if (2 * row) + 1 = column then Lt
+              else Unknown)
+        in
+        let composed = compose ~first ~second in
+        for row = 0 to right_rows - 1 do
+          for column = 0 to wide - 1 do
+            let expected = ref Unknown in
+            for middle = 0 to wide - 1 do
+              expected :=
+                best !expected
+                  (compose_order (get second row middle)
+                     (get first middle column))
+            done;
+            require
+              (get composed row column = !expected)
+              "incorrect sparse composition"
+          done
+        done
+      in
+      compare 3;
+      compare wide;
+      let graph = create () in
+      add graph ~caller:0 ~callee:1 first;
+      add graph ~caller:0 ~callee:1 first;
+      equal_int ~expected:1 (edges graph));
   it "should check agrees with the closure by its definition" (fun () ->
       let order_of_code = function 0 -> Unknown | 1 -> Le | _ -> Lt in
       let call_generator =

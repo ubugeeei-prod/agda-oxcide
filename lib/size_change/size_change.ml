@@ -1,8 +1,10 @@
 type order = Unknown | Le | Lt
 
-(* Row-major cells, one byte each: 0 unknown, 1 not larger, 2 smaller. A
-   string is immutable, compact, and a valid hash-table key. *)
-type matrix = { rows : int; columns : int; cells : string }
+(* Dense cells use one byte: 0 unknown, 1 not larger, 2 smaller. Sparse rows
+   keep only the known cells, packed as their column and order. *)
+type sparse = { offsets : int array; entries : int array }
+type cells = Dense of string | Sparse of sparse
+type matrix = { rows : int; columns : int; cells : cells }
 
 exception Resource_exhausted
 
@@ -21,18 +23,78 @@ let[@zero_alloc] best left right =
   | Le, _ | _, Le -> Le
   | Unknown, Unknown -> Unknown
 
-let matrix ~rows ~columns cell =
+let validate_dimensions rows columns =
   if rows < 0 || columns < 0 then
-    invalid_arg "Size_change.matrix: negative size";
-  let cells = Bytes.create (rows * columns) in
-  for row = 0 to rows - 1 do
-    for column = 0 to columns - 1 do
-      Bytes.unsafe_set cells
-        ((row * columns) + column)
-        (Char.unsafe_chr (code (cell row column)))
-    done
-  done;
-  { rows; columns; cells = Bytes.unsafe_to_string cells }
+    invalid_arg "Size_change.matrix: negative size"
+
+let[@inline always] uses_dense_rows ~rows ~columns =
+  (rows <= 128 && columns <= 128) || columns = 0 || rows <= 16384 / columns
+
+let matrix_rows ~rows ~columns (row @ local) =
+  validate_dimensions rows columns;
+  let write index (push @ local) =
+    let previous = ref (-1) in
+    row index (stack_ fun column order ->
+        if column <= !previous || column >= columns then
+          invalid_arg
+            "Size_change.matrix_rows: unordered or out-of-range column";
+        previous := column;
+        push column order)
+    [@nontail]
+  in
+  if uses_dense_rows ~rows ~columns then (
+    let cells = Bytes.make (rows * columns) '\000' in
+    for index = 0 to rows - 1 do
+      let start = index * columns in
+      write index (fun column order ->
+          Bytes.unsafe_set cells (start + column) (Char.unsafe_chr (code order)))
+    done;
+    { rows; columns; cells = Dense (Bytes.unsafe_to_string cells) })
+  else (
+    if rows >= Sys.max_array_length || columns > max_int lsr 2 then
+      raise Resource_exhausted;
+    let offsets = Array.make (rows + 1) 0 in
+    let entries = ref (Array.make rows 0) in
+    let count = ref 0 in
+    let push column order =
+      if order <> Unknown then (
+        let length = Array.length !entries in
+        if !count = length then (
+          if length = Sys.max_array_length then raise Resource_exhausted;
+          let capacity = length + min length (Sys.max_array_length - length) in
+          let grown = Array.make capacity 0 in
+          Array.blit !entries 0 grown 0 length;
+          entries := grown);
+        !entries.(!count) <- (column lsl 2) lor code order;
+        incr count)
+    in
+    for index = 0 to rows - 1 do
+      write index push;
+      offsets.(index + 1) <- !count
+    done;
+    {
+      rows;
+      columns;
+      cells = Sparse { offsets; entries = Array.sub !entries 0 !count };
+    })
+
+let matrix ~rows ~columns cell =
+  validate_dimensions rows columns;
+  if not (uses_dense_rows ~rows ~columns) then
+    matrix_rows ~rows ~columns (fun row emit ->
+        for column = 0 to columns - 1 do
+          emit column (cell row column)
+        done)
+  else
+    let cells = Bytes.create (rows * columns) in
+    for row = 0 to rows - 1 do
+      for column = 0 to columns - 1 do
+        Bytes.unsafe_set cells
+          ((row * columns) + column)
+          (Char.unsafe_chr (code (cell row column)))
+      done
+    done;
+    { rows; columns; cells = Dense (Bytes.unsafe_to_string cells) }
 
 let rows matrix = matrix.rows
 let columns matrix = matrix.columns
@@ -41,9 +103,25 @@ let[@zero_alloc] get matrix row column =
   if row < 0 || row >= matrix.rows || column < 0 || column >= matrix.columns
   then Unknown
   else
-    decode
-      (Char.code
-         (String.unsafe_get matrix.cells ((row * matrix.columns) + column)))
+    match matrix.cells with
+    | Dense cells ->
+        decode
+          (Char.code
+             (String.unsafe_get cells ((row * matrix.columns) + column)))
+    | Sparse { offsets; entries } ->
+        let rec search start stop =
+          if start >= stop then Unknown
+          else
+            let middle = start + ((stop - start) lsr 1) in
+            let entry = Array.unsafe_get entries middle in
+            let index = entry lsr 2 in
+            if index = column then decode (entry land 3)
+            else if index < column then search (middle + 1) stop
+            else search start middle
+        in
+        search
+          (Array.unsafe_get offsets row)
+          (Array.unsafe_get offsets (row + 1))
 
 (* [first] relates the middle function's arguments to the caller's parameters;
    [second] relates the callee's arguments to the middle function's
@@ -52,7 +130,7 @@ let[@zero_alloc] get matrix row column =
 (* On the cell codes, [compose_order] is 0 when either side is 0 and the
    larger code otherwise, and [best] is the larger code. Unknown cells of
    [second] contribute nothing, so their rows of [first] are skipped. *)
-let compose ~first ~second =
+let compose_dense first second first_cells second_cells =
   let rows = second.rows and columns = first.columns in
   let middles = min second.columns first.rows in
   let cells = Bytes.make (rows * columns) '\000' in
@@ -61,13 +139,13 @@ let compose ~first ~second =
     for middle = 0 to middles - 1 do
       let left =
         Char.code
-          (String.unsafe_get second.cells ((row * second.columns) + middle))
+          (String.unsafe_get second_cells ((row * second.columns) + middle))
       in
       if left <> 0 then
         let input = middle * columns in
         for column = 0 to columns - 1 do
           let right =
-            Char.code (String.unsafe_get first.cells (input + column))
+            Char.code (String.unsafe_get first_cells (input + column))
           in
           if right <> 0 then
             let composed = if left > right then left else right in
@@ -77,12 +155,64 @@ let compose ~first ~second =
         done
     done
   done;
-  { rows; columns; cells = Bytes.unsafe_to_string cells }
+  { rows; columns; cells = Dense (Bytes.unsafe_to_string cells) }
+
+let visit_row matrix row visit =
+  match matrix.cells with
+  | Dense cells ->
+      let start = row * matrix.columns in
+      for column = 0 to matrix.columns - 1 do
+        let code = Char.code (String.unsafe_get cells (start + column)) in
+        if code <> 0 then visit column code
+      done
+  | Sparse { offsets; entries } ->
+      for slot = offsets.(row) to offsets.(row + 1) - 1 do
+        let entry = entries.(slot) in
+        visit (entry lsr 2) (entry land 3)
+      done
+
+let compose ~first ~second =
+  let rows = second.rows and columns = first.columns in
+  match (first.cells, second.cells) with
+  | Dense left, Dense right when uses_dense_rows ~rows ~columns ->
+      compose_dense first second left right
+  | _ ->
+      let codes = Bytes.make columns '\000' in
+      let touched = Array.make columns 0 in
+      matrix_rows ~rows ~columns (fun row emit ->
+          let count = ref 0 in
+          visit_row second row (fun middle left ->
+              if middle < first.rows then
+                visit_row first middle (fun column right ->
+                    let old = Char.code (Bytes.unsafe_get codes column) in
+                    if old = 0 then (
+                      touched.(!count) <- column;
+                      incr count);
+                    let value = max left right in
+                    if value > old then
+                      Bytes.unsafe_set codes column (Char.unsafe_chr value)));
+          let flush column =
+            emit column (decode (Char.code (Bytes.unsafe_get codes column)));
+            Bytes.unsafe_set codes column '\000'
+          in
+          if !count = 1 then flush touched.(0) [@nontail]
+          else if !count > 1 then (
+            let sorted = Array.sub touched 0 !count in
+            Array.sort Int.compare sorted;
+            for slot = 0 to !count - 1 do
+              flush sorted.(slot)
+            done))
 
 let equal left right =
   left.rows = right.rows
   && left.columns = right.columns
-  && String.equal left.cells right.cells
+  &&
+  match (left.cells, right.cells) with
+  | Dense left, Dense right -> String.equal left right
+  | Sparse left, Sparse right ->
+      Array.equal Int.equal left.offsets right.offsets
+      && Array.equal Int.equal left.entries right.entries
+  | _ -> false
 
 let idempotent matrix = equal (compose ~first:matrix ~second:matrix) matrix
 
@@ -105,16 +235,21 @@ module Calls = Hashtbl.MakePortable (struct
     && Int.equal left.callee right.callee
     && Int.equal left.relation.rows right.relation.rows
     && Int.equal left.relation.columns right.relation.columns
-    && String.equal left.relation.cells right.relation.cells
+    && equal left.relation right.relation
 
   let hash edge =
-    let cells = edge.relation.cells in
     let hash =
       ref ((edge.caller * 65599) + (edge.callee * 257) + edge.relation.rows)
     in
-    for index = 0 to String.length cells - 1 do
-      hash := (!hash * 31) + Char.code (String.unsafe_get cells index)
-    done;
+    let add value = hash := (!hash * 31) + value in
+    (match edge.relation.cells with
+    | Dense cells ->
+        for index = 0 to String.length cells - 1 do
+          add (Char.code (String.unsafe_get cells index))
+        done
+    | Sparse { offsets; entries } ->
+        Array.iter add offsets;
+        Array.iter add entries);
     !hash land max_int
 end)
 
