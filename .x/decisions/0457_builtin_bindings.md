@@ -81,13 +81,11 @@ user-defined `NATURAL` with its successor first, and a level-free
 
 ## Open questions
 
-- The kernel's numeral and boolean bindings are session-wide. Suppose a
-  module binds `NATURAL` itself and then the session checks another module
-  whose import of `Agda.Builtin.Nat` was already loaded. That module is
-  checked with the first module's numerals, and only its interface is marked
-  non-reusable. Every module that imports both is refused by the new import
-  check, so a check of the whole program still fails. The kernel should
-  rebind from the module's view on entry.
+- Resolved by [decision 0493](0493_builtins_once_per_session.md). The
+  kernel's numeral and boolean bindings are session-wide, and so are Agda's:
+  a module sees the builtins of the modules checked before it in the
+  session. agx now refuses a second binding in a session, as Agda does, so
+  the kernel is never rebound.
 - `ZERO`, `SUC`, `NIL`, `CONS`, and `REFL`, which Agda accepts with a
   deprecation warning, are refused as unsupported, as before. So are
   `FLOAT`, the reflection builtins, `REWRITE`, sized types, and the cubical
