@@ -311,7 +311,20 @@ let () =
            CoverageIssue);
       assert_eq ~expected:false (Options.safe Options.default);
       assert_eq ~expected:false (Options.without_k Options.default);
-      assert_eq ~expected:false (Options.cubical_compatible Options.default));
+      assert_eq ~expected:false (Options.cubical_compatible Options.default);
+      let d = Options.default in
+      assert_eq
+        ~expected:(false, false, false, true, true, true, true, false, false)
+        Options.
+          ( guardedness d,
+            level_universe d,
+            prop d,
+            universe_polymorphism d,
+            import_sorts d,
+            postfix_projections d,
+            qualified_instances d,
+            backtracking_instance_search d,
+            two_level d ));
 
   it "should decide imports with Agda's infective and coinfective options"
     (fun () ->
