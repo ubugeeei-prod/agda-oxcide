@@ -1,6 +1,8 @@
 (* Developer orchestration only. None of these processes are part of agx's
    compiler pipeline or distributed runtime. Arguments never pass through a shell. *)
 
+let contains = Exec.contains
+
 exception Failed of string
 
 let fail message = raise (Failed message)
@@ -97,29 +99,31 @@ let run ?(expected = 0) arguments =
   let _, status = Unix.waitpid [] process in
   command_output ~expected arguments status path
 
-(* Machine-readable output must never include progress messages from stderr.
-   Keep both streams as evidence, including failed and cold-cache requests. *)
-let run_stdout arguments =
-  let result = Exec.run ~timeout:300. ~max_output:8_388_608 arguments in
+(* Keep both streams of a captured command as evidence, including failed and
+   cold-cache requests, and fail unless it exited successfully. *)
+let log_and_check arguments (result : Exec.result) =
   incr log_number;
   let directory = log_directory () in
   make_directory directory;
   let base = Printf.sprintf "%s/command_%04d" directory !log_number in
-  let save suffix text =
-    Out_channel.with_open_bin (base ^ suffix) (fun channel ->
-        output_string channel text)
-  in
-  save ".stdout.log" result.stdout;
-  save ".stderr.log" result.stderr;
-  match result.status with
-  | Exec.Exited 0 -> result.stdout
-  | _ ->
-      fail
-        (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
-           (String.concat " " arguments)
-           base
-           (Progress.failure_excerpt ~limit:(excerpt_limit ())
-              ~stdout:result.stdout ~stderr:result.stderr))
+  List.iter
+    (fun (suffix, text) ->
+      Out_channel.with_open_bin (base ^ suffix) (fun channel ->
+          output_string channel text))
+    [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
+  if result.status <> Exec.Exited 0 then
+    fail
+      (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+         (String.concat " " arguments)
+         base
+         (Progress.failure_excerpt ~limit:(excerpt_limit ())
+            ~stdout:result.stdout ~stderr:result.stderr))
+
+(* Machine-readable output must never include progress messages from stderr. *)
+let run_stdout arguments =
+  let result = Exec.run ~timeout:300. ~max_output:8_388_608 arguments in
+  log_and_check arguments result;
+  result.stdout
 
 let progress_environment ~mode =
   let retained =
@@ -142,35 +146,12 @@ let run_live ~mode progress label arguments =
         ~max_output:(64 * 1024 * 1024)
         ~on_output:(Progress.feed progress) arguments
     in
-    incr log_number;
-    let directory = log_directory () in
-    make_directory directory;
-    let base = Printf.sprintf "%s/command_%04d" directory !log_number in
-    List.iter
-      (fun (suffix, text) ->
-        Out_channel.with_open_bin (base ^ suffix) (fun channel ->
-            output_string channel text))
-      [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
-    if result.status <> Exec.Exited 0 then
-      fail
-        (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
-           (String.concat " " arguments)
-           base
-           (Progress.failure_excerpt ~limit:(excerpt_limit ())
-              ~stdout:result.stdout ~stderr:result.stderr));
+    log_and_check arguments result;
     Progress.finish progress;
     result.stdout ^ result.stderr
   with error ->
     Progress.fail progress;
     raise error
-
-let contains text fragment =
-  let size = String.length fragment in
-  let rec search position =
-    position + size <= String.length text
-    && (String.sub text position size = fragment || search (position + 1))
-  in
-  search 0
 
 let manifest = ".x/fixtures/manifest.json"
 
