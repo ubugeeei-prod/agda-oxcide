@@ -508,6 +508,43 @@ let quote_term e ctx token term type_ =
   in
   (reflected, VDef (kit.term_type, []))
 
+(* TC normalisation reads back a value, including reductions inside
+   arguments and binders. The TC operations preserve the lambda shape of
+   that result, while the surface [quoteTerm] eta-contracts its input. *)
+let reflect_normal_form e ctx kit value type_ =
+  let term = Core.quote e.core ctx.level value in
+  let path_apply = builtin e "PATHAPPLY" in
+  let rec representable term =
+    tick e.core;
+    match term with
+    | Def id ->
+        id <> Core.erased && Some id <> path_apply
+        && not
+             (String.starts_with ~prefix:"λ-"
+                (Core.short_name (Core.global e.core id).name))
+    (* Agda 2.8.0 quotes a word literal with the constructor for naturals. *)
+    | Meta _ | Lit (Word _) -> false
+    | Lam (_, body) -> representable body
+    | App (head, argument) | Pi (_, head, argument) ->
+        representable head && representable argument
+    | Proj (record, _, projection) ->
+        Ids.mem e.session.fields projection && representable record
+    | Sort (Universe level | Proposition level | Strict level) ->
+        representable level
+    | Var _ | Con _ | Lit _ | Sort _ -> true
+  in
+  if representable term then
+    let expected =
+      match term with Lam _ -> Some (Lazy.force type_) | _ -> None
+    in
+    Some
+      (reflect e
+         { kit with outer = ctx.level }
+         ctx.level ctx.env
+         (List.map Option.some ctx.types)
+         term expected)
+  else None
+
 (* [Term → TC ⊤]: the type of [unquote]'s argument and of the metaprogram
    of a [@(tactic t)] attribute. *)
 let tactic_type e token =

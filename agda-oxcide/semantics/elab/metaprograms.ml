@@ -31,7 +31,7 @@ type run = {
   mutable withheld : bool;
   (* The withheld terms, by key: the value each stands for and its type. *)
   stand_ins : (int, term * term Lazy.t * int) Hashtbl.t;
-  (* [withNormalisation]'s setting, which [askNormalisation] reads. *)
+  (* [withNormalisation]'s setting for operations that process their result. *)
   mutable normalising : bool;
   (* The context the computation started in: [inContext] extends it. *)
   origin : ctx;
@@ -421,27 +421,34 @@ let rec run r ctx computation continuations =
       | Some "AGDATCMGETCONTEXT", [] ->
           proceed r ctx (eval e ctx (context r ctx)) continuations
       | Some "AGDATCMINFERTYPE", [ term ] ->
+          let normalising = r.normalising && can_reflect r term in
           let type_ = inferred r ctx term in
           proceed r ctx
-            (withhold r ctx type_ (lazy (sort_of r ctx type_)))
+            (quote_value r ctx ~normalising type_ (lazy (sort_of r ctx type_)))
             continuations
       | Some "AGDATCMCHECKTYPE", [ term; type_ ] ->
+          let normalising = r.normalising && can_reflect r term in
           let type_ = eval e ctx (fst (type_of r ctx type_)) in
           let term = unreflect r ctx term type_ in
           proceed r ctx
-            (withhold r ctx (eval e ctx term) (lazy type_))
+            (quote_value r ctx ~normalising (eval e ctx term) (lazy type_))
             continuations
-      | Some ("AGDATCMNORMALISE" | "AGDATCMREDUCE"), [ term ] ->
+      | Some (("AGDATCMNORMALISE" | "AGDATCMREDUCE") as operation), [ term ] ->
+          let normalising =
+            operation = "AGDATCMNORMALISE" && can_reflect r term
+          in
           let type_ = eval e ctx (fresh_meta e ctx) in
           let term = unreflect r ctx term type_ in
           proceed r ctx
-            (withhold r ctx (eval e ctx term) (lazy type_))
+            (quote_value r ctx ~normalising (eval e ctx term) (lazy type_))
             continuations
       | Some "AGDATCMQUOTETERM", [ _; type_; value ] ->
           if mentions_stand_in r value then
             unsupported e r.token
               "quoteTC of a value that holds a withheld term";
-          proceed r ctx (withhold r ctx value (lazy type_)) continuations
+          proceed r ctx
+            (quote_value r ctx ~normalising:r.normalising value (lazy type_))
+            continuations
       | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
           proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
       | Some "AGDATCMGETTYPE", [ name_value ] ->
@@ -510,6 +517,17 @@ let rec run r ctx computation continuations =
             ("the TC operation " ^ short_name (Core.global e.core id).name)
       | None, _ -> non_canonical r "type checking computation")
   | value -> non_canonical r ~value "type checking computation"
+
+and can_reflect r value = (not r.withheld) || not (mentions_stand_in r value)
+
+and quote_value r ctx ~normalising value type_ =
+  let reflected =
+    if normalising then Quotation.reflect_normal_form r.e ctx r.kit value type_
+    else None
+  in
+  match reflected with
+  | Some term -> eval r.e ctx term
+  | None -> withhold r ctx value type_
 
 (* Agda's [inferExpr] of a reflected term: its type. *)
 and inferred r ctx term =

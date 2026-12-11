@@ -85,3 +85,6 @@ In the owned chapters, agx now accepts `ch49/ex05`, `ex06`, `ex10`, and
 `ex20` and `ch05/ex19`. It rejects `ch49/ex07` and `ex17` with Agda's
 errors at Agda's positions. `ch49/ex15` is refused at `quoteTC` of a
 normalised term.
+
+The [normal-form quotation follow-up](0593_reflect_tc_normal_forms.md)
+exposes supported normalised results and makes `ch49/ex15` pass.
