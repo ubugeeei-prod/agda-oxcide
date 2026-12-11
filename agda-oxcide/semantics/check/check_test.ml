@@ -351,6 +351,58 @@ w = primWord64FromNat 4611686018427387904
       in
       exercise (Check.from_syntax_cached (Check.import_cache ()));
       exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
+  it "should make room for repeated imports among one-time serial demands"
+    (fun () ->
+      let cache = Check.serial_import_cache () in
+      let definitions =
+        List.init 256 (fun i ->
+            Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i)
+        |> String.concat ""
+      in
+      let load name =
+        let source = Printf.sprintf "module %s where\n%s" name definitions in
+        Check.Loaded (name ^ ".agda", Source.of_string source)
+      in
+      let validated = ref [] in
+      let speculate () =
+        ( (fun name ->
+            validated := name :: !validated;
+            load name),
+          fun () -> load )
+      in
+      let check name =
+        let text = "module Root where\nopen import " ^ name ^ "\n" in
+        let tokens = Source.of_string text |> Check.scan |> Result.get_ok in
+        let syntax = Check.parse tokens |> Result.get_ok in
+        Check.from_syntax_serial cache ~max_steps:100_000 ~path:"Root.agda"
+          ~load ~speculate syntax
+        |> Result.get_ok |> ignore
+      in
+      check "Saved";
+      check "Saved";
+      List.init 7 (Printf.sprintf "Cold%d") |> List.iter check;
+      check "Shared";
+      check "Shared";
+      check "Shared";
+      check "Saved";
+      check "Cold6";
+      check "Cold6";
+      check "Cold0";
+      check "Cold0";
+      Test.assert_eq ~show:(String.concat " ")
+        ~expected:[ "Cold6"; "Saved"; "Shared" ]
+        !validated;
+      check "Cold0";
+      Test.assert_eq ~show:(String.concat " ")
+        ~expected:[ "Cold0"; "Cold6"; "Saved"; "Shared" ]
+        !validated;
+      List.iter check [ "Cold2"; "Cold3"; "Cold4"; "Cold5" ];
+      check "TooLate";
+      check "TooLate";
+      check "TooLate";
+      Test.assert_eq ~show:(String.concat " ")
+        ~expected:[ "Cold0"; "Cold6"; "Saved"; "Shared" ]
+        !validated);
   it "should restore a solved Word64 literal from a checked import" (fun () ->
       let common =
         let declarations =

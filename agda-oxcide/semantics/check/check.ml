@@ -461,6 +461,16 @@ type serial_import_cache = {
 
 let serial_import_cache () = { entries = []; has_large = false }
 
+(* The list has at most eight entries, newest first. Keep finalized
+   decisions and remove the oldest observation of a single demand. *)
+let rec retire_oldest_seen = function
+  | [] -> Null
+  | ((_, state) as entry) :: rest -> (
+      match (retire_oldest_seen rest, state) with
+      | This kept, _ -> This (entry :: kept)
+      | Null, Seen -> This rest
+      | Null, Saved _ -> Null)
+
 let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
   guard (fun () ->
       let load = with_embedded load in
@@ -496,10 +506,16 @@ let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
                   (Elab.Import_snapshot.capture_serial
                      ~allow_large:(not cache.has_large))
                 ~publish syntax
-          | None when List.length cache.entries < 8 ->
-              cache.entries <- (name, Seen) :: cache.entries;
+          | None ->
+              let entries =
+                if List.length cache.entries < 8 then This cache.entries
+                else retire_oldest_seen cache.entries
+              in
+              (match entries with
+              | Null -> ()
+              | This entries -> cache.entries <- (name, Seen) :: entries);
               fresh ()
-          | None | Some (Saved None) -> fresh ()))
+          | Some (Saved None) -> fresh ()))
 
 let run ?max_bytes ?max_steps ?solve ?path ?load source =
   Result.bind (scan ?max_bytes source) (fun tokens ->

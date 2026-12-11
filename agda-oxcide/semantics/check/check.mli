@@ -86,7 +86,9 @@ val from_syntax_cached :
 type serial_import_cache
 
 val serial_import_cache : unit -> serial_import_cache
-(** An owned cache for one sequential batch, with room for one large prefix. *)
+(** An owned cache for one sequential batch, with room for eight keys and one
+    large prefix. At capacity, a new demand can replace the oldest key seen only
+    once. *)
 
 val from_syntax_serial :
   serial_import_cache ->

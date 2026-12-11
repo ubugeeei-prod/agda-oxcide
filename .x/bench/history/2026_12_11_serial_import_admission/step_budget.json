@@ -1,0 +1,12 @@
+[
+  {
+    "state": "before",
+    "status": 3,
+    "output": "checked Cold00.agda (1 definitions)\nchecked Cold01.agda (1 definitions)\nchecked Cold02.agda (1 definitions)\nchecked Cold03.agda (1 definitions)\nchecked Cold04.agda (1 definitions)\nchecked Cold05.agda (1 definitions)\nchecked Cold06.agda (1 definitions)\nchecked Cold07.agda (1 definitions)\nchecked Hot00.agda (1 definitions)\nchecked Hot01.agda (1 definitions)\nHot02.agda:1:1: resource: checking resource budget exhausted"
+  },
+  {
+    "state": "after",
+    "status": 3,
+    "output": "checked Cold00.agda (1 definitions)\nchecked Cold01.agda (1 definitions)\nchecked Cold02.agda (1 definitions)\nchecked Cold03.agda (1 definitions)\nchecked Cold04.agda (1 definitions)\nchecked Cold05.agda (1 definitions)\nchecked Cold06.agda (1 definitions)\nchecked Cold07.agda (1 definitions)\nchecked Hot00.agda (1 definitions)\nchecked Hot01.agda (1 definitions)\nHot02.agda:1:1: resource: checking resource budget exhausted"
+  }
+]
