@@ -76,6 +76,41 @@ let () =
           "file:///project%00/Main.agda";
           "file://remote/project/Main.agda";
         ]);
+  it "should normalize dot segments and decode hexadecimal escapes" (fun () ->
+      let first_read uri =
+        let paths = ref [] in
+        let read path ~limit:_ =
+          paths := path :: !paths;
+          Ok None
+        in
+        ignore (diagnose ~read uri);
+        List.hd (List.rev !paths)
+      in
+      List.iter
+        (fun (uri, expected) -> equal_string ~expected (first_read uri))
+        [
+          ("file:///a/./b/../%41%62c//Main.agda", "/a/Abc/Lib.agda");
+          ("file:///../../p/Main.agda", "/p/Lib.agda");
+          ("file:///%c3%a9/%C3%A9/Main.agda", "/\xc3\xa9/\xc3\xa9/Lib.agda");
+          ("file:///p%2Fq/Main.agda", "/p/q/Lib.agda");
+        ]);
+  it "should reject malformed escapes, queries, fragments, and empty paths"
+    (fun () ->
+      let read _ ~limit:_ = Test.fail "unexpected file read" in
+      List.iter
+        (fun uri ->
+          assert_eq
+            ~expected:[ Json.string "module not found: Lib" ]
+            (diagnose ~read uri))
+        [
+          "file://";
+          "file:///p/%zz/Main.agda";
+          "file:///p/%4g/Main.agda";
+          "file:///p/Main.agda%4";
+          "file:///p/Main.agda?query";
+          "file:///p/Main.agda#fragment";
+          "file:///p/%ff/Main.agda";
+        ]);
   it "should refresh only dependent documents when a closed import changes"
     (fun () ->
       let root = "file:///project/Main.agda" in
