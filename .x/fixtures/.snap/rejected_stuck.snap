@@ -13,6 +13,7 @@ owned/rejected/stuck/less_suc.agda:10:11: typing: (n < suc n) ≡ (n < suc n) !=
 owned/rejected/stuck/majority.agda:16:11: typing: majority x true false ≡ majority x true false !=< majority x true false ≡ x
 owned/rejected/stuck/max_split.agda:14:11: typing: max n 0 ≡ max n 0 !=< max n 0 ≡ n
 owned/rejected/stuck/minus_self.agda:9:11: typing: (n - n) ≡ (n - n) !=< (n - n) ≡ 0
+owned/rejected/stuck/misspelled_case.agda:14:5: typing: 1 ≡ 1 !=< 1 ≡ 0
 owned/rejected/stuck/no_eta.agda:15:9: typing: c ≡ c !=< c ≡ cell (c .value)
 owned/rejected/stuck/pair_swap.agda:12:10: typing: p ≡ p !=< p ≡ (p .snd , p .fst)
 owned/rejected/stuck/parameter_value.agda:14:9: typing: 1 ≡ 1 !=< 1 ≡ 2

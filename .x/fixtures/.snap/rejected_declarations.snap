@@ -1,0 +1,6 @@
+owned/rejected/declarations/duplicate_definition.agda:12:1: typing: duplicate definition of x
+owned/rejected/declarations/generalized_term.agda:16:9: typing: a generalizable variable can only be used in a type signature
+owned/rejected/declarations/missing_definition.agda:9:1: typing: missing definition of x
+owned/rejected/declarations/mixed_assoc.agda:18:11: typing: could not parse this operator application
+owned/rejected/declarations/nonassoc_chain.agda:14:11: typing: could not parse this operator application
+owned/rejected/declarations/repeated_binder.agda:10:8: typing: repeated pattern variable: n
