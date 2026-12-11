@@ -82,17 +82,24 @@ let parse source =
          (Printf.sprintf "line %d: %s" lexbuf.lex_curr_p.pos_lnum
             (Printexc.to_string error)))
 
+(* Desugared syntax is marked as ghost but still has the bytes it was written
+   with; only a position outside the source says nothing. *)
+let located source (location : Location.t) =
+  let start = location.loc_start.pos_cnum in
+  let stop = location.loc_end.pos_cnum in
+  0 <= start && start < stop && stop <= String.length source
+
+(* The region of each line, in ascending order of lines, from a table of the
+   first position and region found on each. *)
+let line_regions lines =
+  Hashtbl.fold (fun line (_, id) found -> (line, id) :: found) lines []
+  |> List.sort (fun (left, _) (right, _) -> Int.compare left right)
+
 let plan source =
   let structure = parse source in
   let points = ref [] and count = ref 0 and owner = ref None in
   let lines = Hashtbl.create 64 in
-  (* Desugared syntax is marked as ghost but still has the bytes it was
-     written with; only a position outside the source says nothing. *)
-  let located (location : Location.t) =
-    let start = location.loc_start.pos_cnum in
-    let stop = location.loc_end.pos_cnum in
-    0 <= start && start < stop && stop <= String.length source
-  in
+  let located = located source in
   (* The point wraps the bytes of one location and is reported at the start
      of another, which is the same unless [at] is given. *)
   let add ?at (location : Location.t) shape outcome =
@@ -260,12 +267,7 @@ let plan source =
     }
   in
   iterator.structure iterator structure;
-  {
-    points = List.rev !points;
-    lines =
-      Hashtbl.fold (fun line (_, id) found -> (line, id) :: found) lines []
-      |> List.sort (fun (left, _) (right, _) -> Int.compare left right);
-  }
+  { points = List.rev !points; lines = line_regions lines }
 
 type instrumented = { text : string; regions : (int * span) list }
 
