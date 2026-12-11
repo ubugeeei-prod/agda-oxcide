@@ -34,6 +34,45 @@ f (suc n) with |} ^ pattern
          nullary field is unrelated. Agda 2.8.0 rejects both. *)
       rejects (source "suc n , n") "does not decrease";
       rejects (source "n , zero") "does not decrease");
+  it "should not place a record constructor above its fields" (fun () ->
+      (* [g]'s call wraps [x], which is at most the record pattern
+         [x , y], in [w]. Agda 2.8.0 accepts it when [w] constructs a
+         record, with or without eta, and rejects it when [w] is a datatype
+         constructor. *)
+      let source wrapper =
+        wrapper
+        ^ {|
+data D : Set where
+  leaf : D
+  c : D → D
+
+record P : Set where
+  constructor _,_
+  field
+    fst snd : D
+
+mutual
+  f : W D → ℕ
+  f (w leaf) = 0
+  f (w (c x)) = g (x , x)
+
+  g : P → ℕ
+  g (x , y) = f (w x)
+|}
+      in
+      accepts
+        (source
+           "record W (A : Set) : Set where\n  constructor w\n  field un : A\n");
+      accepts
+        (source
+           "record W (A : Set) : Set where\n\
+           \  pattern\n\
+           \  no-eta-equality\n\
+           \  constructor w\n\
+           \  field un : A\n");
+      rejects
+        (source "data W (A : Set) : Set where\n  w : A → W A\n")
+        "does not decrease");
   it "should compare an implicit function passed on as itself" (fun () ->
       (* [wf] is elaborated as [λ {y} → wf {_y}] against the implicit
          function type of the field. Upstream instantiates and eta-contracts

@@ -77,12 +77,24 @@ and compare_depth ~sizes core size argument pattern =
 (* A constructor application is one step above its fields. Upstream's
    [compareTerm'] takes the infimum of the fields' orders, each within the
    default cutoff of one, and increases it by one. An unrelated field
-   leaves the application unrelated. *)
+   leaves the application unrelated. A record constructor does not
+   increase: with a record pair [_,_], Agda 2.8.0 accepts
+   [g (x , y) = f (w x)] after [f (w (c x)) = g (x , x)] when [w]
+   constructs a record, with or without eta, and rejects it when [w] is a
+   datatype constructor. *)
 and constructed ~sizes core size argument pattern =
   match argument with
-  | VCon (_, (_ :: _ as fields)) ->
+  | VCon (constructor, (_ :: _ as fields)) ->
+      let step =
+        if
+          (Core.datatype_info core
+             (Core.constructor_info core constructor).datatype)
+            .record
+        then 0
+        else 1
+      in
       let rec infimum depth = function
-        | [] -> Some (depth - 1)
+        | [] -> Some (depth - step)
         | field :: rest -> (
             match compare_depth ~sizes core size field pattern with
             | None -> None
