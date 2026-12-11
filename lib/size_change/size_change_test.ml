@@ -74,6 +74,23 @@ let () =
       List.iter
         (fun column -> assert_eq ~expected:(order column) (get sparse 0 column))
         [ 0; 1; 2; 3; 4; 5; 4095; 4096; 16_383; 19_998; columns - 1 ]);
+  it "should pack entries with the shifts and masks the word model reads"
+    (fun () ->
+      (* Conformance with `packed-value`, `unpacked-column`, and
+         `unpacked-order` in size_change.agda. The expression restates the
+         packing of `matrix_rows`. *)
+      let largest = max_int lsr 2 in
+      List.iter
+        (fun column ->
+          for code = 0 to 2 do
+            let entry = (column lsl 2) lor code in
+            equal_int ~expected:((column * 4) + code) entry;
+            equal_int ~expected:column (entry lsr 2);
+            equal_int ~expected:code (entry land 3)
+          done)
+        ([ 0; 1; 2; 3; 4095; 4096; largest - 1; largest ]
+        @ List.init 60 (fun shift -> 1 lsl shift)
+        @ List.init 61 (fun shift -> largest lsr shift)));
   it "should ensure that cells outside the matrix are unknown" (fun () ->
       let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
       for row = -2 to 4 do

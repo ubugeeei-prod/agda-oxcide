@@ -313,3 +313,169 @@ pack-ordered zero (suc d) ≤ p below = s≤s (s≤s z≤n)
 pack-ordered zero (suc d) < p below = s≤s (s≤s (s≤s z≤n))
 pack-ordered (suc c) (suc d) o p (s≤s below) =
   s≤s (s≤s (s≤s (s≤s (pack-ordered c d o p below))))
+
+------------------------------------------------------------------------
+-- The packing operators are these shifts and masks
+
+-- The proofs above read `lsl 2`, `lor`, `lsr 2`, and `land 3` as `* 4`,
+-- `+`, division by 4, and remainder by 4. The model below represents an
+-- (n + 2)-bit machine word by its bits, least significant first, with
+-- `lsl` and `lsr` logical shifts and `lor` and `land` bitwise. A column
+-- below 2^n is an n-bit word whose two extra top bits are zero; with 63-bit
+-- ints and n = 61 that holds for every column up to `max_int lsr 2`,
+-- which `matrix_rows` checks. It proves that `(column lsl 2) lor code`
+-- has the value `pack` gives it, that `lsr 2` returns the column, and
+-- that `land 3` returns the code's bits. It does not show that OCaml's
+-- operators are these bit operations; the conformance test checks the
+-- round trip on a wide row.
+
+open import Agda.Builtin.Bool using (Bool; true; false)
+
+data Word : ℕ → Set where
+  [] : Word zero
+  _∷_ : ∀ {n} → Bool → Word n → Word (suc n)
+
+bit : Bool → ℕ
+bit true = 1
+bit false = 0
+
+value : ∀ {n} → Word n → ℕ
+value [] = 0
+value (b ∷ w) = bit b + (value w + value w)
+
+_∨ᵇ_ _∧ᵇ_ : Bool → Bool → Bool
+true ∨ᵇ b = true
+false ∨ᵇ b = b
+true ∧ᵇ b = b
+false ∧ᵇ b = false
+
+lor land : ∀ {n} → Word n → Word n → Word n
+lor [] [] = []
+lor (a ∷ as) (b ∷ bs) = (a ∨ᵇ b) ∷ lor as bs
+land [] [] = []
+land (a ∷ as) (b ∷ bs) = (a ∧ᵇ b) ∷ land as bs
+
+blank : ∀ n → Word n
+blank zero = []
+blank (suc n) = false ∷ blank n
+
+-- A zero bit on top, and the word without its top bit.
+fill : ∀ {n} → Word n → Word (suc n)
+fill [] = false ∷ []
+fill (b ∷ w) = b ∷ fill w
+
+init : ∀ {n} → Word (suc n) → Word n
+init (b ∷ []) = []
+init (b ∷ (c ∷ w)) = b ∷ init (c ∷ w)
+
+-- Shifts by one: left drops the top bit, right drops the bottom bit.
+lsl1 lsr1 : ∀ {n} → Word (suc n) → Word (suc n)
+lsl1 w = false ∷ init w
+lsr1 (b ∷ w) = fill w
+
+lsl2 lsr2 : ∀ {n} → Word (suc (suc n)) → Word (suc (suc n))
+lsl2 w = lsl1 (lsl1 w)
+lsr2 w = lsr1 (lsr1 w)
+
+-- The mask 3: two low ones.
+three : ∀ n → Word (suc (suc n))
+three n = true ∷ (true ∷ blank n)
+
+-- An order's code as the two low bits of a word.
+code-word : ∀ n → Order → Word (suc (suc n))
+code-word n ⁇ = false ∷ (false ∷ blank n)
+code-word n ≤ = true ∷ (false ∷ blank n)
+code-word n < = false ∷ (true ∷ blank n)
+
+-- `(column lsl 2) lor code` with the column's top two bits zero.
+packed : ∀ {n} → Word n → Order → Word (suc (suc n))
+packed {n} c o = lor (lsl2 (fill (fill c))) (code-word n o)
+
+init-fill : ∀ {n} (w : Word n) → init (fill w) ≡ w
+init-fill [] = refl
+init-fill (b ∷ []) = refl
+init-fill (b ∷ (c ∷ w)) = cong (b ∷_) (init-fill (c ∷ w))
+
+init-cons-fill : ∀ {n} (c : Word n) → init (false ∷ fill c) ≡ false ∷ c
+init-cons-fill [] = refl
+init-cons-fill (b ∷ w) = cong (false ∷_) (init-fill (b ∷ w))
+
+-- Shifting left by two moves the column above two zero bits.
+shifted : ∀ {n} (c : Word n) → lsl2 (fill (fill c)) ≡ false ∷ (false ∷ c)
+shifted c =
+  trans (cong (λ w → false ∷ init (false ∷ w)) (init-fill (fill c)))
+    (cong (false ∷_) (init-cons-fill c))
+
+lor-blank : ∀ {n} (c : Word n) → lor c (blank n) ≡ c
+lor-blank [] = refl
+lor-blank (true ∷ c) = cong (true ∷_) (lor-blank c)
+lor-blank (false ∷ c) = cong (false ∷_) (lor-blank c)
+
+land-blank : ∀ {n} (c : Word n) → land c (blank n) ≡ blank n
+land-blank [] = refl
+land-blank (true ∷ c) = cong (false ∷_) (land-blank c)
+land-blank (false ∷ c) = cong (false ∷_) (land-blank c)
+
+low₀ low₁ : Order → Bool
+low₀ ≤ = true
+low₀ _ = false
+low₁ < = true
+low₁ _ = false
+
+-- The packed word is the code's two bits below the column.
+packed-bits : ∀ {n} (c : Word n) o → packed c o ≡ low₀ o ∷ (low₁ o ∷ c)
+packed-bits {n} c o rewrite shifted c = at o
+  where
+  at : ∀ o → lor (false ∷ (false ∷ c)) (code-word n o) ≡ low₀ o ∷ (low₁ o ∷ c)
+  at ⁇ = cong (λ w → false ∷ (false ∷ w)) (lor-blank c)
+  at ≤ = cong (λ w → true ∷ (false ∷ w)) (lor-blank c)
+  at < = cong (λ w → false ∷ (true ∷ w)) (lor-blank c)
+
+quadruple : ∀ v → (v + v) + (v + v) ≡ v * 4
+quadruple zero = refl
+quadruple (suc v)
+  rewrite +-suc v v | +-suc (v + v) (suc (v + v)) | +-suc (v + v) (v + v)
+        | quadruple v = refl
+
+-- So `(column lsl 2) lor code` is `column * 4 + code`, as `pack` says …
+packed-value : ∀ {n} (c : Word n) o → value (packed c o) ≡ pack (value c) o
+packed-value c o rewrite packed-bits c o = at o
+  where
+  v = value c
+  at : ∀ o → value (low₀ o ∷ (low₁ o ∷ c)) ≡ pack v o
+  at ⁇ = trans (quadruple v) (sym (+-zero (v * 4)))
+  at ≤ = trans (cong suc (quadruple v)) (sym (trans (+-suc (v * 4) 0) (cong suc (+-zero (v * 4)))))
+  at < rewrite +-suc (v + v) (v + v) =
+    trans (cong (λ m → suc (suc m)) (quadruple v))
+      (sym (trans (+-suc (v * 4) 1) (cong suc (trans (+-suc (v * 4) 0) (cong suc (+-zero (v * 4)))))))
+
+fill-value : ∀ {n} (w : Word n) → value (fill w) ≡ value w
+fill-value [] = refl
+fill-value (b ∷ w) rewrite fill-value w = refl
+
+-- … `entry lsr 2` is the column …
+unpacked-column : ∀ {n} (c : Word n) o → value (lsr2 (packed c o)) ≡ value c
+unpacked-column c o rewrite packed-bits c o =
+  trans (fill-value (fill c)) (fill-value c)
+
+-- … and `entry land 3` is the code.
+blank-value : ∀ n → value (blank n) ≡ 0
+blank-value zero = refl
+blank-value (suc n) rewrite blank-value n = refl
+
+∧-true : ∀ b → (b ∧ᵇ true) ≡ b
+∧-true true = refl
+∧-true false = refl
+
+unpacked-order : ∀ {n} (c : Word n) o → land (packed c o) (three n) ≡ code-word n o
+unpacked-order {n} c o rewrite packed-bits c o | land-blank c = at o
+  where
+  at : ∀ o → (low₀ o ∧ᵇ true) ∷ ((low₁ o ∧ᵇ true) ∷ blank n) ≡ code-word n o
+  at ⁇ = refl
+  at ≤ = refl
+  at < = refl
+
+code-word-value : ∀ n o → value (code-word n o) ≡ code o
+code-word-value n ⁇ rewrite blank-value n = refl
+code-word-value n ≤ rewrite blank-value n = refl
+code-word-value n < rewrite blank-value n = refl
