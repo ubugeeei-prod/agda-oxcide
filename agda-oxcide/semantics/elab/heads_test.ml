@@ -656,7 +656,24 @@ instance
       in
       (* [n] is known only from the expected [C 2]. *)
       accepts (mk ^ "ex : C 2\nex = mk 1 (λ ())\n");
-      rejects (mk ^ "ex : C 1\nex = mk 1 (λ ())\n") "not absurd");
+      rejects (mk ^ "ex : C 1\nex = mk 1 (λ ())\n") "not absurd";
+      (* A constructor's operand learns its domain from the result too. *)
+      let fresh =
+        {|
+data _∈_ {A : Set} (a : A) : List A → Set where
+  here : ∀ {as} → a ∈ (a ∷ as)
+data Fresh {A : Set} : List A → Set where
+  none : Fresh []
+  cons : ∀ {x xs} → (x ∈ xs → ⊥) → Fresh xs → Fresh (x ∷ xs)
+|}
+      in
+      accepts
+        (fresh ^ "one : (x : ℕ) → Fresh (x ∷ [])\none x = cons (λ ()) none\n");
+      rejects
+        (fresh
+       ^ "two : (x : ℕ) → Fresh (x ∷ x ∷ [])\n\
+          two x = cons (λ ()) (cons (λ ()) none)\n")
+        "not absurd");
   it "should check a pattern lambda after a later operand solves its domain"
     (fun () ->
       let tree =

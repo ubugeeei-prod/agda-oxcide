@@ -23,3 +23,4 @@ ex22_absurd_lambda	accept	accepted
 ex23_absurd_lambda_braces_and_block	accept	accepted
 ex24_absurd_lambda_extra_arguments	accept	accepted
 ex25_reject_absurd_lambda_inhabited	reject	rejected	ch04_lambda_abstraction/ex25_reject_absurd_lambda_inhabited.agda:13:14: typing: this pattern is not absurd: the constructor false applies
+ex26_absurd_lambda_typed_by_result	accept	accepted
