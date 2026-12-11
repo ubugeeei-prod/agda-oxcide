@@ -1,5 +1,4 @@
-open Agx_cli
-open Cli_io
+module Cli_io = Agx_cli.Cli_io
 
 (* The runtime allocates a fresh byte array for every call. *)
 external create_owned_bytes : int -> bytes @ unique @@ portable
@@ -38,7 +37,7 @@ let rec read_chunks channel limit build buffer =
     input channel buffer 0 (min (Bytes.length buffer) (remaining + 1))
   in
   if length = 0 then Ok (Source.of_string (Build.contents build))
-  else if length > remaining then Error Input_limit
+  else if length > remaining then Error Cli_io.Input_limit
   else (
     Build.append_bytes_slice build buffer ~start:0 ~length;
     read_chunks channel limit build buffer)
@@ -56,7 +55,7 @@ let read_sized channel ~length ~limit =
     (* A file can change after the size was read. *)
     match In_channel.input_char channel with
     | None -> Ok (Source.of_string (publish_bytes bytes))
-    | Some _ when used = limit -> Error Input_limit
+    | Some _ when used = limit -> Error Cli_io.Input_limit
     | Some byte ->
         let build = Build.create ~initial_capacity:(used + 1) ~limit in
         Build.append_bytes_slice build bytes ~start:0 ~length:used;
@@ -91,7 +90,7 @@ let read_import path ~limit =
         (fun () ->
           let stat = Unix.LargeFile.fstat fd in
           if stat.st_kind <> Unix.S_REG then
-            Error (Io_error (path ^ ": expected a regular import file"))
+            Error (Cli_io.Io_error (path ^ ": expected a regular import file"))
           else
             let source =
               if stat.st_size > 0L && stat.st_size <= Int64.of_int limit then
@@ -100,19 +99,20 @@ let read_import path ~limit =
             in
             Result.map Option.some source)
 
-let read : type a. a Cli_io.input -> limit:int -> (a, read_error) result =
+let read : type a. a Cli_io.input -> limit:int -> (a, Cli_io.read_error) result
+    =
  fun input ~limit ->
   try
     match input with
-    | Stdin -> read_channel stdin limit
-    | File path -> read_file path limit
-    | Import path -> read_import path ~limit
+    | Cli_io.Stdin -> read_channel stdin limit
+    | Cli_io.File path -> read_file path limit
+    | Cli_io.Import path -> read_import path ~limit
   with
-  | Sys_error message -> Error (Io_error message)
+  | Sys_error message -> Error (Cli_io.Io_error message)
   | Unix.Unix_error (error, _, path) ->
-      Error (Io_error (path ^ ": " ^ Unix.error_message error))
+      Error (Cli_io.Io_error (path ^ ": " ^ Unix.error_message error))
 
-let channel = function Stdout -> stdout | Stderr -> stderr
+let channel = function Cli_io.Stdout -> stdout | Cli_io.Stderr -> stderr
 
 let read_lsp_frame () =
   match Json_rpc.read_length (fun () -> input_char stdin) with
@@ -141,10 +141,10 @@ let serve_lsp includes =
       includes;
       read =
         (fun path ~limit ->
-          read (Import path) ~limit
+          read (Cli_io.Import path) ~limit
           |> Result.map_error (function
-               | Input_limit -> Check.Import_limit path
-               | Io_error message -> Check.Import_read message));
+               | Cli_io.Input_limit -> Check.Import_limit path
+               | Cli_io.Io_error message -> Check.Import_read message));
     }
   in
   Lsp.run (Lsp.create ~workspace ()) ~files ~next:read_lsp_frame
@@ -223,7 +223,7 @@ let link ~output (object_file : Lower.object_file) =
       Error
         (Printf.sprintf "%s %s: %s" operation path (Unix.error_message error))
 
-let console =
+let console : Cli_io.console =
   {
     write = (fun stream text -> output_string (channel stream) text);
     flush = (fun stream -> Stdlib.flush (channel stream));
@@ -236,4 +236,4 @@ let console =
     link;
   }
 
-let () = exit (Cli.run ~reader:{ read } ~console Sys.argv)
+let () = exit (Agx_cli.Cli.run ~reader:{ read } ~console Sys.argv)

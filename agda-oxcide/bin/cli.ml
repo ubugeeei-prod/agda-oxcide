@@ -1,5 +1,3 @@
-open Cli_io
-
 let ( let* ) = Result.bind
 let ( let+ ) result f = Result.map f result
 
@@ -98,8 +96,8 @@ type failure =
   | Internal of string
 
 let read_failure display = function
-  | Input_limit -> Source_limit display
-  | Io_error message -> Io_failure (display, message)
+  | Cli_io.Input_limit -> Source_limit display
+  | Cli_io.Io_error message -> Io_failure (display, message)
 
 let diagnostic_failure ?(recovered_output = "") display diagnostic =
   Diagnostic { display; diagnostic; recovered_output }
@@ -121,7 +119,7 @@ let resource_failure display message =
 
 let with_source ~read_source ~max_bytes budget path use =
   let display = if path = "-" then "<stdin>" else one_line path in
-  let input = if path = "-" then Stdin else File path in
+  let input = if path = "-" then Cli_io.Stdin else Cli_io.File path in
   let* source =
     read_source input ~limit:(min max_bytes budget.bytes)
     |> Result.map_error (read_failure display)
@@ -139,8 +137,8 @@ let loader ~read_import ~max_bytes ~includes budget path syntax =
       | Ok (Some text) ->
           budget.bytes <- budget.bytes - Source.length text;
           Check.Loaded (candidate, text)
-      | Error Input_limit -> Check.Refused (Import_limit candidate)
-      | Error (Io_error message) -> Check.Refused (Import_read message))
+      | Error Cli_io.Input_limit -> Check.Refused (Import_limit candidate)
+      | Error (Cli_io.Io_error message) -> Check.Refused (Import_read message))
 
 let render_source_diagnostic ~mode ~color ~kind ~status display
     (diagnostic : Check.diagnostic) =
@@ -253,9 +251,9 @@ let check_summary budget display result =
     (Check.declarations result)
 
 let check_file ~cache ~reader ~max_bytes ~includes budget path =
-  with_source ~read_source:reader.read ~max_bytes budget path
+  with_source ~read_source:reader.Cli_io.read ~max_bytes budget path
     (fun ~display source ->
-      let read_import path ~limit = reader.read (Import path) ~limit in
+      let read_import path ~limit = reader.read (Cli_io.Import path) ~limit in
       let+ result =
         check_source ~cache:(Concurrent cache) ~read_import ~max_bytes ~includes
           budget ~path ~display source
@@ -266,8 +264,8 @@ let step_budget = 100_000_000
 let byte_budget = 64 * 1024 * 1024
 
 let write_stdout text =
-  write Stdout text;
-  Cli_io.flush Stdout
+  Cli_io.write Cli_io.Stdout text;
+  Cli_io.flush Cli_io.Stdout
 
 let publish_stdout text =
   write_stdout text;
@@ -306,8 +304,8 @@ let format_failure ~mode ~color failure =
 let write_failure { status; out; err } =
   if out <> "" then write_stdout out;
   if err <> "" then (
-    write Stderr err;
-    Cli_io.flush Stderr);
+    Cli_io.write Cli_io.Stderr err;
+    Cli_io.flush Cli_io.Stderr);
   status
 
 (* Keep source and budget ownership on each worker. Return bounded diagnostic
@@ -419,7 +417,7 @@ let lint_source ~mode ~color ~display ~source tokens =
               };
             ]
       in
-      write Stderr
+      Cli_io.write Cli_io.Stderr
         (Diag.render ~color mode
            {
              severity = Warning;
@@ -432,9 +430,9 @@ let lint_source ~mode ~color ~display ~source tokens =
            }))
     result.diagnostics;
   if result.omitted <> 0 then (
-    write Stderr
+    Cli_io.write Cli_io.Stderr
       (Printf.sprintf "%s: %d more diagnostics omitted\n" display result.omitted);
-    Cli_io.flush Stderr);
+    Cli_io.flush Cli_io.Stderr);
   if Lint.clean result then Ok () else Error Lint_findings
 
 let parse_request mode arguments =
@@ -590,17 +588,18 @@ let execute ~reader
     { command; max_bytes; max_steps; includes; diagnostic_mode; color } =
   let color =
     match color with
-    | Auto -> stderr_is_terminal ()
+    | Auto -> Cli_io.stderr_is_terminal ()
     | Always -> true
     | Never -> false
   in
   let budget = { steps = max_steps; bytes = byte_budget } in
-  let read_import path ~limit = read (Import path) ~limit in
+  let read_import path ~limit = Cli_io.read (Cli_io.Import path) ~limit in
   let check ~path ~display =
     check_source ~read_import ~max_bytes ~includes budget ~path ~display
   in
   let process run path =
-    with_source ~read_source:read ~max_bytes budget path (fun ~display source ->
+    with_source ~read_source:Cli_io.read ~max_bytes budget path
+      (fun ~display source ->
         try run ~path ~display source
         with Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
           Error (Tooling_limit display))
@@ -621,7 +620,7 @@ let execute ~reader
     if check then
       if Fmt.plan tokens = [] then Ok () else Error (Needs_formatting display)
     else (
-      write Stdout (Fmt.render tokens);
+      Cli_io.write Cli_io.Stdout (Fmt.render tokens);
       Ok ())
   in
   let finish result =
@@ -724,7 +723,7 @@ let execute ~reader
       process_native
         ~produce:(Lower.object_file ~max_bytes:object_byte_limit)
         ~publish:(fun object_file ->
-          link ~output object_file
+          Cli_io.link ~output object_file
           |> Result.map_error (fun message ->
                  Io_failure (one_line output, message)))
         file
@@ -748,20 +747,20 @@ let main ~reader arguments =
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
   | [ _; "--version" ] -> print_line "agx (development)"
   | _ :: "build" :: "object" :: _ ->
-      use_binary_streams ();
+      Cli_io.use_binary_streams ();
       parse_request Building_object
         (Array.sub arguments 2 (Array.length arguments - 2))
       |> execute ~reader
   | [ _; "build"; ("--help" | "-h") ] ->
       print_line (build_usage ^ "\n\n" ^ object_usage)
   | _ :: (("run" | "build") as command) :: _ ->
-      use_binary_streams ();
+      Cli_io.use_binary_streams ();
       let mode = if command = "run" then Running else Building in
       parse_request mode (Array.sub arguments 1 (Array.length arguments - 1))
       |> execute ~reader
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
   | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->
-      use_binary_streams ();
+      Cli_io.use_binary_streams ();
       let stage =
         match stage with "lossless" -> Lossless | "hir" -> Hir | _ -> Clif
       in
@@ -784,8 +783,8 @@ let main ~reader arguments =
         ]
         (fun _ -> raise (Arg.Bad "lsp expects options only"))
         "Usage: agx lsp [--include DIR]...";
-      use_binary_streams ();
-      serve_lsp (List.rev !includes)
+      Cli_io.use_binary_streams ();
+      Cli_io.serve_lsp (List.rev !includes)
   | _ :: (("check" | "fmt" | "lint" | "prove") as command) :: _ ->
       let mode =
         match command with
@@ -799,12 +798,12 @@ let main ~reader arguments =
   | _ -> raise (Arg.Bad usage)
 
 let run ~reader ~console arguments =
-  handle ~reader ~console (fun () ->
+  Cli_io.handle ~reader ~console (fun () ->
       let result =
         match main ~reader arguments with
         | status -> Ok status
         | exception Arg.Help message ->
-            write Stdout message;
+            Cli_io.write Cli_io.Stdout message;
             Ok 0
         | exception Arg.Bad message -> Error (Usage message)
         | exception Sys_error message -> Error (Io_failure ("agx", message))
