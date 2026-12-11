@@ -4,18 +4,12 @@ let describe, equal_string, require = Test.(describe, equal_string, require)
    rejects; [./x oracle] confirms the upstream error named in each header.
    agx must reject every module too, and its compact diagnostics are
    snapshotted per category. *)
-let reject executable path =
+let reject ?(includes = []) executable path =
   let result =
     Exec.run ~timeout:60. ~max_output:1_048_576
-      [
-        executable;
-        "check";
-        "--diagnostics";
-        "compact";
-        "--color";
-        "never";
-        path;
-      ]
+      ([ executable; "check"; "--diagnostics"; "compact"; "--color"; "never" ]
+      @ List.concat_map (fun directory -> [ "--include"; directory ]) includes
+      @ [ path ])
   in
   require
     (result.status = Exec.Exited 1)
@@ -47,12 +41,14 @@ let owned executable =
             (String.concat "" diagnostics)))
     (sorted root)
 
-let upstream executable path expected =
+let upstream executable root path expected =
   describe "rejected upstream fixtures" @@ fun it ->
   it
     ("should reject " ^ Filename.basename path ^ " for its expected reason")
     (fun () ->
-      let diagnostic = reject executable path in
+      let diagnostic =
+        reject ~includes:[ Filename.concat root "Fail"; root ] executable path
+      in
       let first_line =
         match String.index_opt diagnostic '\n' with
         | Some index -> String.sub diagnostic 0 index
@@ -67,6 +63,6 @@ let upstream executable path expected =
 let () =
   match Sys.argv with
   | [| _; executable |] -> owned (Exec.absolute executable)
-  | [| _; executable; path; expected |] ->
-      upstream (Exec.absolute executable) path expected
+  | [| _; executable; root; path; expected |] ->
+      upstream (Exec.absolute executable) root path expected
   | _ -> Test.fail "expected the checker executable and optional upstream case"

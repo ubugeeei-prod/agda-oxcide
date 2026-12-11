@@ -1016,12 +1016,25 @@ type upstream_rejection = {
   file : string;
   agda_error : string;
   agx_reason : string;
+  dependencies : string list;
 }
 
-let upstream_fail_directory = "git/agda/test/Fail"
+let upstream_test_directory = "git/agda/test"
 let upstream_rejected_manifest = ".x/fixtures/upstream_rejected.tsv"
 
 let upstream_rejections () =
+  let valid_component component =
+    component <> "" && component <> "." && component <> ".."
+    && String.for_all
+         (function
+           | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-' | '.' -> true
+           | _ -> false)
+         component
+  in
+  let valid_path path =
+    suffix ".agda" path
+    && List.for_all valid_component (String.split_on_char '/' path)
+  in
   let seen = Hashtbl.create 32 in
   let cases =
     String.split_on_char '\n' (read_file upstream_rejected_manifest)
@@ -1035,26 +1048,32 @@ let upstream_rejections () =
              None
            else
              match String.split_on_char '\t' line with
-             | [ file; agda_error; agx_reason ]
-               when suffix ".agda" file
-                    && String.for_all
-                         (function
-                           | 'a' .. 'z'
-                           | 'A' .. 'Z'
-                           | '0' .. '9'
-                           | '_' | '-' | '.' ->
-                               true
-                           | _ -> false)
-                         file
+             | file :: agda_error :: agx_reason :: rest
+               when valid_component file && suffix ".agda" file
                     && String.trim agda_error <> ""
                     && String.trim agx_reason <> "" ->
+                 let dependencies =
+                   match rest with
+                   | [] -> []
+                   | [ paths ] -> String.split_on_char ',' paths
+                   | _ -> invalid "expected at most one dependency column"
+                 in
+                 if not (List.for_all valid_path dependencies) then
+                   invalid
+                     "expected relative Agda paths in the dependency column";
+                 if
+                   List.mem ("Fail/" ^ file) dependencies
+                   || List.length dependencies
+                      <> List.length
+                           (List.sort_uniq String.compare dependencies)
+                 then invalid "duplicate source or dependency";
                  if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
                  Hashtbl.add seen file ();
-                 Some { file; agda_error; agx_reason }
+                 Some { file; agda_error; agx_reason; dependencies }
              | _ ->
                  invalid
-                   "expected an upstream filename, an Agda error code and an \
-                    agx diagnostic fragment")
+                   "expected an upstream filename, an Agda error code, an agx \
+                    diagnostic fragment and optional dependencies")
     |> List.filter_map Fun.id
   in
   if cases = [] then fail (upstream_rejected_manifest ^ " has no cases");
@@ -1063,34 +1082,52 @@ let upstream_rejections () =
 let upstream_rejected_rules () =
   List.iter
     (fun case ->
+      let dependencies =
+        List.map
+          (fun path -> "../" ^ upstream_test_directory ^ "/" ^ path)
+          case.dependencies
+        |> String.concat " "
+      in
       Printf.printf
         "(rule\n\
         \ (alias runtest)\n\
-        \ (deps (sandbox always))\n\
+        \ (deps (sandbox always) %s)\n\
         \ (action\n\
         \  (run %%{exe:../rejected_test.exe} \
          %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
-        \   %%{dep:../%s/%s}\n\
+        \   ../%s\n\
+        \   %%{dep:../%s/Fail/%s}\n\
         \   %S)))\n\n"
-        upstream_fail_directory case.file case.agx_reason)
+        dependencies upstream_test_directory upstream_test_directory case.file
+        case.agx_reason)
     (upstream_rejections ())
 
 let check_upstream_rejections agda ~version =
   let cases = upstream_rejections () in
-  Exec.with_directory (fun directory ->
-      List.iter
-        (fun case ->
-          let source =
-            Filename.concat
-              (Filename.concat ".x/fixtures" upstream_fail_directory)
-              case.file
+  let root = Filename.concat ".x/fixtures" upstream_test_directory in
+  List.iter
+    (fun case ->
+      Exec.with_directory (fun directory ->
+          let copy path =
+            let destination = Filename.concat directory path in
+            make_directory (Filename.dirname destination);
+            Out_channel.with_open_bin destination (fun channel ->
+                output_string channel (read_file (Filename.concat root path)))
           in
-          let copy = Filename.concat directory case.file in
-          Out_channel.with_open_bin copy (fun channel ->
-              output_string channel (read_file source));
+          let path = "Fail/" ^ case.file in
+          List.iter copy (path :: case.dependencies);
+          let source = Unix.realpath (Filename.concat directory path) in
           let result =
             Exec.run ~timeout:60. ~max_output:1_048_576
-              [ agda; "--no-libraries"; "-i"; directory; copy ]
+              [
+                agda;
+                "--no-libraries";
+                "-i";
+                Filename.concat directory "Fail";
+                "-i";
+                directory;
+                source;
+              ]
           in
           let output = result.stdout ^ result.stderr in
           let expected = "error: [" ^ case.agda_error ^ "]" in
@@ -1101,14 +1138,17 @@ let check_upstream_rejections agda ~version =
           in
           let matches =
             match first_error with
-            | Some line -> contains line expected
+            | Some line ->
+                String.starts_with ~prefix:(source ^ ":") line
+                && contains line expected
             | None -> false
           in
           if result.status <> Exec.Exited 42 || not matches then
             fail
-              (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" source
-                 expected output))
-        cases);
+              (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s"
+                 (Filename.concat root path)
+                 expected output)))
+    cases;
   Printf.printf
     "oracle: %d upstream modules rejected with the expected errors by Agda %s\n\
      %!"

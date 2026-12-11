@@ -145,6 +145,41 @@ let () =
               ignore
                 (run_with_exit 1
                    [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
+      it "should declare each upstream rejection dependency as a Dune input"
+        (fun () ->
+          Exec.with_directory (fun directory ->
+              Exec.in_directory directory (fun () ->
+                  Unix.mkdir ".x" 0o700;
+                  Unix.mkdir ".x/fixtures" 0o700;
+                  let write dependencies =
+                    Out_channel.with_open_bin
+                      ".x/fixtures/upstream_rejected.tsv" (fun channel ->
+                        Printf.fprintf channel
+                          "Subject.agda\tUnequalTerms\ttyping: mismatch\t%s\n"
+                          dependencies)
+                  in
+                  let generate code =
+                    run_with_exit code [ "upstream-rejected-rules" ]
+                  in
+                  write "Common/Base.agda,Fail/Imports/Helper.agda";
+                  let result = generate 0 in
+                  require
+                    (contains result.stdout
+                       "(deps (sandbox always) \
+                        ../git/agda/test/Common/Base.agda \
+                        ../git/agda/test/Fail/Imports/Helper.agda)")
+                    result.stdout;
+                  List.iter
+                    (fun (dependencies, expected) ->
+                      write dependencies;
+                      let result = generate 1 in
+                      require (contains result.stderr expected) result.stderr)
+                    [
+                      ("../Other.agda", "expected relative Agda paths");
+                      ("Fail/Subject.agda", "duplicate source or dependency");
+                      ( "Common/Base.agda,Common/Base.agda",
+                        "duplicate source or dependency" );
+                    ])));
       it "should allow process handles only at the production root" (fun () ->
           with_specifications (fun _ ->
               Unix.mkdir "lib" 0o700;

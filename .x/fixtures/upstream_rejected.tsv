@@ -1,4 +1,5 @@
 # File in Agda's test/Fail directory, upstream error code, agx diagnostic fragment.
+# Optional fourth column: comma-separated supporting files relative to Agda's test directory.
 
 # Coverage and indexed splitting
 AbsentRHSRequiresAbsurdPattern.agda	AbsentRHSRequiresAbsurdPattern	typing: this clause has no right-hand side and no absurd pattern
@@ -46,3 +47,28 @@ SafeFlagPostulate.agda	SafeFlagPostulate	typing: postulates are not allowed with
 BuiltinFlatBadType.agda	UnequalTerms	typing: the builtin FLAT does not have the type Agda gives it
 BuiltinInfinityBadType.agda	UnequalSorts	typing: the builtin INFINITY does not have the type Agda gives it
 BuiltinSharpBadType.agda	UnequalTerms	typing: the builtin SHARP does not have the type Agda gives it
+
+# Cases that import supporting test modules
+AbstractTypeProjectionLike.agda	UnequalTerms	typing: true ≡ true !=< true ≡ false	Common/Bool.agda,Common/Equality.agda,Common/Level.agda
+AbsurdPatternNotUnused.agda	UnequalTerms	typing: abort Bool x ≡ abort Bool x !=< abort Bool x ≡ abort Bool y	Common/Equality.agda,Common/Level.agda
+ClashingImport.agda	ClashingDefinition	typing: duplicate definition of A: the module already exports that name	Fail/Imports/A.agda
+CoinductionAndUnivalence.agda	TerminationIssue	typing: termination checking failed for loop: a recursive call does not decrease any argument	Common/Coinduction.agda,Common/Equality.agda,Common/Level.agda
+CoinductiveBuiltinList.agda	UnequalTerms	typing: LIST needs [] : List A and _∷_ : A → List A → List A	Common/Coinduction.agda
+CoinductiveBuiltinNatural.agda	UnequalTerms	typing: NATURAL needs zero and successor constructors of a datatype in Set	Common/Coinduction.agda
+CopatternNonterminating.agda	TerminationIssue	typing: termination checking failed for illdefined-head: a recursive call does not decrease any argument	Common/Equality.agda,Common/Level.agda
+CopatternsSplitErrorWithUnboundDBIndex.agda	CannotEliminateWithProjection	typing: the projection fst applies to test after its 2 explicit arguments, but 0 are matched here	Common/Level.agda
+FakeProjectionsDoNotPreserveGuardedness.agda	TerminationIssue	typing: termination checking failed for repeat: a recursive call does not decrease any argument	Common/Coinduction.agda,Common/Level.agda
+IllegalUseOfIrrelevantDeclaration.agda	DefinitionIsIrrelevant	typing: irrelevant is declared irrelevant, so it cannot be used here	Common/Irrelevance.agda,Common/Level.agda
+IrrelevantRecordField.agda	VariableIsIrrelevant	typing: a is irrelevant, so it cannot be used in a relevant position	Common/Irrelevance.agda,Common/Level.agda
+Issue1052.agda	TerminationIssue	typing: termination checking failed for bad: a recursive call does not decrease any argument	Common/Equality.agda,Common/Level.agda
+Issue1295.agda	RepeatedVariablesInPattern	typing: the parameter x is used twice	Common/Level.agda,Common/Product.agda
+Issue1342.agda	WithOnFreeVariable	typing: cannot with on a variable bound outside this definition	Common/Equality.agda,Common/Level.agda
+Issue1384.agda	CoverageIssue	typing: incomplete pattern matching: no clause covers (I)	Common/Bool.agda,Common/Equality.agda,Common/Level.agda
+Issue1635.agda	UnequalTerms	typing: x ≡ x !=< x ≡ foo	Common/Equality.agda,Common/Level.agda,Fail/A/Issue1635.agda
+Issue203.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit in the universe of its datatype	Common/Level.agda
+Issue216.agda	UnequalSorts	typing: Set (lsuc i) !=< Set i	Common/Level.agda
+Issue2408-error.agda	UnequalSorts	typing: Set (lsuc (l _)) !=< Set₁	Fail/Issue2408/LevelDependentOnIrrelevant.agda
+Issue4267a.agda	NoKnownRecordWithSuchFields	typing: no record in scope has the written fields	Fail/Issue4267/M.agda
+Issue464.agda	NotStrictlyPositive	typing: U is not strictly positive, because it occurs in an argument of ⟦_⟧ not known to be strictly positive	Common/Level.agda
+Issue555c.agda	ConstructorDoesNotFitInData	typing: a field does not fit in the universe of its record	Common/Level.agda
+Issue738.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor mkb applies: λ x → a ≟ λ x → b	Common/Equality.agda,Common/Level.agda
