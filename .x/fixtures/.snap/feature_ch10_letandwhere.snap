@@ -1,5 +1,5 @@
 ex01_letbound_function	accept	accepted
-ex02_reject_recursive_letbinding	reject	rejected	ch10_letandwhere/ex02_reject_recursive_letbinding.agda:13:9: typing: termination checking failed for loop: a recursive call does not decrease any argument
+ex02_reject_recursive_letbinding	reject	rejected	ch10_letandwhere/ex02_reject_recursive_letbinding.agda:13:18: typing: not in scope: loop
 ex03_reject_letbinding_datatype_match	reject	rejected	ch10_letandwhere/ex03_reject_letbinding_datatype_match.agda:13:9: typing: not a valid let binding
 ex04_letbound_recordtype_match	accept	accepted
 ex05_sequential_letbindings	accept	accepted
@@ -22,3 +22,4 @@ ex21_unsigned_local_definitions	accept	accepted
 ex22_several_local_definitions	accept	accepted
 ex23_combining_letexpression_whereblock	accept	accepted
 ex24_reject_letbound_datatype_match	reject	rejected	ch10_letandwhere/ex24_reject_letbound_datatype_match.agda:17:18: typing: a let-bound function can match only on a record constructor
+ex25_letbound_function_outer_name	accept	accepted

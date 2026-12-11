@@ -848,6 +848,8 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   let declared = e.declared in
   let private_ = e.private_ in
   let scoped_instances = e.scoped_instances in
+  let let_outer = e.let_outer in
+  if shadowing then e.let_outer <- scope;
   e.pending <- [];
   e.defined <- [];
   e.declared <- Spellings.of_list [];
@@ -860,6 +862,7 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   | [] -> ());
   e.shadowing <- outer;
   e.defer_local_types <- defer_local_types;
+  e.let_outer <- let_outer;
   let result = continue inner in
   e.nesting <- e.nesting - 1;
   e.scope <- scope;

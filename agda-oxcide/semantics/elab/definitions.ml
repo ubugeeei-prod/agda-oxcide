@@ -409,6 +409,15 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           (match function_of e name with
           | Some id ->
               if e.shadowing then let_function e ctx head mine;
+              (* A let is not recursive: as Agda's [letToAbstract] unbinds
+                 it, a let-bound function's own name stands in its clauses
+                 for what it stood for around the let. *)
+              let own = e.scope in
+              if e.shadowing then
+                e.scope <-
+                  (match Scope.find e.let_outer name with
+                  | Some entry -> Scope.add own name entry
+                  | None -> Scope.remove own name);
               (* Like upstream, the clauses of an irrelevant definition
                  can use irrelevant definitions; irrelevant variables stay
                  unusable without --irrelevant-projections. *)
@@ -419,6 +428,10 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                 (fun () ->
                   checking_body e id (fun () ->
                       define_group e ctx id name head mine));
+              (if e.shadowing then
+                 match Scope.find own name with
+                 | Some entry -> e.scope <- Scope.add e.scope name entry
+                 | None -> ());
               if name = "_" then on_anonymous head id
           | None ->
               if Spellings.mem name e.declared then

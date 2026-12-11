@@ -595,7 +595,17 @@ e = pair {_} 1 2
         (boxed "record Box : Set where\n  constructor box\n  field unbox : ℕ\n");
       rejects
         "a : ℕ → ℕ\na m = let f : ℕ → ℕ\n          f .m = m\n      in f m\n"
-        "not a valid let binding");
+        "not a valid let binding";
+      (* A let is not recursive: its own name means what it meant around
+         the let. *)
+      let shadowed body =
+        "g : ℕ → ℕ\ng x = x\nh : ℕ → ℕ\nh y = let g : ℕ → ℕ\n          g z = "
+        ^ body ^ "\n      in g y\n"
+      in
+      accepts (shadowed "g (suc z)");
+      rejects
+        "h : ℕ → ℕ\nh y = let k : ℕ → ℕ\n          k z = k z\n      in k y\n"
+        "not in scope: k");
   it "should check explicit instance arguments" (fun () ->
       accepts
         {|

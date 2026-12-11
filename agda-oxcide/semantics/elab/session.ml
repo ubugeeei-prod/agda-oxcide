@@ -378,6 +378,9 @@ type state = {
   mutable positivity_hold : int;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;
+  (* The scope around the innermost let block: a let-bound function sees
+     there, not itself, what its own name stands for. *)
+  mutable let_outer : entity Scope.t;
   (* While the function types of a signature are formed: the sort of the
      whole type is not asked for, only that it is a type. *)
   mutable sorts_unused : bool;

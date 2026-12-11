@@ -357,6 +357,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       positivity_group = [];
       positivity_hold = 0;
       shadowing = false;
+      let_outer = Scope.empty ();
       sorts_unused = false;
       generalizing = None;
       first_tokens = [||];
