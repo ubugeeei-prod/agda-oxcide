@@ -50,24 +50,22 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 668 check.
-Each failure is recorded at its first diagnostic, including those that come
-from imports. These are the largest groups by diagnostic location.
+The 2026-12-11 audit at `8ef6d7b` checked 691 of the 1,187 modules under
+`src` of the pinned standard library. Each failure is recorded at its first
+diagnostic, including those that come from imports. [Raw outcomes](../.x/bench/history/2026_12_11_fixture_compatibility/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 60 | an implicit argument remains unsolved at line 92 | `Data.List.Relation.Unary.Any.Properties` |
-| 46 | `Agda.Builtin.Size` | `Size` |
-| 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 60 | an implicit argument remains unsolved at line 690 | `Data.List.Relation.Unary.Any.Properties` |
+| 46 | missing `Agda.Builtin.Size` | `Size` |
+| 41 | missing `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
-| 27 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
-| 22 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
-| 19 | elaboration stops in the cast equality proof at line 75 | `Data.Vec.Relation.Binary.Equality.Cast` |
+| 18 | an implicit argument remains unsolved at line 99 | `Data.Vec.Properties` |
 | 15 | the remaining type is not a function at line 93 | `Relation.Binary.Construct.Closure.Reflexive.Properties` |
-| 13 | `Agda.Builtin.Word` | `Data.Word64.Base` |
-| 13 | termination checking fails for `map+` at line 130 | `Data.List.Kleene.Base` |
-| 11 | a proof term fails to check at line 586 | `Data.Integer.Properties` |
+| 15 | an implicit argument remains unsolved at line 586 | `Data.Integer.Properties` |
+| 13 | missing `Agda.Builtin.Word` | `Data.Word64.Base` |
+| 9 | clauses differ in argument count at line 29 | `Data.Nat.Show` |
+| 9 | missing `Agda.Builtin.IO` | `IO.Primitive.Core` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, input and output, and
