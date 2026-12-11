@@ -46,8 +46,8 @@ These counts come from `agx check` at `dd5fbe1` against the pinned fixtures.
 [Run](.x/bench/history/2026_12_11_fixture_compatibility_dd5fbe1/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
 
-Native test coverage at `004a22c`: 96.18% of lines and 90.59% of branch
-outcomes. [Run](.x/bench/history/2026_12_11_branch_coverage_004a22c/README.md)
+Native test coverage at `3a3ffeb`: 96.17% of lines and 90.54% of branch
+outcomes. [Run](.x/bench/history/2026_12_12_branch_coverage_3a3ffeb9/README.md)
 
 Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 
