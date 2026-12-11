@@ -99,6 +99,25 @@ let () =
           (not (Static_map.mem table (Printf.sprintf "k%d" size)))
           "false hit"
       done);
+  it "should keep masked buckets and shifted slots below their table sizes"
+    (fun () ->
+      (* Conformance with `masked-below` and `shifted-below` in
+         static_map.agda, at every width whose size is a positive int. *)
+      let words =
+        [ 0; 1; -1; 2; -2; min_int; max_int; 0x5555_5555_5555_5555 ]
+        @ List.init 63 (fun shift -> 1 lsl shift)
+        @ List.init 63 (fun shift -> -1 lsl shift)
+      in
+      for width = 0 to Sys.int_size - 2 do
+        let size = 1 lsl width in
+        List.iter
+          (fun word ->
+            let bucket = word land (size - 1) in
+            let slot = word lsr (Sys.int_size - width) in
+            require (0 <= bucket && bucket < size) "bucket outside the table";
+            require (0 <= slot && slot < size) "slot outside the table")
+          words
+      done);
   it "should reject duplicates independently of their values" (fun () ->
       assert_eq ~expected:(Error (Static_map.Duplicate "same"))
         (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |]);

@@ -544,3 +544,175 @@ serial-seek-agrees slot entries keys serial stamps (displacement ∷ rest) stamp
     λ index → ≡-≤ (cong (λ result → trail result index) (sym run))
       (serial-stamped slot displacement entries (suc serial) stamps keys
         (lift serial stamps stamped) index)
+
+------------------------------------------------------------------------
+-- Masked and shifted words stay inside the tables
+
+-- `find_slice` reads `buckets` and `slots` with an unchecked `get`. The
+-- bucket is `mixed land (Iarray.length buckets - 1)`, where the length is
+-- `1 lsl k`, and a displaced slot is `Hash.int … lsr slot_shift`, where
+-- `slot_shift = Sys.int_size - slot_bits` and `slots` has `1 lsl slot_bits`
+-- entries. The model is a machine word as its bits, least significant
+-- first, whatever its sign, with `land` bitwise and `lsr` a logical shift.
+-- It proves that masking with k low ones gives a value below 2^k, that a
+-- mask of k low ones is 2^k - 1, and that shifting an n-bit word right by
+-- n - b gives a value below 2^b. It does not model the hash functions or
+-- show that OCaml's operators are these bit operations; the conformance
+-- test checks the bounds on edge words at every width.
+
+data Word : Nat → Set where
+  [] : Word zero
+  _∷_ : ∀ {n} → Bool → Word n → Word (suc n)
+
+open import Agda.Builtin.Nat using (_+_) renaming (_-_ to _∸_)
+
+bit : Bool → Nat
+bit true = 1
+bit false = 0
+
+word-value : ∀ {n} → Word n → Nat
+word-value [] = 0
+word-value (b ∷ w) = bit b + (word-value w + word-value w)
+
+pow2 : Nat → Nat
+pow2 zero = 1
+pow2 (suc n) = pow2 n + pow2 n
+
+infix 4 _<_
+_<_ : Nat → Nat → Set
+m < n = suc m ≤ n
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong suc (+-zero m)
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n below = z≤n
+≤-trans (s≤s below) (s≤s above) = s≤s (≤-trans below above)
+
++-mono : ∀ {a b c d} → a ≤ b → c ≤ d → a + c ≤ b + d
++-mono {zero} {b} z≤n other = ≤-trans other (≤-plus b)
+  where
+  ≤-plus : ∀ b {d} → d ≤ b + d
+  ≤-plus zero = ≤-refl _
+  ≤-plus (suc b) = ≤-step (≤-plus b)
++-mono (s≤s one) other = s≤s (+-mono one other)
+
+-- One more bit doubles the range.
+doubled : ∀ b v p → v < p → bit b + (v + v) < p + p
+doubled false v p below =
+  ≤-trans (≤-step (≤-refl (suc (v + v))))
+    (≡-≤ (cong suc (sym (+-suc v v))) (+-mono below below))
+doubled true v p below =
+  ≡-≤ (cong suc (sym (+-suc v v))) (+-mono below below)
+
+-- Every n-bit word is below 2^n.
+word-below : ∀ {n} (w : Word n) → word-value w < pow2 n
+word-below [] = s≤s z≤n
+word-below (b ∷ w) = doubled b (word-value w) _ (word-below w)
+
+land : ∀ {n} → Word n → Word n → Word n
+land [] [] = []
+land (a ∷ as) (b ∷ bs) = (a ∧ b) ∷ land as bs
+
+-- k low ones in an n-bit word.
+ones : (k n : Nat) → Word n
+ones k zero = []
+ones zero (suc n) = false ∷ ones zero n
+ones (suc k) (suc n) = true ∷ ones k n
+
+∧-true : ∀ b → (b ∧ true) ≡ b
+∧-true true = refl
+∧-true false = refl
+
+zeros : ∀ {n} (w : Word n) → word-value (land w (ones zero n)) ≡ 0
+zeros [] = refl
+zeros (true ∷ w) rewrite zeros w = refl
+zeros (false ∷ w) rewrite zeros w = refl
+
+-- `x land (2^k - 1)` is below 2^k: the bucket index is inside `buckets`.
+masked-below : ∀ k {n} (w : Word n) → k ≤ n →
+  word-value (land w (ones k n)) < pow2 k
+masked-below zero w fits = ≡-≤ (cong suc (zeros w)) (≤-refl 1)
+masked-below (suc k) (b ∷ w) (s≤s fits) rewrite ∧-true b =
+  doubled b _ (pow2 k) (masked-below k w fits)
+
+-- The mask `Iarray.length buckets - 1` with length 2^k is k low ones.
+ones-value : ∀ k n → k ≤ n → suc (word-value (ones k n)) ≡ pow2 k
+ones-value zero n fits = cong suc (no-ones n)
+  where
+  no-ones : ∀ n → word-value (ones zero n) ≡ 0
+  no-ones zero = refl
+  no-ones (suc n) rewrite no-ones n = refl
+ones-value (suc k) (suc n) (s≤s fits) =
+  trans (cong suc (sym (+-suc v v))) (cong (λ p → p + p) (ones-value k n fits))
+  where
+  v = word-value (ones k n)
+
+-- Logical shift right by one: drop the low bit, fill the top with zero.
+fill : ∀ {n} → Word n → Word (suc n)
+fill [] = false ∷ []
+fill (b ∷ w) = b ∷ fill w
+
+shift : ∀ {n} → Word n → Word n
+shift [] = []
+shift (b ∷ w) = fill w
+
+lsr : ∀ {n} → Nat → Word n → Word n
+lsr zero w = w
+lsr (suc s) w = lsr s (shift w)
+
+-- The value of the bits from position s up.
+above : ∀ {n} → Nat → Word n → Nat
+above zero w = word-value w
+above (suc s) [] = 0
+above (suc s) (b ∷ w) = above s w
+
+above-below : ∀ {n} s (w : Word n) → above s w < pow2 (n ∸ s)
+above-below zero w = word-below w
+above-below (suc s) [] = s≤s z≤n
+above-below (suc s) (b ∷ w) = above-below s w
+
+fill-value : ∀ {n} (w : Word n) → word-value (fill w) ≡ word-value w
+fill-value [] = refl
+fill-value (b ∷ w) rewrite fill-value w = refl
+
+above-empty : ∀ s → above s [] ≡ 0
+above-empty zero = refl
+above-empty (suc s) = refl
+
+above-fill : ∀ {n} s (w : Word n) → above s (fill w) ≡ above s w
+above-fill zero w = fill-value w
+above-fill (suc s) [] = above-empty s
+above-fill (suc s) (b ∷ w) = above-fill s w
+
+lsr-above : ∀ {n} s (w : Word n) → word-value (lsr s w) ≡ above s w
+lsr-above zero w = refl
+lsr-above (suc s) [] = trans (lsr-above s []) (above-empty s)
+lsr-above (suc s) (b ∷ w) = trans (lsr-above s (fill w)) (above-fill s w)
+
+∸-∸ : ∀ n b → b ≤ n → n ∸ (n ∸ b) ≡ b
+∸-∸ n zero z≤n = n∸n n
+  where
+  n∸n : ∀ n → n ∸ n ≡ 0
+  n∸n zero = refl
+  n∸n (suc n) = n∸n n
+∸-∸ (suc n) (suc b) (s≤s fits) = trans (∸-suc n (n ∸ b) (∸-≤ n b)) (cong suc (∸-∸ n b fits))
+  where
+  ∸-≤ : ∀ n b → n ∸ b ≤ n
+  ∸-≤ n zero = ≤-refl n
+  ∸-≤ zero (suc b) = z≤n
+  ∸-≤ (suc n) (suc b) = ≤-step (∸-≤ n b)
+  ∸-suc : ∀ n m → m ≤ n → suc n ∸ m ≡ suc (n ∸ m)
+  ∸-suc n zero below = refl
+  ∸-suc (suc n) (suc m) (s≤s below) = ∸-suc n m below
+
+-- `x lsr (int_size - b)` is below 2^b: the slot index is inside `slots`.
+shifted-below : ∀ {n} (w : Word n) b → b ≤ n → word-value (lsr (n ∸ b) w) < pow2 b
+shifted-below {n} w b fits =
+  ≡-≤ (cong suc (lsr-above (n ∸ b) w))
+    (≤-trans (above-below (n ∸ b) w) (≡-≤ (cong pow2 (∸-∸ n b fits)) (≤-refl _)))
