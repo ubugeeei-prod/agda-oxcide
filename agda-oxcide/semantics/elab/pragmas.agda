@@ -154,3 +154,335 @@ binding-keeps-answers builtin target scope other earlier fresh old =
 
 -- Pragmas that change what is checked, such as TERMINATING, are rejected by
 -- the implementation; that is covered by the executable cases.
+
+------------------------------------------------------------------------
+-- Builtin datatype shapes
+
+-- `bind_builtin` in `pragmas.ml` checks a datatype bound to NATURAL, BOOL,
+-- LIST, or MAYBE in the same way. The datatype must not be a record and
+-- must have exactly two constructors. They are ordered by their numbers of
+-- fields, keeping the declared order on a tie, and the first gets the first
+-- role. The datatype's own type and each constructor's fields must then
+-- have the role's shape. UNIT needs a record in Set with no fields.
+--
+-- The model abstracts a datatype to its own type (`Former`) and the fields
+-- of each constructor (`Field`): the datatype itself, the element type of a
+-- container, or another type. `two` decides a two-role builtin as
+-- `pragmas.ml` does. `Fills` states Agda's rule without an order: the
+-- constructors fill the two roles, as declared or swapped. The section
+-- proves:
+--
+-- * `two-sound`: an accepted datatype fills the roles in the order given.
+-- * `two-complete`: when the first role has fewer fields than the second,
+--   as for NATURAL, LIST, and MAYBE, every datatype that fills the roles in
+--   either order is accepted with that order. So the declared order of the
+--   constructors never changes the verdict or the roles.
+-- * `two-complete-declared`: BOOL, whose roles have equal shapes, is
+--   accepted in the declared order; TRUE and FALSE are then bound by name.
+-- * Examples: the shapes of Agda.Builtin and of the owned fixtures that
+--   Agda accepts are accepted, and the shapes of the owned fixtures that
+--   Agda rejects for their shape are rejected.
+--
+-- The model does not represent type conversion, levels beyond the three
+-- datatype formers, EQUALITY, INTEGER, the primitive types, or bindings
+-- that are not datatypes. It is a specification of the shape rule, not a
+-- proof about `pragmas.ml`; the executable cases are in `pragmas_test.ml`
+-- and the owned fixtures.
+module Shapes where
+  open import Agda.Builtin.Nat using (_<_)
+
+  data Field : Set where
+    self element other : Field
+
+  -- D : Set without parameters or indices; D {a} (A : Set a) : Set a;
+  -- D (A : Set) : Set; anything else, such as D : Set₁.
+  data Former : Set where
+    closed polymorphic simple larger : Former
+
+  record Shape : Set where
+    constructor shape
+    field
+      is-record : Bool
+      former : Former
+      constructors : List (List Field)
+
+  infixr 4 _,_
+
+  record Roles : Set where
+    constructor _,_
+    field
+      first second : List Field
+
+  data Order : Set where
+    in-order swapped : Order
+
+  data Verdict : Set where
+    rejected : Verdict
+    accepted : Order → Verdict
+
+  length : List Field → ℕ
+  length [] = zero
+  length (_ ∷ fields) = suc (length fields)
+
+  -- A stable sort of two constructors by their numbers of fields.
+  order : Bool → Order
+  order true = swapped
+  order false = in-order
+
+  arrange : List Field → List Field → Order
+  arrange c₁ c₂ = order (length c₂ < length c₁)
+
+  ordered : Order → List Field → List Field → Roles
+  ordered in-order c₁ c₂ = c₁ , c₂
+  ordered swapped c₁ c₂ = c₂ , c₁
+
+  infixr 6 _&&_
+
+  _&&_ : Bool → Bool → Bool
+  true && b = b
+  false && _ = false
+
+  same-field : Field → Field → Bool
+  same-field self self = true
+  same-field element element = true
+  same-field other other = true
+  same-field _ _ = false
+
+  same : List Field → List Field → Bool
+  same [] [] = true
+  same (x ∷ xs) (y ∷ ys) = same-field x y && same xs ys
+  same _ _ = false
+
+  matches : Roles → Roles → Bool
+  matches (a , b) (c , d) = same a c && same b d
+
+  accept-if : Bool → Order → Verdict
+  accept-if true o = accepted o
+  accept-if false _ = rejected
+
+  two : (Former → Bool) → Roles → Shape → Verdict
+  two fits roles (shape true _ _) = rejected
+  two fits roles (shape false f []) = rejected
+  two fits roles (shape false f (_ ∷ [])) = rejected
+  two fits roles (shape false f (c₁ ∷ c₂ ∷ [])) =
+    accept-if (fits f && matches (ordered (arrange c₁ c₂) c₁ c₂) roles)
+      (arrange c₁ c₂)
+  two fits roles (shape false f (_ ∷ _ ∷ _ ∷ _)) = rejected
+
+  is-closed : Former → Bool
+  is-closed closed = true
+  is-closed _ = false
+
+  container : Former → Bool
+  container polymorphic = true
+  container simple = true
+  container _ = false
+
+  natural? bool? list? maybe? : Shape → Verdict
+  natural? = two is-closed ([] , self ∷ [])
+  bool? = two is-closed ([] , [])
+  list? = two container ([] , element ∷ self ∷ [])
+  maybe? = two container ([] , element ∷ [])
+
+  unit? : Shape → Bool
+  unit? (shape true closed ([] ∷ [])) = true
+  unit? _ = false
+
+  -- Agda's rule: the two constructors fill the two roles, in some order.
+  data Fills (fits : Former → Bool) (roles : Roles) : Shape → Order → Set where
+    as-declared : ∀ {f} → fits f ≡ true →
+      Fills fits roles
+        (shape false f (Roles.first roles ∷ Roles.second roles ∷ [])) in-order
+    as-swapped : ∀ {f} → fits f ≡ true →
+      Fills fits roles
+        (shape false f (Roles.second roles ∷ Roles.first roles ∷ [])) swapped
+
+  &&-left : ∀ {a b} → (a && b) ≡ true → a ≡ true
+  &&-left {true} _ = refl
+  &&-left {false} ()
+
+  &&-right : ∀ {a b} → (a && b) ≡ true → b ≡ true
+  &&-right {true} p = p
+  &&-right {false} ()
+
+  &&-intro : ∀ {a b} → a ≡ true → b ≡ true → (a && b) ≡ true
+  &&-intro refl refl = refl
+
+  same-field-sound : ∀ x y → same-field x y ≡ true → x ≡ y
+  same-field-sound self self _ = refl
+  same-field-sound self element ()
+  same-field-sound self other ()
+  same-field-sound element self ()
+  same-field-sound element element _ = refl
+  same-field-sound element other ()
+  same-field-sound other self ()
+  same-field-sound other element ()
+  same-field-sound other other _ = refl
+
+  same-field-refl : ∀ x → same-field x x ≡ true
+  same-field-refl self = refl
+  same-field-refl element = refl
+  same-field-refl other = refl
+
+  cons-≡ : ∀ {x y : Field} {xs ys} → x ≡ y → xs ≡ ys → (x ∷ xs) ≡ (y ∷ ys)
+  cons-≡ refl refl = refl
+
+  same-sound : ∀ xs ys → same xs ys ≡ true → xs ≡ ys
+  same-sound [] [] _ = refl
+  same-sound [] (_ ∷ _) ()
+  same-sound (_ ∷ _) [] ()
+  same-sound (x ∷ xs) (y ∷ ys) p =
+    cons-≡ (same-field-sound x y (&&-left p))
+      (same-sound xs ys (&&-right {same-field x y} p))
+
+  same-refl : ∀ xs → same xs xs ≡ true
+  same-refl [] = refl
+  same-refl (x ∷ xs) = &&-intro (same-field-refl x) (same-refl xs)
+
+  accept-inv : ∀ b o {o′} → accept-if b o ≡ accepted o′ → b ≡ true
+  accept-inv true _ _ = refl
+  accept-inv false _ ()
+
+  accept-order : ∀ b o {o′} → accept-if b o ≡ accepted o′ → o ≡ o′
+  accept-order true _ refl = refl
+  accept-order false _ ()
+
+  declared : ∀ {fits roles f c₁ c₂} → fits f ≡ true →
+    c₁ ≡ Roles.first roles → c₂ ≡ Roles.second roles →
+    Fills fits roles (shape false f (c₁ ∷ c₂ ∷ [])) in-order
+  declared p refl refl = as-declared p
+
+  swapped-fills : ∀ {fits roles f c₁ c₂} → fits f ≡ true →
+    c₂ ≡ Roles.first roles → c₁ ≡ Roles.second roles →
+    Fills fits roles (shape false f (c₁ ∷ c₂ ∷ [])) swapped
+  swapped-fills p refl refl = as-swapped p
+
+  fills-at : ∀ {fits roles o′} f c₁ c₂ o →
+    o ≡ o′ →
+    (fits f && matches (ordered o c₁ c₂) roles) ≡ true →
+    Fills fits roles (shape false f (c₁ ∷ c₂ ∷ [])) o′
+  fills-at {fits} {a , b} f c₁ c₂ in-order refl p =
+    declared (&&-left p)
+      (same-sound c₁ a (&&-left (&&-right {fits f} p)))
+      (same-sound c₂ b (&&-right {same c₁ a} (&&-right {fits f} p)))
+  fills-at {fits} {a , b} f c₁ c₂ swapped refl p =
+    swapped-fills (&&-left p)
+      (same-sound c₂ a (&&-left (&&-right {fits f} p)))
+      (same-sound c₁ b (&&-right {same c₂ a} (&&-right {fits f} p)))
+
+  -- An accepted datatype fills the roles in the order the check gives.
+  two-sound : ∀ fits roles s o → two fits roles s ≡ accepted o → Fills fits roles s o
+  two-sound fits roles (shape true _ _) o ()
+  two-sound fits roles (shape false f []) o ()
+  two-sound fits roles (shape false f (_ ∷ [])) o ()
+  two-sound fits roles (shape false f (c₁ ∷ c₂ ∷ [])) o p =
+    fills-at f c₁ c₂ (arrange c₁ c₂)
+      (accept-order (fits f && matches (ordered (arrange c₁ c₂) c₁ c₂) roles)
+        (arrange c₁ c₂) p)
+      (accept-inv (fits f && matches (ordered (arrange c₁ c₂) c₁ c₂) roles)
+        (arrange c₁ c₂) p)
+  two-sound fits roles (shape false f (_ ∷ _ ∷ _ ∷ _)) o ()
+
+  <-asym : ∀ m n → (m < n) ≡ true → (n < m) ≡ false
+  <-asym zero zero ()
+  <-asym zero (suc n) _ = refl
+  <-asym (suc m) zero ()
+  <-asym (suc m) (suc n) p = <-asym m n p
+
+  matches-refl : ∀ roles → matches roles roles ≡ true
+  matches-refl (a , b) = &&-intro (same-refl a) (same-refl b)
+
+  accepted-at : ∀ fits {roles} f c₁ c₂ o → arrange c₁ c₂ ≡ o →
+    fits f ≡ true → ordered o c₁ c₂ ≡ roles →
+    two fits roles (shape false f (c₁ ∷ c₂ ∷ [])) ≡ accepted o
+  accepted-at fits f c₁ c₂ o refl p refl
+    rewrite p | matches-refl (ordered (arrange c₁ c₂) c₁ c₂) = refl
+
+  order-false : ∀ {b} → b ≡ false → order b ≡ in-order
+  order-false refl = refl
+
+  order-true : ∀ {b} → b ≡ true → order b ≡ swapped
+  order-true refl = refl
+
+  -- When the first role has fewer fields, either declared order is
+  -- accepted, with the roles where the constructors are.
+  two-complete : ∀ fits roles →
+    (length (Roles.first roles) < length (Roles.second roles)) ≡ true →
+    ∀ s o → Fills fits roles s o → two fits roles s ≡ accepted o
+  two-complete fits (a , b) fewer _ _ (as-declared {f} p) =
+    accepted-at fits f a b in-order
+      (order-false (<-asym (length a) (length b) fewer)) p refl
+  two-complete fits (a , b) fewer _ _ (as-swapped {f} p) =
+    accepted-at fits f b a swapped (order-true fewer) p refl
+
+  ≮-refl : ∀ n → (n < n) ≡ false
+  ≮-refl zero = refl
+  ≮-refl (suc n) = ≮-refl n
+
+  -- With equal role shapes, as for BOOL, the declared order is kept.
+  two-complete-declared : ∀ fits a f → fits f ≡ true →
+    two fits (a , a) (shape false f (a ∷ a ∷ [])) ≡ accepted in-order
+  two-complete-declared fits a f p =
+    accepted-at fits f a a in-order (order-false (≮-refl (length a))) p refl
+
+  -- So NATURAL, LIST, and MAYBE accept exactly the datatypes that fill
+  -- their roles in some order.
+  natural-complete : ∀ s o → Fills is-closed ([] , self ∷ []) s o → natural? s ≡ accepted o
+  natural-complete = two-complete is-closed ([] , self ∷ []) refl
+
+  list-complete : ∀ s o → Fills container ([] , element ∷ self ∷ []) s o → list? s ≡ accepted o
+  list-complete = two-complete container ([] , element ∷ self ∷ []) refl
+
+  maybe-complete : ∀ s o → Fills container ([] , element ∷ []) s o → maybe? s ≡ accepted o
+  maybe-complete = two-complete container ([] , element ∷ []) refl
+
+  -- Agda.Builtin.Nat, and `own_natural`, which declares `s` before `z`.
+  _ : natural? (shape false closed ([] ∷ (self ∷ []) ∷ [])) ≡ accepted in-order
+  _ = refl
+
+  _ : natural? (shape false closed ((self ∷ []) ∷ [] ∷ [])) ≡ accepted swapped
+  _ = refl
+
+  -- `large_natural`: N : Set₁.
+  _ : natural? (shape false larger ([] ∷ (self ∷ []) ∷ [])) ≡ rejected
+  _ = refl
+
+  -- Two constant constructors are a BOOL, not a NATURAL.
+  _ : natural? (shape false closed ([] ∷ [] ∷ [])) ≡ rejected
+  _ = refl
+
+  _ : bool? (shape false closed ([] ∷ [] ∷ [])) ≡ accepted in-order
+  _ = refl
+
+  -- A successor is not a BOOL constructor.
+  _ : bool? (shape false closed ([] ∷ (self ∷ []) ∷ [])) ≡ rejected
+  _ = refl
+
+  -- Agda.Builtin.List, and List (A : Set) : Set with cons first.
+  _ : list? (shape false polymorphic ([] ∷ (element ∷ self ∷ []) ∷ [])) ≡ accepted in-order
+  _ = refl
+
+  _ : list? (shape false simple ((element ∷ self ∷ []) ∷ [] ∷ [])) ≡ accepted swapped
+  _ = refl
+
+  -- `list_without_tail`: cons : A → A → L A.
+  _ : list? (shape false simple ([] ∷ (element ∷ element ∷ []) ∷ [])) ≡ rejected
+  _ = refl
+
+  -- `single_list`: only nil.
+  _ : list? (shape false simple ([] ∷ [])) ≡ rejected
+  _ = refl
+
+  -- Agda.Builtin.Maybe; a Maybe whose just holds the datatype itself.
+  _ : maybe? (shape false polymorphic ([] ∷ (element ∷ []) ∷ [])) ≡ accepted in-order
+  _ = refl
+
+  _ : maybe? (shape false polymorphic ([] ∷ (self ∷ []) ∷ [])) ≡ rejected
+  _ = refl
+
+  -- Agda.Builtin.Unit, and `unit_datatype`, a datatype instead of a record.
+  _ : unit? (shape true closed ([] ∷ [])) ≡ true
+  _ = refl
+
+  _ : unit? (shape false closed ([] ∷ [])) ≡ false
+  _ = refl
