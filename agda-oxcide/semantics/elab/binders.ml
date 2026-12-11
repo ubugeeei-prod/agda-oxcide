@@ -58,6 +58,7 @@ and visit ~binder ~irrelevant_error e ctx pattern term type_ (variable @ local)
           | Some ({ record = true; eta = true; _ } as info)
             when List.mem info.constructors.(0) ids ->
               let constructor = info.constructors.(0) in
+              warn_overloaded_constructor e token ids constructor;
               let placed =
                 Patterns.align e token
                   (Patterns.field_binders e constructor)

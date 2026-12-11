@@ -44,6 +44,7 @@ type cursor = {
   mutable item : int;
   mutable nodes : int;
   mutable depth : int;
+  mutable has_imports_or_pragmas : bool;
   mutable first_erasure : int option;
   max_nodes : int;
   max_depth : int;
@@ -238,6 +239,7 @@ let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
     item = -1;
     nodes = 0;
     depth = 0;
+    has_imports_or_pragmas = false;
     first_erasure = None;
     max_nodes;
     max_depth;

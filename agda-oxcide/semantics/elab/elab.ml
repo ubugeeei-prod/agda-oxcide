@@ -82,6 +82,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     generalizables = [||];
     generalizable_count = 0;
     definitions = 0;
+    next_synonym_warning_id = -1;
     irrelevant = Ids.create 16;
     generalized = Ids.create 16;
     kept_types = Ids.create 16;
@@ -177,6 +178,7 @@ end = struct
       generalizables = Array.copy state.generalizables;
       generalizable_count = state.generalizable_count;
       definitions = state.definitions;
+      next_synonym_warning_id = state.next_synonym_warning_id;
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
       fields = Ids.copy state.fields;
@@ -333,6 +335,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       core = session.core;
       path;
       tokens;
+      has_imports_or_pragmas = file.has_imports_or_pragmas;
       scope = Scope.empty ();
       exports = Scope.empty ();
       file_scope = true;
@@ -348,7 +351,8 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       options = session.default_options;
       leading_options = [];
       warnings = [];
-      warned_usages = None;
+      user_warning_sites = None;
+      deferred_usages = [];
       qualifier = name;
       nesting = 0;
       auxiliaries = 0;
@@ -442,6 +446,9 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     | _ -> raise (Internal "unverified instances at module exit"));
   (* Agda's [applyFlagsToTCWarnings]: only the warnings that the final
      options enable are shown. *)
+  List.iter
+    (fun (token, id) -> warn_named_use e token id)
+    (List.rev e.deferred_usages);
   let mode = Options.warning_mode e.options in
   ( Imports.retag 0 e.exports,
     e.options,

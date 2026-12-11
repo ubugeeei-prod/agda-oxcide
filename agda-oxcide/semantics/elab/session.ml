@@ -64,6 +64,7 @@ and notation = {
    declared, with a variable for each parameter. A hidden parameter may be
    left out where the synonym is used. *)
 and synonym = {
+  synonym_warning_id : int;
   synonym_name : string;
   parameters : (string * visibility) list;
   stands_for : pattern;
@@ -160,6 +161,8 @@ type session = {
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;
+  (* Negative usage-warning identities keep synonyms distinct from globals. *)
+  mutable next_synonym_warning_id : int;
   literal_names : Spellings.t Ids.t;
   irrelevant : unit Ids.t;
   (* For the projection of a record field, the record and the field's index. *)
@@ -324,8 +327,9 @@ type constructor_operand = {
 }
 
 type constructor_operands =
-  | Bare_constructor
+  | Bare_constructor of constructor_use
   | Written_constructor of {
+      use : constructor_use;
       operands : constructor_operand list;
       operand_scope : entity Scope.t;
       operand_fixities : Mixfix.fixity Names.t;
@@ -341,6 +345,8 @@ type constructor_operands =
       lambda_notations : (term Lazy.t list * Mixfix.notation) list;
       lambda_erasing : int;
     }
+
+and constructor_use = Written_use of int | Synonym_use of int
 
 type constructor_obligation = {
   constructor_ctx : ctx;
@@ -380,6 +386,7 @@ type state = {
   core : Core.t;
   path : string;
   tokens : Lex.t;
+  has_imports_or_pragmas : bool;
   mutable scope : entity Scope.t;
   mutable exports : entity Scope.t;
   (* Filtered file imports may be refreshed in the source scope. *)
@@ -401,7 +408,10 @@ type state = {
   mutable leading_options : int list;
   (* The warnings reported so far, newest first. *)
   mutable warnings : Warnings.report list;
-  mutable warned_usages : int list Ids.t option;
+  mutable user_warning_sites : string list Ids.t option;
+  (* Overloaded constructors resolve during type checking. Their warnings use
+     the attachments from the complete module, including later pragmas. *)
+  mutable deferred_usages : (int * int) list;
   mutable qualifier : string;
   mutable nesting : int;
   mutable auxiliaries : int;
@@ -524,43 +534,65 @@ let fail e token message =
 let text e token = Lex.text e.tokens token
 let unsupported e token feature = fail e token ("unsupported: " ^ feature)
 
+let fail_warning e token warning message =
+  fail e token ("[" ^ Warnings.name warning ^ "] " ^ message)
+
 (* Agda's [warning]: under --warning=error a warning that is enabled stops the
    check with Agda's text. Otherwise it is kept, and shown at the end if the
    module's final options enable it. *)
 let warn e token warning message =
   if Warnings.fatal (Options.warning_mode e.options) warning then
-    fail e token ("[" ^ Warnings.name warning ^ "] " ^ message)
+    fail_warning e token warning message
   else
     (* A clause reached by several cases is checked once by Agda. *)
     let report = { Warnings.warning; token; message } in
     if not (List.mem report e.warnings) then e.warnings <- report :: e.warnings
 
 let warn_user e token message =
-  if Warnings.enabled (Options.warning_mode e.options) UserWarning then (
-    (* A single message can be emitted at many source positions. *)
-    Core.charge e.core (String.length message + 1);
-    warn e token UserWarning message)
+  let mode = Options.warning_mode e.options in
+  if Warnings.enabled mode UserWarning then
+    let sites =
+      match e.user_warning_sites with
+      | Some sites -> sites
+      | None ->
+          let sites = Ids.create 8 in
+          e.user_warning_sites <- Some sites;
+          sites
+    in
+    let reported = Option.value (Ids.find_opt sites token) ~default:[] in
+    if not (List.mem message reported) then (
+      (* A single message can be emitted at many source positions. *)
+      Core.charge e.core (String.length message + 1);
+      if Warnings.fatal mode UserWarning then
+        fail_warning e token UserWarning message;
+      Ids.replace sites token (message :: reported);
+      e.warnings <-
+        { Warnings.warning = UserWarning; token; message } :: e.warnings)
 
 let warn_named_use e token id =
   match Interface.usage_warning e.session.view id with
   | None -> ()
-  | Some message ->
-      let sites =
-        match e.warned_usages with
-        | Some sites -> sites
-        | None ->
-            let sites = Ids.create 8 in
-            e.warned_usages <- Some sites;
-            sites
-      in
-      let reported = Option.value (Ids.find_opt sites token) ~default:[] in
-      if not (List.mem id reported) then (
-        warn_user e token message;
-        Ids.replace sites token (id :: reported))
+  | Some message -> warn_user e token message
 
 let warn_entity_use e token = function
-  | Global { id; _ } | Constructors [ id ] -> warn_named_use e token id
+  | Global { id; _ } -> warn_named_use e token id
+  | Synonym [ synonym ] -> warn_named_use e token synonym.synonym_warning_id
   | _ -> ()
+
+let warn_overloaded_constructor e token ids id =
+  match ids with
+  | _ :: _ :: _
+    when e.has_imports_or_pragmas
+         && Warnings.enabled (Options.warning_mode e.options) UserWarning ->
+      Core.tick e.core;
+      e.deferred_usages <- (token, id) :: e.deferred_usages
+  | _ -> ()
+
+let warn_constructor_use e use ids id =
+  match (use, ids) with
+  | Written_use token, [ _ ] -> warn_named_use e token id
+  | (Written_use token | Synonym_use token), _ ->
+      warn_overloaded_constructor e token ids id
 
 (* Here Agda may raise a warning that agx does not decide. Under
    --warning=error that could stop Agda, so the module is refused. *)

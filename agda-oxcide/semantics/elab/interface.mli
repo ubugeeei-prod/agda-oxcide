@@ -29,7 +29,8 @@ type 'scope t = private {
       (** The warnings its check reported, in order, with positions in [source]. *)
   import_warning : string option;  (** Message the importer must report. *)
   usage_warnings : (int * string) list;
-      (** Messages this module attaches to definitions, keyed by identity. *)
+      (** Messages attached to definitions and pattern synonyms, keyed by
+          identity. *)
   undecided_usage_warning : bool;
       (** This module or one of its imports declares a usage warning. *)
   cost : int;  (** Steps of its own check, without those of its imports. *)
@@ -98,10 +99,10 @@ val note_usage_warning : 'scope view -> unit
 (** A usage-warning pragma means the interface may cause an undecided warning. *)
 
 val warn_on_usage : 'scope view -> int -> string -> unit
-(** Attach a local warning to the given definition. *)
+(** Attach a local warning to the given identity. *)
 
 val usage_warning : 'scope view -> int -> string option
-(** The warning for this definition. Imported warnings take precedence. *)
+(** The warning for this identity. Imported warnings take precedence. *)
 
 val finish :
   loaded:'scope view ->

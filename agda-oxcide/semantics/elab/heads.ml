@@ -6,9 +6,9 @@ open Metas
 
 type head =
   | Head_term of term * value
-  | Head_constructors of int list
+  | Head_constructors of int list * int
   | Head_sort of universe
-  | Head_synonym of synonym
+  | Head_synonym of synonym * int
   | Head_projections of entity list
 
 let global_reference = Session.global_reference
@@ -93,7 +93,7 @@ let head_of_entity e ctx token = function
             (Printf.sprintf
                "Constructor %s is abstract, thus, not in scope here"
                (text e token))
-      | visible -> Head_constructors visible)
+      | visible -> Head_constructors (visible, token))
   | Sort_name universe -> Head_sort universe
   | Generalizable index -> (
       match e.generalizing with
@@ -105,7 +105,8 @@ let head_of_entity e ctx token = function
             "a generalizable variable can only be used in a type signature")
   | Notation _ ->
       fail e token "a notation can only be used with all of its parts"
-  | Synonym candidates -> Head_synonym (Synonyms.resolve e token candidates)
+  | Synonym candidates ->
+      Head_synonym (Synonyms.resolve e token candidates, token)
   | Ambiguous candidates as entity -> (
       match field_candidates e entity with
       | Some candidates -> Head_projections candidates
@@ -980,7 +981,7 @@ let rec constructor_result_head e level type_ =
 
 (* Check the unique candidate as an ordinary constructor. Only a datatype
    value expected directly in this context supplies its parameters. *)
-let check_constructor ~apply ~check e ctx token ids arguments expected =
+let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
   (* An absurd function among the operands needs its domain, which the
      result type may determine: [cons (λ ()) none] against
      [Fresh (x ∷ [])]. Such an application is checked as a function
@@ -997,6 +998,7 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
     | _ -> false
   in
   let check_id id parameters =
+    warn_constructor_use e use ids id;
     let type_, arguments =
       constructor_fields ~check e ctx id parameters arguments
     in
@@ -1047,10 +1049,11 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
   let postpone () =
     let operands =
       match arguments with
-      | [] -> Bare_constructor
+      | [] -> Bare_constructor use
       | arguments ->
           Written_constructor
             {
+              use;
               operands =
                 List.map
                   (fun argument ->

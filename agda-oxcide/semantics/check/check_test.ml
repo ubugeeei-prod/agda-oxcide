@@ -546,6 +546,65 @@ take r = r .oldField
                 (15, 13, "[UserWarning] Use another field");
               ]
             warnings);
+  it "should report both warnings when a synonym selects a constructor"
+    (fun () ->
+      let source =
+        {|module Uses where
+module Wanted where
+  data T : Set where old : T
+module Other where
+  data U : Set where old : U
+  {-# WARNING_ON_USAGE old "Wrong candidate" #-}
+open Wanted
+open Other
+before : T
+before = old
+{-# WARNING_ON_USAGE Wanted.old "Constructor" #-}
+pattern alias = old
+{-# WARNING_ON_USAGE alias "Synonym" #-}
+use : T
+use = alias
+identity : T → T
+identity alias = old
+|}
+      in
+      let source = Source.of_string source in
+      let diagnostics = function
+        | Error diagnostic -> fail diagnostic.Check.message
+        | Ok checked ->
+            Check.warnings checked
+            |> List.map (fun (warning : Check.diagnostic) ->
+                   Printf.sprintf "%02d:%02d %s" warning.line warning.column
+                     warning.message)
+            |> List.sort String.compare |> String.concat "\n"
+      in
+      equal_string
+        ~expected:
+          "10:10 [UserWarning] Constructor\n\
+           15:07 [UserWarning] Constructor\n\
+           15:07 [UserWarning] Synonym\n\
+           17:10 [UserWarning] Constructor\n\
+           17:10 [UserWarning] Synonym\n\
+           17:18 [UserWarning] Constructor"
+        (diagnostics (Check.run ~path:"Uses.agda" source));
+      let load = function
+        | "Uses" -> Check.Loaded ("Uses.agda", source, Check.No_library)
+        | _ -> Check.Missing
+      in
+      let importer =
+        Source.of_string
+          "module Root where\n\
+           open import Uses\n\
+           call : Wanted.T → Wanted.T\n\
+           call alias = alias\n"
+      in
+      equal_string
+        ~expected:
+          "04:06 [UserWarning] Constructor\n\
+           04:06 [UserWarning] Synonym\n\
+           04:14 [UserWarning] Constructor\n\
+           04:14 [UserWarning] Synonym"
+        (diagnostics (Check.run ~path:"Root.agda" ~load importer)));
   it "should reuse a leading import only while its dependency bytes match"
     (fun () ->
       let exercise from_cache =

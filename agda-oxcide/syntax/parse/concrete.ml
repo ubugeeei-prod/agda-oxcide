@@ -207,6 +207,7 @@ type t = {
   preamble : declaration list;
   header : (expr * binding list) option;
   declarations : declaration list;
+  has_imports_or_pragmas : bool;
   first_erasure : int option;
 }
 

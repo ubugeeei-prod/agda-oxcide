@@ -118,12 +118,13 @@ let rec normalize e (p : problem) bounds =
                    match (row, pattern) with
                    | None, _ -> None
                    | Some row, P_con (ids, arguments, token) ->
-                       if List.exists (Int.equal constructor) ids then
+                       if List.exists (Int.equal constructor) ids then (
+                         warn_overloaded_constructor e token ids constructor;
                          Some
                            (List.fold_left absorb row
                               (List.combine
                                  (align e token binders arguments)
-                                 slots))
+                                 slots)))
                        else None
                    | Some _, P_absurd _ -> None
                    | Some _, P_literal (literal, token) ->

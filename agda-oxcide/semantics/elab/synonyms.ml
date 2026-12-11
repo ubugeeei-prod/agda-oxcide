@@ -131,7 +131,11 @@ let pattern e token candidates (arguments : arg_pattern list) =
       ~name:(fun (argument : arg_pattern) -> argument.argument)
       synonym arguments
   with
-  | Ok (given, []) -> instantiate token given synonym.stands_for
+  | Ok (given, []) ->
+      List.iter
+        (fun synonym -> warn_named_use e token synonym.synonym_warning_id)
+        candidates;
+      instantiate token given synonym.stands_for
   | Ok (_, missing) ->
       fail e token
         (Printf.sprintf "the pattern synonym %s needs %d more argument%s"

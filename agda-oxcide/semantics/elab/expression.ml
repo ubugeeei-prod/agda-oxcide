@@ -874,7 +874,7 @@ and infer_tree_now e ctx tree =
   | Head_term (Def id, _) when is_sharp e id ->
       unsupported e token "♯ where the type ∞ A is not known yet"
   | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
-  | Head_constructors ids ->
+  | Head_constructors (ids, reference) ->
       let id =
         match ids with
         | [ id ] -> id
@@ -885,15 +885,16 @@ and infer_tree_now e ctx tree =
                 fail e token
                   "ambiguous constructor: its datatype cannot be inferred here")
       in
+      warn_constructor_use e (Written_use reference) ids id;
       let type_, arguments =
         constructor_fields ~check:check_argument e ctx id [] arguments
       in
       apply_arguments e ctx token (Con id) type_ arguments
   | Head_sort universe ->
       sort_application ~check:check_tree e ctx token universe arguments
-  | Head_synonym synonym ->
+  | Head_synonym (synonym, reference) ->
       infer_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
-        synonym arguments
+        ~reference synonym arguments
   | Head_projections candidates ->
       let term, type_, arguments =
         projection_head e ctx token candidates arguments None
@@ -1240,9 +1241,9 @@ and check_application_head e ctx tree token head arguments expected =
       | [ ({ arg_visibility = Explicit; arg_name = None; _ } as argument) ] ->
           delay e ctx token argument expected
       | _ -> unsupported e token "♯ without exactly one explicit argument")
-  | Head_constructors ids ->
+  | Head_constructors (ids, reference) ->
       check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
-        ids arguments expected
+        ~use:(Written_use reference) ids arguments expected
   | Head_term (term, type_) ->
       check_application ~check:check_argument ~apply:apply_arguments e ctx token
         term type_ arguments expected
@@ -1258,9 +1259,9 @@ and check_application_head e ctx tree token head arguments expected =
       in
       unify e ctx token type_ expected;
       term
-  | Head_synonym synonym ->
+  | Head_synonym (synonym, reference) ->
       check_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
-        synonym arguments expected
+        ~reference synonym arguments expected
 
 and record_expression e ctx (expr : Parse.expr) fields modules expected =
   match expected with
@@ -1421,7 +1422,7 @@ let rec resolve_lambda ~force e obligation =
 and resolve_constructor e obligation =
   match obligation.constructor_operands with
   | Postponed_lambda _ -> resolve_lambda ~force:false e obligation
-  | Bare_constructor | Written_constructor _ ->
+  | Bare_constructor _ | Written_constructor _ ->
       resolve_written_constructor e obligation
 
 and resolve_written_constructor e obligation =
@@ -1430,17 +1431,18 @@ and resolve_written_constructor e obligation =
   match constructor_result_head e ctx.level obligation.constructor_type with
   | None -> false
   | Some _ -> (
-      let check arguments =
+      let check use arguments =
         check_constructor ~apply:apply_arguments ~check:check_argument e ctx
-          token obligation.constructor_candidates arguments
+          token ~use obligation.constructor_candidates arguments
           obligation.constructor_type
       in
       let term =
         match obligation.constructor_operands with
         | Postponed_lambda _ -> raise (Internal "postponed lambda")
-        | Bare_constructor -> check []
+        | Bare_constructor use -> check use []
         | Written_constructor
             {
+              use;
               operands;
               operand_scope;
               operand_fixities;
@@ -1467,7 +1469,7 @@ and resolve_written_constructor e obligation =
             e.field_notations <- operand_notations;
             e.erasing <- operand_erasing;
             Fun.protect
-              (fun () -> check arguments)
+              (fun () -> check use arguments)
               ~finally:(fun () ->
                 e.scope <- scope;
                 e.fixities <- fixities;

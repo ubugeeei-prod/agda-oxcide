@@ -9,13 +9,14 @@ open Heads
    term: constructors applied to what the synonym was applied to. A hidden
    parameter that was left out, and a wildcard, are to be inferred. [place]
    is the synonym where it is used. *)
-let rec synonym_term ~apply ~check e ctx (place : Parse.expr Mixfix.tree) given
-    pattern expected =
+let rec synonym_term ~apply ~check e ctx (place : Parse.expr Mixfix.tree)
+    ~reference given pattern expected =
   let token = tree_token e place in
   match pattern with
   | P_con (ids, arguments, _) ->
-      check_constructor ~apply ~check e ctx token ids
-        (synonym_operands ~apply ~check e place given arguments)
+      check_constructor ~apply ~check e ctx token ~use:(Synonym_use reference)
+        ids
+        (synonym_operands ~apply ~check e place ~reference given arguments)
         expected
   | P_var (name, _) -> (
       match List.assoc_opt name given with
@@ -31,8 +32,8 @@ let rec synonym_term ~apply ~check e ctx (place : Parse.expr Mixfix.tree) given
   | P_absurd _ | P_dot _ | P_as _ ->
       fail e token "this pattern synonym cannot be used in an expression"
 
-and synonym_operands ~apply ~check e place given (arguments : arg_pattern list)
-    =
+and synonym_operands ~apply ~check e place ~reference given
+    (arguments : arg_pattern list) =
   List.map
     (fun (argument : arg_pattern) ->
       {
@@ -43,8 +44,8 @@ and synonym_operands ~apply ~check e place given (arguments : arg_pattern list)
         arg_checker =
           Some
             (fun ctx expected ->
-              synonym_term ~apply ~check e ctx place given argument.pattern
-                expected);
+              synonym_term ~apply ~check e ctx place ~reference given
+                argument.pattern expected);
       })
     arguments
 
@@ -62,14 +63,15 @@ let aligned e place (synonym : synonym) (arguments : argument list) =
 
 (* Checked against a type, a synonym without all of its arguments is the
    function of those that are not there. *)
-let check_synonym ~apply ~check e ctx place (synonym : synonym) arguments
-    expected =
+let check_synonym ~apply ~check e ctx place ~reference (synonym : synonym)
+    arguments expected =
   let token = tree_token e place in
   let given, missing = aligned e place synonym arguments in
   let rec under (ctx : ctx) given missing expected =
     match missing with
     | [] ->
-        synonym_term ~apply ~check e ctx place given synonym.stands_for expected
+        synonym_term ~apply ~check e ctx place ~reference given
+          synonym.stands_for expected
     | parameter :: rest -> (
         match Core.force e.core expected with
         | VPi (binder, domain, closure) when binder.visibility = Explicit ->
@@ -109,11 +111,14 @@ let check_synonym ~apply ~check e ctx place (synonym : synonym) arguments
 
 (* Without a type to check against, the constructor at the top of the
    pattern gives one, provided it is the only constructor of its name. *)
-let infer_synonym ~apply ~check e ctx place (synonym : synonym) arguments =
+let infer_synonym ~apply ~check e ctx place ~reference (synonym : synonym)
+    arguments =
   let token = tree_token e place in
   match (aligned e place synonym arguments, synonym.stands_for) with
   | (given, []), P_con ([ id ], operands, _) ->
-      let operands = synonym_operands ~apply ~check e place given operands in
+      let operands =
+        synonym_operands ~apply ~check e place ~reference given operands
+      in
       let type_, operands = constructor_fields ~check e ctx id [] operands in
       apply e ctx token (Con id) type_ operands
   | (_, []), P_literal (literal, _) -> (

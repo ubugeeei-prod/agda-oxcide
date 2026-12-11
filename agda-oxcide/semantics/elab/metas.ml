@@ -361,7 +361,7 @@ let ambiguous_constructor e obligation =
       e.constructor_obligations <-
         List.filter (fun other -> other != obligation) e.constructor_obligations;
       e.hooks.force_lambda e obligation
-  | Bare_constructor | Written_constructor _ ->
+  | Bare_constructor _ | Written_constructor _ ->
       fail e obligation.constructor_token
         "ambiguous constructor: the expected type is not yet known"
 
@@ -710,7 +710,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
             &&
             match obligation.constructor_operands with
             | Postponed_lambda _ -> true
-            | Bare_constructor | Written_constructor _ -> false)
+            | Bare_constructor _ | Written_constructor _ -> false)
           (List.rev e.constructor_obligations)
       with
       | Some obligation ->

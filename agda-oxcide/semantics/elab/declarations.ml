@@ -296,8 +296,11 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Pattern_synonym { name; parameters; body } ->
       let spelling = text e name in
       fresh e name spelling Pattern_synonym;
+      let synonym_warning_id = e.session.next_synonym_warning_id in
+      e.session.next_synonym_warning_id <- synonym_warning_id - 1;
       let synonym =
         {
+          synonym_warning_id;
           synonym_name = spelling;
           parameters =
             List.map

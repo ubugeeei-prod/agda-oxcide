@@ -1291,6 +1291,12 @@ let usage_warning e ctx token body =
           List.iter
             (fun id -> Interface.warn_on_usage e.session.view id message)
             ids
+      | Synonym candidates ->
+          List.iter
+            (fun synonym ->
+              Interface.warn_on_usage e.session.view synonym.synonym_warning_id
+                message)
+            candidates
       | Ambiguous fields
         when Option.is_some (field_candidates e (Ambiguous fields)) ->
           List.iter attach fields

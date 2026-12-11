@@ -438,6 +438,7 @@ and declaration cursor =
   let result =
     match kind cursor with
     | Lex.Pragma ->
+        cursor.has_imports_or_pragmas <- true;
         ignore (take cursor);
         { token = first; decl = Pragma }
     | Lex.At ->
@@ -496,6 +497,7 @@ and declaration cursor =
   result
 
 and import cursor first ~opened =
+  cursor.has_imports_or_pragmas <- true;
   let import_keyword = take cursor in
   let name = module_name cursor in
   let arguments = module_arguments cursor in
@@ -603,6 +605,7 @@ let parse ?max_depth ?max_nodes tokens =
         preamble = leading;
         header = Some (name, params);
         declarations = body;
+        has_imports_or_pragmas = cursor.has_imports_or_pragmas;
         first_erasure = cursor.first_erasure;
       })
     else
@@ -614,6 +617,7 @@ let parse ?max_depth ?max_nodes tokens =
         preamble = [];
         header = None;
         declarations = leading @ body;
+        has_imports_or_pragmas = cursor.has_imports_or_pragmas;
         first_erasure = cursor.first_erasure;
       }
   in
