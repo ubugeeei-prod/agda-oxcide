@@ -19,16 +19,19 @@ let formatting_document document value =
   | _ -> invalid "expected insertSpaces boolean");
   document
 
+let text_edit document ~start ~length replacement =
+  object_
+    [
+      ("range", range document start length);
+      ("newText", Json.string replacement);
+    ]
+
 let format_edits document edits =
   if List.length edits > 4096 then resource ();
   Json.array
     (List.map
        (fun (edit : Fmt.edit) ->
-         object_
-           [
-             ("range", range document edit.start edit.removed);
-             ("newText", Json.string edit.inserted);
-           ])
+         text_edit document ~start:edit.start ~length:edit.removed edit.inserted)
        edits)
 
 let formatting document =
@@ -125,11 +128,8 @@ let goal_edits document tokens solutions =
       if String.length solution.replacement > !remaining then resource ();
       remaining := !remaining - String.length solution.replacement;
       let token = Lex.token tokens solution.token in
-      object_
-        [
-          ("range", range document token.#start token.#length);
-          ("newText", Json.string solution.replacement);
-        ])
+      text_edit document ~start:token.#start ~length:token.#length
+        solution.replacement)
     solutions
 
 (* One quick fix that edits exactly the document version that was checked. *)
