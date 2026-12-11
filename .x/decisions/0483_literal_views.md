@@ -60,5 +60,20 @@ The model omits the `brought` set that skips an interface met twice, the
 reuse flag (covered by the reuse section of the same file), instances,
 and the kernel's folding of literals. Builtins and literal converters are
 both numbered builtins. This is a specification proof about the model,
-not a proof about `interface.ml`, `session.ml`, or the kernel. Conformance
-tests belong with the literal lane's change.
+not a proof about `interface.ml`, `session.ml`, or the kernel.
+
+## Conformance tests
+
+The session rule landed in `f4091465`
+([0493](0493_builtins_once_per_session.md)). The `pragmas_test.ml` case
+"should bind each builtin once among the modules a session checks",
+written by the literal lane, covers the evaluated examples:
+siblings that bind `NATURAL` or `FROMNAT` twice are refused in either
+order, and a numeral in a module that binds nothing reads the session's
+binding. The case "should read numerals through an import as the literal
+view model" adds `imports-agree` and `session-resolves`. A numeral in an
+importing module and one in the root both mean the constructors of the
+module that bound `NATURAL`, so `Importer.two ≡ suc (suc zero)` and
+`4 ≡ suc (suc Importer.two)` hold by `refl`. Pinned Agda 2.8.0 accepts
+the same root. These are conformance tests on a few sessions, not
+refinement proofs.

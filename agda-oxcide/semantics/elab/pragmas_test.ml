@@ -361,6 +361,33 @@ primitive
          three = refl\n";
       rejects ~bare:true ~modules "import Numeral\nimport Own\n"
         "natural literals need the NATURAL builtin");
+  (* Conformance with LiteralViews in interface.agda (record 0483):
+     `imports-agree` and `session-resolves` say that a numeral read in an
+     importing module, or in the root, means what it meant in the module
+     that brought the binding. Pinned Agda 2.8.0 accepts the same root. *)
+  it "should read numerals through an import as the literal view model"
+    (fun () ->
+      let modules =
+        [
+          ( "Own",
+            "module Own where\n\
+             data N : Set where\n\
+            \  suc : N → N\n\
+            \  zero : N\n\
+             {-# BUILTIN NATURAL N #-}\n" );
+          ( "Importer",
+            "module Importer where\nopen import Own\ntwo : N\ntwo = 2\n" );
+        ]
+      in
+      accepts ~bare:true ~modules
+        "open import Agda.Builtin.Equality\n\
+         open import Own\n\
+         import Importer\n\
+         four = 4\n\
+         two : Importer.two ≡ suc (suc zero)\n\
+         two = refl\n\
+         same : four ≡ suc (suc Importer.two)\n\
+         same = refl\n");
   it "should ensure that an arithmetic builtin must satisfy its equations"
     (fun () ->
       let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in
