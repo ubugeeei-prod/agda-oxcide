@@ -116,13 +116,25 @@ times faster on the same source. [Timing conditions and samples](.x/bench/histor
 Development supports Apple Silicon macOS and x86-64/ARM64 Linux. Choose the
 environment that fits your machine.
 
-With Nix, install Git and Nix with flakes enabled, then run:
+With Nix, install Git and Nix with flakes enabled. Each task can run through
+the flake app or through the tracked launcher; both run the same task program:
 
-```sh
-./x setup
-./x check
-./x oracle
-```
+| Task | Nix | Launcher |
+| --- | --- | --- |
+| Install the pinned toolchain and fixtures | `nix run .#x -- setup` | `./x setup` |
+| Build every target | `nix run .#x -- build` | `./x build` |
+| Run the native tests | `nix run .#x -- test` | `./x test` |
+| Verify a change | `nix run .#x -- check` | `./x check` |
+| Reproduce CI verification | `nix run .#x -- check --full --no-cache` | `./x check --full --no-cache` |
+| Format the sources | `nix run .#x -- fmt` | `./x fmt` |
+| Run the upstream Agda oracle | `nix run .#x -- oracle` | `./x oracle` |
+
+`nix run .#x` builds the task program from the flake. `./x` starts the copy that
+setup built in `_build/` and falls back to `nix run .#x` when `.x/x.ml` is newer.
+Both capture the `nix develop` environment once for each version of `flake.nix`
+and `flake.lock`, keep it in `.tools/nix/`, and reuse it for later tasks. Remove
+`.tools/nix/` to capture it again. Use `nix develop` for an interactive shell
+with the same tools.
 
 The owned development command bootstraps without an existing opam switch.
 Setup installs pinned OxCaml `5.4.0-ox9`, Dune `3.22.2+ox`, and OCamlFormat
