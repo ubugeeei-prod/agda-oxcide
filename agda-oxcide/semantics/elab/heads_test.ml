@@ -657,6 +657,29 @@ instance
       (* [n] is known only from the expected [C 2]. *)
       accepts (mk ^ "ex : C 2\nex = mk 1 (λ ())\n");
       rejects (mk ^ "ex : C 1\nex = mk 1 (λ ())\n") "not absurd");
+  it "should check a pattern lambda after a later operand solves its domain"
+    (fun () ->
+      let tree =
+        {|
+open import Agda.Primitive
+record Value : Set₁ where
+  field family : Set
+record K& (V : Value) : Set where
+  constructor wrap
+  field value : Value.family V
+postulate
+  Tree : Value → Set
+  Any : ∀ {p} {V : Value} → (K& V → Set p) → Tree V → Set
+  V : Value
+  t : Tree V
+|}
+      in
+      (* [V] of [Any] is known only from [t], after the lambda. *)
+      accepts (tree ^ "body : Set\nbody = Any (λ{ (wrap x) → x ≡ x }) t\n");
+      accepts (tree ^ "postulate signature : Any (λ{ (wrap x) → x ≡ x }) t\n");
+      rejects
+        (tree ^ "postulate bad : (u : Tree _) → Any (λ{ (wrap x) → x ≡ x }) u\n")
+        "unsolved");
   it "should ensure that sorts are names until they are shadowed" (fun () ->
       accepts "a : Set₁\na = Set\n";
       accepts

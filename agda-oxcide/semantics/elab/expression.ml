@@ -198,6 +198,19 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
 
+(* An application one of whose operands is a lambda with clauses. *)
+and clause_operand (expr : Parse.expr) =
+  let rec clauses (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Ext_lambda _ | Parse.Absurd_lambda _ -> true
+    | Parse.Paren inner -> clauses inner
+    | _ -> false
+  in
+  match expr.form with
+  | Parse.Raw_app atoms -> List.exists clauses atoms
+  | Parse.Paren inner -> clause_operand inner
+  | _ -> false
+
 and check_type e ctx (expr : Parse.expr) =
   Core.set_origin e.core expr.first;
   match expr.form with
@@ -233,9 +246,19 @@ and check_type e ctx (expr : Parse.expr) =
       (* What is not a function type is a term; the sorts in it are used. *)
       let unused = e.sorts_unused in
       e.sorts_unused <- false;
-      let term, type_ = infer e ctx expr in
+      let term, type_ =
+        if clause_operand expr then
+          (* A lambda with clauses needs its whole type, which later
+             operands can settle: checking against a type to be found
+             lets it wait for them, as inference in order would not. *)
+          let type_ = eval e ctx (fresh_meta e ctx) in
+          let term = check e ctx expr type_ in
+          (term, type_)
+        else
+          let term, type_ = infer e ctx expr in
+          insert_implicit e ctx term type_
+      in
       e.sorts_unused <- unused;
-      let term, type_ = insert_implicit e ctx term type_ in
       match Core.force e.core type_ with
       | VSort sort -> (term, sort)
       | VFlex _ ->

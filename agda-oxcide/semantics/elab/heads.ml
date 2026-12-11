@@ -343,7 +343,8 @@ let check_application ~check ~apply e ctx token term type_
         (written_function atom && unknown_domain ctx.level domain)
         || clauses atom
            && (unknown_domain ctx.level domain
-              || unknown_result ~through_explicit:false ctx.level domain)
+              || unknown_result ~through_explicit:false ctx.level domain
+              || has_meta (quote e ctx domain))
         || contains_clause atom
            && unknown_result ~through_explicit:true ctx.level domain
         || (absurd_function atom && has_meta (quote e ctx domain))
