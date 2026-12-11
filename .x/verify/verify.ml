@@ -739,11 +739,12 @@ let rec remove_tree path =
       Unix.rmdir path
   | _ -> Unix.unlink path
 
-type feature_scope = {
-  only_features : bool;
-  filter : string option;
-  jobs : int;
-}
+type oracle_selection =
+  | All_cases
+  | Features of string option
+  | Upstream_rejected
+
+type oracle_scope = { selection : oracle_selection; jobs : int }
 
 let feature_timeout = 300.
 
@@ -893,10 +894,10 @@ let run_features agda ~jobs cases selected =
   List.sort (fun (left, _) (right, _) -> String.compare left right) !problems
   |> List.map snd
 
-let check_features agda ~version scope =
+let check_features agda ~version ~jobs ~filter =
   let cases = feature_cases () in
   let chapters =
-    match scope.filter with
+    match filter with
     | None -> Feature_case.chapters
     | Some filter -> (
         match
@@ -924,7 +925,7 @@ let check_features agda ~version scope =
              selected)
          chapters)
   in
-  match run_features agda ~jobs:scope.jobs cases selected with
+  match run_features agda ~jobs cases selected with
   | [] ->
       Printf.printf
         "oracle: %d feature cases in %d chapters matched pinned Agda %s (%d \
@@ -1008,6 +1009,108 @@ let check_owned_oracle agda ~version =
     (sorted rejected);
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
+
+type upstream_rejection = {
+  file : string;
+  agda_error : string;
+  agx_reason : string;
+}
+
+let upstream_fail_directory = "git/agda/test/Fail"
+let upstream_rejected_manifest = ".x/fixtures/upstream_rejected.tsv"
+
+let upstream_rejections () =
+  let seen = Hashtbl.create 32 in
+  let cases =
+    String.split_on_char '\n' (read_file upstream_rejected_manifest)
+    |> List.mapi (fun index line ->
+           let invalid message =
+             fail
+               (Printf.sprintf "%s:%d: %s" upstream_rejected_manifest
+                  (index + 1) message)
+           in
+           if String.trim line = "" || String.starts_with ~prefix:"#" line then
+             None
+           else
+             match String.split_on_char '\t' line with
+             | [ file; agda_error; agx_reason ]
+               when suffix ".agda" file
+                    && String.for_all
+                         (function
+                           | 'a' .. 'z'
+                           | 'A' .. 'Z'
+                           | '0' .. '9'
+                           | '_' | '-' | '.' ->
+                               true
+                           | _ -> false)
+                         file
+                    && String.trim agda_error <> ""
+                    && String.trim agx_reason <> "" ->
+                 if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
+                 Hashtbl.add seen file ();
+                 Some { file; agda_error; agx_reason }
+             | _ ->
+                 invalid
+                   "expected an upstream filename, an Agda error code and an \
+                    agx diagnostic fragment")
+    |> List.filter_map Fun.id
+  in
+  if cases = [] then fail (upstream_rejected_manifest ^ " has no cases");
+  cases
+
+let upstream_rejected_rules () =
+  List.iter
+    (fun case ->
+      Printf.printf
+        "(rule\n\
+        \ (alias runtest)\n\
+        \ (deps (sandbox always))\n\
+        \ (action\n\
+        \  (run %%{exe:../rejected_test.exe} \
+         %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
+        \   %%{dep:../%s/%s}\n\
+        \   %S)))\n\n"
+        upstream_fail_directory case.file case.agx_reason)
+    (upstream_rejections ())
+
+let check_upstream_rejections agda ~version =
+  let cases = upstream_rejections () in
+  Exec.with_directory (fun directory ->
+      List.iter
+        (fun case ->
+          let source =
+            Filename.concat
+              (Filename.concat ".x/fixtures" upstream_fail_directory)
+              case.file
+          in
+          let copy = Filename.concat directory case.file in
+          Out_channel.with_open_bin copy (fun channel ->
+              output_string channel (read_file source));
+          let result =
+            Exec.run ~timeout:60. ~max_output:1_048_576
+              [ agda; "--no-libraries"; "-i"; directory; copy ]
+          in
+          let output = result.stdout ^ result.stderr in
+          let expected = "error: [" ^ case.agda_error ^ "]" in
+          let first_error =
+            List.find_opt
+              (fun line -> contains line "error: [")
+              (String.split_on_char '\n' output)
+          in
+          let matches =
+            match first_error with
+            | Some line -> contains line expected
+            | None -> false
+          in
+          if result.status <> Exec.Exited 42 || not matches then
+            fail
+              (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" source
+                 expected output))
+        cases);
+  Printf.printf
+    "oracle: %d upstream modules rejected with the expected errors by Agda %s\n\
+     %!"
+    (List.length cases) version
 
 let known_wrong_acceptances = ".x/fixtures/feature_known_wrong_acceptances.txt"
 
@@ -1159,8 +1262,13 @@ let feature_matrix () =
 
 let check_oracle scope agda =
   let version = pinned_agda agda in
-  if not scope.only_features then check_owned_oracle agda ~version;
-  check_features agda ~version scope
+  match scope.selection with
+  | All_cases ->
+      check_owned_oracle agda ~version;
+      check_upstream_rejections agda ~version;
+      check_features agda ~version ~jobs:scope.jobs ~filter:None
+  | Features filter -> check_features agda ~version ~jobs:scope.jobs ~filter
+  | Upstream_rejected -> check_upstream_rejections agda ~version
 
 let check_naming () =
   let valid name =
@@ -1761,7 +1869,9 @@ let usage =
    all, native, and proofs also accept [--full] [--no-cache].\n\
    oracle also accepts [--features [FILTER]] [--jobs N]: check only the owned\n\
    feature cases, optionally of one chapter (ch08, ch08_data_types, or\n\
-   data_types), with at most N concurrent Agda processes (default 4)."
+   data_types), with at most N concurrent Agda processes (default 4).\n\
+   oracle --upstream-rejected checks only the selected upstream rejection \
+   cases."
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
@@ -1807,7 +1917,7 @@ let record_verification () =
     (fun channel -> output_string channel (Json.render report))
 
 let print_logs () = Printf.printf "Logs  %s/\n%!" (log_directory ())
-let default_scope = { only_features = false; filter = None; jobs = 4 }
+let default_scope = { selection = All_cases; jobs = 4 }
 
 let parse_invocation () =
   match Array.to_list Sys.argv with
@@ -1824,10 +1934,12 @@ let parse_invocation () =
         | "--features" :: filter :: rest
           when oracle && not (String.starts_with ~prefix:"--" filter) ->
             options agda mode
-              { scope with only_features = true; filter = Some filter }
+              { scope with selection = Features (Some filter) }
               rest
         | "--features" :: rest when oracle ->
-            options agda mode { scope with only_features = true } rest
+            options agda mode { scope with selection = Features None } rest
+        | "--upstream-rejected" :: rest when oracle ->
+            options agda mode { scope with selection = Upstream_rejected } rest
         | "--jobs" :: jobs :: rest when oracle -> (
             match int_of_string_opt jobs with
             | Some jobs when jobs > 0 && jobs <= 64 ->
@@ -1873,6 +1985,9 @@ let verification () =
       0
   | "feature-rules" ->
       feature_rules ();
+      0
+  | "upstream-rejected-rules" ->
+      upstream_rejected_rules ();
       0
   | "feature-matrix" ->
       feature_matrix ();

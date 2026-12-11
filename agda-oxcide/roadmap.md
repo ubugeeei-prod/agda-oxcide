@@ -218,7 +218,11 @@ Do not bootstrap by allowing unresolved goals or trusting saved interfaces.
   for the reason the oracle reports.
 - [x] Owned negative cases cover typing, coverage, termination, positivity,
   universes, and `--without-K` reflexive equations.
-- [ ] Extend the negative cases with the upstream failing-test corpus.
+- [x] Run selected upstream failing tests and check their rejection reasons
+  with both agx and pinned Agda. See the
+  [upstream rejection suite](../.x/fixtures/README.md).
+- [ ] Extend the upstream rejection suite to cases with local dependencies
+  and additional compiler options.
 - [ ] No correspondence evidence yet links a specification to its
   implementation beyond the executable cases beside each one.
 

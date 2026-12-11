@@ -183,6 +183,7 @@ let usage =
    Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
    forwarded unchanged.\n\
    oracle accepts --features [FILTER] and --jobs N for the owned feature\n\
+   cases. oracle --upstream-rejected checks the selected upstream rejection \
    cases. feature-matrix regenerates the feature READMEs from the snapshots.\n\
    check and test accept --full to rerun verification and --no-cache to also \
    bypass cached proofs and Dune's shared build cache.\n\

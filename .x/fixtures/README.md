@@ -19,6 +19,22 @@ exit with status 1 on every module and compares its compact diagnostics with
 the category's snapshot in `.snap/rejected_<category>.snap`. Agreement on
 rejection is checked; agreement on the reason is reviewed in the snapshot.
 
+[`upstream_rejected.tsv`](upstream_rejected.tsv) selects cases from the pinned
+Agda checkout's `test/Fail` directory. Every tab-separated row gives an
+unchanged upstream filename, its Agda error code without brackets, and an
+agx compact diagnostic fragment including the diagnostic stage. Select cases
+whose imports are provided by the builtin library and whose options are
+already in the source. Check that both diagnostics report the same rule
+before adding a row.
+
+`./x check` runs one sandboxed agx test per row. The test requires exit 1 and
+the expected first diagnostic in that file. Dune tracks each source input
+separately. Run just this suite with
+`dune build @.x/fixtures/upstream_rejected/runtest`. `./x oracle` also checks
+the selected cases with pinned Agda, in a private directory, requiring exit
+42 and the recorded error code. Run only this part of the oracle with
+`./x oracle --upstream-rejected`.
+
 `owned/features/` transcribes every feature of the Agda user manual's
 language reference as owned cases, one directory per manual page in reading
 order: `ch01_lexical_structure` to `ch50_foreign_function_interface`. Agda
