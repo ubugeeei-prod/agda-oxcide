@@ -552,6 +552,7 @@ and unify_level st solving level left right =
       && List.for_all flexible atoms
     in
     if not solving then raise Mismatch
+    else if absorb_level_maximum st level left right then ()
     else if assign left_view right_view then ()
     else if assign right_view left_view then ()
     else if right_view = (0, []) && all_zero left_view then
@@ -565,6 +566,40 @@ and unify_level st solving level left right =
     else if has_flexible left_view || has_flexible right_view then
       postpone st solving level left right
     else raise Mismatch
+
+(* [a = a ⊔ b] constrains [b] without choosing it. The reciprocal equation
+   [b = a ⊔ b] makes [a = b] necessary. Bare metas carry no local arguments,
+   so the two equations can occur under different numbers of binders. *)
+and absorb_level_maximum st level left right =
+  match (left, right) with
+  | (VFlex (meta, []) as single), VLevel (0, atoms)
+  | VLevel (0, atoms), (VFlex (meta, []) as single) -> (
+      match atoms with
+      | [ ((VFlex (a, []) as first), 0); ((VFlex (b, []) as second), 0) ]
+        when a <> b && (meta = a || meta = b) ->
+          let other, bound = if meta = a then (b, second) else (a, first) in
+          let opposite single maximum =
+            match (single, maximum) with
+            | ( VFlex (id, []),
+                VLevel (0, [ (VFlex (x, []), 0); (VFlex (y, []), 0) ]) ) ->
+                id = other
+                && ((x = meta && y = other) || (y = meta && x = other))
+            | _ -> false
+          in
+          let rec pending remaining = function
+            | _ when remaining = 0 -> false
+            | [] -> false
+            | equation :: rest ->
+                tick st;
+                opposite equation.left equation.right
+                || opposite equation.right equation.left
+                || pending (remaining - 1) rest
+          in
+          if pending 32 st.postponed then unify st true level single bound
+          else postpone st true level left right;
+          true
+      | _ -> false)
+  | _ -> false
 
 and solve st level meta spine value left right =
   if

@@ -1760,6 +1760,44 @@ let () =
       waits (suc (suc (applied (fresh_meta st)))) rhs;
       waits (suc (applied (fresh_meta st))) zero_level;
       waits (join (suc (suc zero_level)) (suc (applied (fresh_meta st)))) rhs);
+  it "should share a level when opposite bounds meet across binders" (fun () ->
+      let st = create () in
+      let older = fresh_meta st and younger = fresh_meta st in
+      keep_meta st older;
+      keep_meta st younger;
+      let a = VFlex (older, []) and b = VFlex (younger, []) in
+      let join = Eval.level_maximum st in
+      let first = join a b and second = join b a in
+      Unify.equate st 2 a first;
+      equal_int ~expected:1 (List.length (postponed st));
+      assert_eq ~expected:Unify.Fits (Unify.probe_equate st 3 second b);
+      assert_eq ~expected:false (meta_solved st older);
+      assert_eq ~expected:false (meta_solved st younger);
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 3 second b;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st);
+      assert_eq ~expected:false (meta_solved st older);
+      assert_eq ~expected:true (meta_solved st younger);
+      assert_eq ~expected:true (Unify.convertible st 0 a b));
+  it "should preserve strict level bounds without inferring equality" (fun () ->
+      let st = create () in
+      let upper = fresh_meta st and lower = fresh_meta st in
+      let a = VFlex (upper, []) and b = VFlex (lower, []) in
+      let one = Eval.level_successor st zero_level in
+      Unify.equate st 0 a (Eval.level_maximum st a b);
+      equal_int ~expected:1 (List.length (postponed st));
+      assert_eq ~expected:false (meta_solved st upper);
+      assert_eq ~expected:false (meta_solved st lower);
+      Unify.equate st 0 a one;
+      Unify.equate st 0 b zero_level;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st));
+  it "should reject a level bound containing its own successor" (fun () ->
+      let st = create () in
+      let a = VFlex (fresh_meta st, []) and b = VFlex (fresh_meta st, []) in
+      let impossible = Eval.level_maximum st (Eval.level_successor st a) b in
+      assert_eq ~expected:Unify.Different (Unify.probe_equate st 0 a impossible));
   it
     "should subtract a common successor from an open level with a constant \
      floor" (fun () ->

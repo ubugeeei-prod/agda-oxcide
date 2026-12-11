@@ -8,6 +8,28 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Unit using (⊤)
+open import Agda.Primitive using (Level; _⊔_)
+
+module ReciprocalLevels where
+  same-result : ∀ {a b result : Level} → a ≡ result → b ≡ result → a ≡ b
+  same-result refl refl = refl
+
+  antisymmetry : ∀ {a b : Level} → a ≡ (a ⊔ b) → b ≡ (a ⊔ b) → a ≡ b
+  antisymmetry left right = same-result left right
+
+  apply : ∀ {a} {A B : Set a} → List (A → B) → List A → List B
+  apply fs xs = []
+
+  data At {a} {A : Set a} : List A → Set a where
+    at : ∀ xs → At xs
+
+  private
+    variable
+      a : Level
+      A B : Set a
+
+  shared-level : ∀ {fs : List (A → B)} {xs : List A} → At (apply fs xs)
+  shared-level = at []
 
 add-left add-right : ℕ → ℕ → ℕ
 add-left k n = k + n
