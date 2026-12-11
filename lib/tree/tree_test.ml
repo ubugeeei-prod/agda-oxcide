@@ -78,12 +78,9 @@ let () =
           (Tree.offset leaf <= position && position < Tree.end_offset leaf)
           "the selected leaf does not own the byte"
       done;
-      require
-        (Tree.Query.at_byte (-1) root = None)
-        "a negative byte has an owner";
-      require
-        (Tree.Query.at_byte (Source.length example.source) root = None)
-        "EOF has an owner");
+      assert_eq ~expected:None (Tree.Query.at_byte (-1) root);
+      assert_eq ~expected:None
+        (Tree.Query.at_byte (Source.length example.source) root));
   it "should reuse green nodes by bytes and kind" (fun () ->
       let example = example () in
       let moved = Source.of_string "xxa" in
@@ -167,16 +164,12 @@ let () =
       require
         (Option.is_some (Tree.Query.at_byte 0 root))
         "deep byte lookup failed";
-      require
-        (Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root = None)
-        "a missing kind matched");
+      assert_eq ~expected:None
+        (Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root));
   it "should give missing children no view" (fun () ->
       let root = Tree.root (example ()).tree in
       List.iter
-        (fun index ->
-          require
-            (Tree.child root index = None)
-            "an invalid child index has a view")
+        (fun index -> assert_eq ~expected:None (Tree.child root index))
         [ -1; 4; max_int ]);
   it "should find the token holding each byte past zero-width children"
     (fun () ->
