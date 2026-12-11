@@ -100,14 +100,14 @@ let cases =
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda:8:1: typing: \
-            module not found: Agda.Builtin.Cubical.Path\n") );
+           "<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: \
+            builtin ISONE\n") );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda:8:1: typing: \
-            module not found: Agda.Builtin.Cubical.Path\n") );
+           "<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: \
+            builtin ISONE\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

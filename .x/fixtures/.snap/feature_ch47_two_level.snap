@@ -9,6 +9,6 @@ ex08_empty_strict_to_empty	accept	unsupported	ch47_two_level/ex08_empty_strict_t
 ex09_mixed_function_type	accept	unsupported	ch47_two_level/ex09_mixed_function_type.agda:1:1: typing: unsupported: option --two-level
 ex10_mixed_function_as_set	reject	unsupported	ch47_two_level/ex10_mixed_function_as_set.agda:1:1: typing: unsupported: option --two-level
 ex11_outer_member_of_inner_type	reject	unsupported	ch47_two_level/ex11_outer_member_of_inner_type.agda:1:1: typing: unsupported: option --two-level
-ex12_sset_needs_two_level	reject	rejected	ch47_two_level/ex12_sset_needs_two_level.agda:10:14: typing: not in scope: SSet
+ex12_sset_needs_two_level	reject	rejected	ch47_two_level/ex12_sset_needs_two_level.agda:10:14: typing: Universe SSet is disabled (use option --two-level to enable SSet)
 ex13_cumulative_coercion	accept	unsupported	ch47_two_level/ex13_cumulative_coercion.agda:1:1: typing: unsupported: option --cumulativity
-ex14_strict_uip_under_cubical	accept	unsupported	ch47_two_level/ex14_strict_uip_under_cubical.agda:1:1: typing: unsupported: option --cubical
+ex14_strict_uip_under_cubical	accept	unsupported	ch47_two_level/ex14_strict_uip_under_cubical.agda:9:16: typing: unsupported: the strict universes SSet and SSetω

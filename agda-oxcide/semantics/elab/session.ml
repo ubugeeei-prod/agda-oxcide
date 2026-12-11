@@ -7,7 +7,17 @@ module Ids = Interface.Ids
 module Spellings = Set.MakePortable (String)
 
 type ctx = Context.t
-type universe = Set_name | Prop_name | Omega_name | Level_universe_name
+
+type universe =
+  | Set_name
+  | Prop_name
+  | Omega_name
+  | Level_universe_name
+  (* [IUniv], bound by the CUBEINTERVALUNIV builtin. *)
+  | Interval_universe_name
+  (* [SSet] and [SSetω], which agx refuses. *)
+  | Strict_name
+  | Strict_omega_name
 
 type pattern =
   | P_var of string * int

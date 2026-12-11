@@ -455,4 +455,49 @@ let () =
           rebox b = [ irrelevant b ]\n")
         "the projection of an irrelevant field cannot be used";
       rejects "f : .ℕ → ℕ\nf zero = 0\nf (suc n) = 1\n" "irrelevant argument";
-      rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<")
+      rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<");
+  (* The interval part of Agda.Primitive.Cubical, bound in the module itself
+     as upstream allows under a cubical mode. *)
+  let interval =
+    "{-# BUILTIN CUBEINTERVALUNIV IUniv #-}\n\
+     {-# BUILTIN INTERVAL I #-}\n\
+     {-# BUILTIN IZERO i0 #-}\n\
+     {-# BUILTIN IONE i1 #-}\n\
+     primitive\n\
+    \  primIMin : I → I → I\n\
+    \  primIMax : I → I → I\n\
+    \  primINeg : I → I\n\
+     postulate P : I → Set\n"
+  in
+  let cubical = "{-# OPTIONS --cubical #-}\n" in
+  it "should check interval expressions up to the De Morgan laws" (fun () ->
+      accepts ~options:cubical
+        (interval
+       ^ "swap : (i j : I) → P (primIMin i j) → P (primIMin j i)\n\
+          swap i j x = x\n\
+          dual : (i j : I) → P (primINeg (primIMax i j)) → P (primIMin \
+          (primINeg i) (primINeg j))\n\
+          dual i j x = x\n\
+          absorb : (i j : I) → P (primIMin i (primIMax i j)) → P i\n\
+          absorb i j x = x\n\
+          ends : P (primINeg i1) → P i0\n\
+          ends x = x\n\
+          line : (I → Set) → Set\n\
+          line A = A i0\n"));
+  it "should keep the interval a De Morgan algebra rather than a Boolean one"
+    (fun () ->
+      rejects ~options:cubical
+        (interval
+       ^ "excluded : (i : I) → P (primIMax i (primINeg i)) → P i1\n\
+          excluded i x = x\n")
+        "!=";
+      rejects ~options:cubical
+        (interval
+       ^ "contradiction : (i : I) → P (primIMin i (primINeg i)) → P i0\n\
+          contradiction i x = x\n")
+        "!=");
+  it "should keep the interval out of Set" (fun () ->
+      rejects ~options:cubical
+        (interval ^ "Interval : Set\nInterval = I\n")
+        "IUniv";
+      rejects interval "needs --cubical or --erased-cubical")

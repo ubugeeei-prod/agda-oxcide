@@ -1,28 +1,28 @@
-ex01_path_basics	accept	unsupported	ch45_cubical/ex01_path_basics.agda:1:1: typing: unsupported: option --cubical
-ex02_de_morgan_laws	accept	unsupported	ch45_cubical/ex02_de_morgan_laws.agda:1:1: typing: unsupported: option --cubical
-ex03_interval_not_a_set	reject	unsupported	ch45_cubical/ex03_interval_not_a_set.agda:1:1: typing: unsupported: option --cubical
-ex04_typed_lambda_path	accept	unsupported	ch45_cubical/ex04_typed_lambda_path.agda:1:1: typing: unsupported: option --cubical
-ex05_typed_lambda_not_path	reject	unsupported	ch45_cubical/ex05_typed_lambda_not_path.agda:1:1: typing: unsupported: option --cubical
-ex06_definitional_path_laws	accept	unsupported	ch45_cubical/ex06_definitional_path_laws.agda:1:1: typing: unsupported: option --cubical
-ex07_function_extensionality	accept	unsupported	ch45_cubical/ex07_function_extensionality.agda:1:1: typing: unsupported: option --cubical
-ex08_paths_need_cubical	reject	rejected	ch45_cubical/ex08_paths_need_cubical.agda:9:1: typing: module not found: Agda.Builtin.Cubical.Path
-ex09_transport_and_j	accept	unsupported	ch45_cubical/ex09_transport_and_j.agda:1:1: typing: unsupported: option --cubical
-ex10_transp_side_condition	reject	unsupported	ch45_cubical/ex10_transp_side_condition.agda:1:1: typing: unsupported: option --cubical
-ex11_partial_elements	accept	unsupported	ch45_cubical/ex11_partial_elements.agda:1:1: typing: unsupported: option --cubical
-ex12_partial_faces_disagree	reject	unsupported	ch45_cubical/ex12_partial_faces_disagree.agda:1:1: typing: unsupported: option --cubical
-ex13_partial_face_missing	reject	unsupported	ch45_cubical/ex13_partial_face_missing.agda:1:1: typing: unsupported: option --cubical
-ex14_cubical_subtypes	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:1:1: typing: unsupported: option --cubical
-ex15_homogeneous_composition	accept	unsupported	ch45_cubical/ex15_homogeneous_composition.agda:1:1: typing: unsupported: option --cubical
-ex16_hcomp_base_mismatch	reject	unsupported	ch45_cubical/ex16_hcomp_base_mismatch.agda:1:1: typing: unsupported: option --cubical
-ex17_glue_univalence	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:1:1: typing: unsupported: option --cubical
-ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex18_circle_and_torus.agda:1:1: typing: unsupported: option --cubical
-ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex19_hit_boundary_mismatch.agda:1:1: typing: unsupported: option --cubical
-ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex20_propositional_truncation.agda:1:1: typing: unsupported: option --cubical
-ex21_hit_missing_path_case	reject	unsupported	ch45_cubical/ex21_hit_missing_path_case.agda:1:1: typing: unsupported: option --cubical
-ex22_indexed_transport	accept	unsupported	ch45_cubical/ex22_indexed_transport.agda:1:1: typing: unsupported: option --cubical
-ex23_unsupported_indexed_match	accept	unsupported	ch45_cubical/ex23_unsupported_indexed_match.agda:1:1: typing: unsupported: option --cubical
-ex24_head_stuck_on_transport	reject	unsupported	ch45_cubical/ex24_head_stuck_on_transport.agda:1:1: typing: unsupported: option --cubical
+ex01_path_basics	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex02_de_morgan_laws	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex03_interval_not_a_set	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex04_typed_lambda_path	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex05_typed_lambda_not_path	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex06_definitional_path_laws	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex07_function_extensionality	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex08_paths_need_cubical	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex09_transport_and_j	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex10_transp_side_condition	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex11_partial_elements	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex12_partial_faces_disagree	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex13_partial_face_missing	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex14_cubical_subtypes	accept	rejected	ch45_cubical/ex14_cubical_subtypes.agda:10:1: typing: module not found: Agda.Builtin.Cubical.Sub
+ex15_homogeneous_composition	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex16_hcomp_base_mismatch	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex17_glue_univalence	accept	rejected	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: module not found: Agda.Builtin.Cubical.Glue
+ex18_circle_and_torus	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex19_hit_boundary_mismatch	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex20_propositional_truncation	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex21_hit_missing_path_case	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex22_indexed_transport	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex23_unsupported_indexed_match	accept	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
+ex24_head_stuck_on_transport	reject	unsupported	<builtin>/Agda.Primitive.Cubical:23:1: typing: unsupported: builtin ISONE
 ex25_erased_motive_match	reject	unsupported	ch45_cubical/ex25_erased_motive_match.agda:13:30: typing: unsupported: erasure checking
 ex26_erased_glue	accept	unsupported	ch45_cubical/ex26_erased_glue.agda:14:1: typing: unsupported: erasure checking
-ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:1:1: typing: unsupported: option --erased-cubical
+ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:1:1: typing: unsupported: option --erasure
 ex28_cubical_k_unsafe	reject	rejected	ch45_cubical/ex28_cubical_k_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K

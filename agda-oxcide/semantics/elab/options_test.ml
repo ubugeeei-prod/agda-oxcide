@@ -133,7 +133,11 @@ let () =
         (unsupported [ "--no-import-sorts" ]);
       assert_eq ~expected:(Some "--lossy-unification")
         (unsupported [ "--experimental-lossy-unification" ]);
-      assert_eq ~expected:(Some "--cubical") (unsupported [ "--cubical" ]);
+      (* Cubical Agda's implied --two-level is honoured, an explicit one is
+         not. *)
+      assert_eq ~expected:None (unsupported [ "--cubical" ]);
+      assert_eq ~expected:None (unsupported [ "--erased-cubical --two-level" ]);
+      assert_eq ~expected:(Some "--two-level") (unsupported [ "--two-level" ]);
       assert_eq ~expected:None (unsupported [ "--instance-search-depth 10" ]);
       assert_eq ~expected:None (unsupported [ "--no-qualified-instances" ]);
       assert_eq ~expected:(Some "--instance-search-depth")

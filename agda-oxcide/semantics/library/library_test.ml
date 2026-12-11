@@ -33,6 +33,8 @@ let () =
           require (List.mem name Library.names) (name ^ " is not embedded"))
         [
           "Agda.Builtin.Bool";
+          "Agda.Primitive.Cubical";
+          "Agda.Builtin.Cubical.Path";
           "Agda.Builtin.Nat";
           "Agda.Builtin.List";
           "Agda.Builtin.Maybe";

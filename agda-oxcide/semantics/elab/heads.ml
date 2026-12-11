@@ -1304,6 +1304,13 @@ let sort_application ~check e ctx token universe arguments =
   | Level_universe_name, [] ->
       (Sort Level_universe, VSort (VUniverse (closed_level 1)))
   | Level_universe_name, _ -> fail e token "LevelUniv takes no arguments"
+  | Interval_universe_name, [] ->
+      (Sort Interval_universe, VSort (VStrict (closed_level 1)))
+  | (Strict_name | Strict_omega_name), _ ->
+      if not (Options.two_level e.options) then
+        fail e token
+          "Universe SSet is disabled (use option --two-level to enable SSet)";
+      unsupported e token "the strict universes SSet and SSetω"
   | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
       let level = check e ctx arg_tree (VDef (Core.level_type, [])) in
       let successor =

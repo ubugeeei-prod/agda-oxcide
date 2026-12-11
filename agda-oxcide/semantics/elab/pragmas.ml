@@ -336,6 +336,22 @@ let primitive e token name expected =
     ({ nothing; just; pair }, arrow string (at zero payload))
   in
   match name with
+  | "primIMin" | "primIMax" ->
+      let interval = known "INTERVAL" in
+      validate
+        (arrow interval (arrow interval interval))
+        (if name = "primIMin" then Interval_min else Interval_max)
+  | "primINeg" ->
+      let interval = known "INTERVAL" in
+      let names : interval_names =
+        {
+          zero = builtin_id "IZERO";
+          one = builtin_id "IONE";
+          min = builtin_id "primIMin";
+          max = builtin_id "primIMax";
+        }
+      in
+      validate (arrow interval interval) (Interval_negation names)
   | "primCharType" | "primStringType" ->
       validate (Sort (Universe (Def Core.level_zero)))
         (Text_type
@@ -592,6 +608,35 @@ let musical e token builtin name bind has_type =
       Ids.replace e.session.field_names id ();
       bind builtin id
 
+(* The builtins of Agda.Primitive.Cubical that introduce their names: the
+   sort [IUniv], the interval [I], and its endpoints. Upstream binds them
+   only under a cubical mode. *)
+let interval_builtin e token kind name =
+  if Options.cubical e.options = `None then
+    fail e token ("the " ^ kind ^ " builtin needs --cubical or --erased-cubical");
+  if Interface.bound e.session.view kind <> None then
+    fail e token ("duplicate binding for builtin " ^ kind);
+  fresh e token name Definition;
+  let add type_ primitive =
+    let id =
+      Core.add_global e.core ~name:(qualified e name) ~type_
+        ~type_value:(Core.eval e.core [] type_)
+        (Primitive primitive)
+    in
+    declare e name (global_entity id 0 0);
+    happened e (Interface.Bound (kind, id))
+  in
+  let interval () =
+    match builtin e "INTERVAL" with
+    | Some interval -> Def interval
+    | None -> fail e token (kind ^ " needs the INTERVAL builtin")
+  in
+  match kind with
+  | "CUBEINTERVALUNIV" -> declare e name (Sort_name Interval_universe_name)
+  | "INTERVAL" -> add (Sort Interval_universe) Interval_type
+  | "IZERO" -> add (interval ()) Interval_zero
+  | _ -> add (interval ()) Interval_one
+
 let bind_builtin e token builtin name =
   let core = e.core in
   let once builtin ~own ~session =
@@ -838,6 +883,8 @@ let bind_builtin e token builtin name =
       | None ->
           bind builtin id;
           bind "REFL" info.constructors.(0))
+  | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" ->
+      interval_builtin e token builtin name
   | _ -> unsupported e token ("builtin " ^ builtin)
 
 (* The options of a module come from the OPTIONS pragmas that begin its file,

@@ -170,7 +170,7 @@ open Pack
   it "should ensure that options that cannot be honoured are refused" (fun () ->
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";
-      rejects ~options:"{-# OPTIONS --cubical #-}\n" "" "unsupported: option";
+      rejects ~options:"{-# OPTIONS --two-level #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
       (* These change what must be rejected, which is not implemented. *)

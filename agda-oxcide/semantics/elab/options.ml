@@ -210,6 +210,14 @@ let rec value options flag =
   | flag -> raw options flag
 
 let safe options = value options Safe
+let two_level options = value options Two_level
+
+let cubical options =
+  match options.cubical with
+  | None -> `None
+  | Some Full -> `Full
+  | Some Erased -> `Erased
+
 let without_k options = value options Without_k
 let guardedness options = value options Guardedness
 let level_universe options = value options Level_universe
@@ -506,27 +514,28 @@ let spelling options name flag value =
 
 let value_default flag = value default flag
 
-(* Cubical Agda is named before the flags it implies. *)
+(* Cubical Agda implies --two-level, whose strict universes agx refuses where
+   they are used. *)
 let unsupported options =
   let changed () =
     List.find_map
       (fun (name, flag, _) ->
         let value = value options flag in
         (* Compare with the default as Agda's accessor reports it. *)
-        if value = value_default flag || honoured flag then None
+        if
+          value = value_default flag
+          || honoured flag
+          || (flag = Two_level && options.cubical <> None)
+        then None
         else Some (spelling options name flag value))
       switches
   in
-  match options.cubical with
-  | Some Full -> Some "--cubical"
-  | Some Erased -> Some "--erased-cubical"
+  match changed () with
+  | Some _ as changed -> changed
   | None -> (
-      match changed () with
-      | Some _ as changed -> changed
-      | None -> (
-          match List.rev options.refused with
-          | first :: _ -> Some first
-          | [] -> None))
+      match List.rev options.refused with
+      | first :: _ -> Some first
+      | [] -> None)
 
 (* Agda's [infectiveCoinfectiveOptions]. *)
 type kind = Infective | Coinfective

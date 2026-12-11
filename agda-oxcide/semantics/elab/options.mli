@@ -37,6 +37,15 @@ val incompatible_import : current:t -> imported:t -> string -> string option
     named module, checked with [imported], into a module checked with [current]. *)
 
 val safe : t -> bool
+
+val two_level : t -> bool
+(** Whether the strict universes [SSet] and [SSetω] are enabled. *)
+
+val cubical : t -> [ `None | `Full | `Erased ]
+(** Which variant of Cubical Agda the module uses. Either variant turns on
+    [--two-level] by default. agx honours that setting under Cubical Agda only,
+    because it refuses the strict universes, which are its only effect. *)
+
 val without_k : t -> bool
 val guardedness : t -> bool
 val level_universe : t -> bool

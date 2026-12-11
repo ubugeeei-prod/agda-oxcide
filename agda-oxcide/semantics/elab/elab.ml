@@ -47,6 +47,10 @@ let primitive_module () =
   let scope =
     add (primitive_names ()) "Setω" (Sort_name Omega_name) Mixfix.default_fixity
   in
+  let scope = add scope "SSet" (Sort_name Strict_name) Mixfix.default_fixity in
+  let scope =
+    add scope "SSetω" (Sort_name Strict_omega_name) Mixfix.default_fixity
+  in
   let scope =
     add scope "Level" (global_entity Core.level_type 0 0) Mixfix.default_fixity
   in
@@ -381,6 +385,12 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
   e.core.level_universe <- Options.level_universe e.options;
+  (* Upstream's implicit [open import Agda.Primitive using (Set; SSet)]
+     names SSet under --two-level. *)
+  if Options.two_level e.options then
+    e.scope <-
+      Scope.add e.scope "SSet"
+        { Scope.entity = Sort_name Strict_name; fixity = Mixfix.default_fixity };
   Declaration_warnings.check e file;
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];
@@ -464,9 +474,12 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
 and load_module ~load ~solve e token name =
   let session = e.session in
   let import (interface : entity Scope.t Interface.t) =
-    Option.iter (fail e token)
-      (Options.incompatible_import ~current:e.options
-         ~imported:interface.options name);
+    (* Upstream skips this check for its always-available primitive
+       modules. *)
+    if name <> "Agda.Primitive.Cubical" then
+      Option.iter (fail e token)
+        (Options.incompatible_import ~current:e.options
+           ~imported:interface.options name);
     (match Interface.conflict session.view interface with
     | Some builtin ->
         fail e token
