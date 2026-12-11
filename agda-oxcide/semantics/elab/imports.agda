@@ -251,3 +251,230 @@ module RenamedFixity where
 
   precedence : 12 ⊘ 7 + 1 ≡ 6
   precedence = refl
+
+------------------------------------------------------------------------
+-- --safe is coinfective
+
+-- Agda rejects a module that uses --safe and imports a module that does
+-- not (`CoInfectiveImport`). It checks only the direct imports of the
+-- module being checked, yet the property wanted is transitive: nothing a
+-- --safe module depends on, however indirectly, was checked without
+-- --safe. This section proves on an import graph that the direct check
+-- gives the transitive property when every module passes it, and that a
+-- transitive violation is always caught at a direct import of some module
+-- on the path. A decision procedure over a finite list of imports checks
+-- each import once, without a reachability search.
+--
+-- The model records for each module only whether it uses --safe. It omits
+-- the other coinfective and infective options, what --safe forbids inside
+-- a module, and the interface files that carry the flag. agx does not
+-- implement this check at this commit: it accepts a --safe module that
+-- imports a module without --safe. This is a specification proof about
+-- the model, not a proof about agx.
+module SafeImports where
+  data Empty : Set where
+
+  record Σ (A : Set) (B : A → Set) : Set where
+    constructor _,_
+    field
+      fst : A
+      snd : B fst
+
+  infixr 4 _,_
+  infixr 2 _×_
+
+  _×_ : Set → Set → Set
+  A × B = Σ A (λ _ → B)
+
+  clash : ∀ {x : Bool} → x ≡ true → x ≡ false → Empty
+  clash refl ()
+
+  module Graph
+    (Module : Set)
+    (Imports : Module → Module → Set)
+    (safe : Module → Bool) where
+
+    data Reach : Module → Module → Set where
+      here : ∀ {a} → Reach a a
+      there : ∀ {a b c} → Imports a b → Reach b c → Reach a c
+
+    -- Agda's check of one module: a --safe module imports only --safe
+    -- modules.
+    Direct : Set
+    Direct = ∀ {a b} → Imports a b → safe a ≡ true → safe b ≡ true
+
+    -- What --safe promises: every dependency was checked with --safe.
+    Transitive : Set
+    Transitive = ∀ {a b} → Reach a b → safe a ≡ true → safe b ≡ true
+
+    direct-transitive : Direct → Transitive
+    direct-transitive direct here s = s
+    direct-transitive direct (there i r) s = direct-transitive direct r (direct i s)
+
+    transitive-direct : Transitive → Direct
+    transitive-direct transitive i s = transitive (there i here) s
+
+    -- An import that the check rejects, reached from a.
+    record Violation (a : Module) : Set where
+      constructor violation
+      field
+        {importer imported} : Module
+        reached : Reach a importer
+        edge : Imports importer imported
+        importer-safe : safe importer ≡ true
+        imported-unsafe : safe imported ≡ false
+
+    shift : ∀ {a m} → Imports a m → Violation m → Violation a
+    shift i (violation r e s u) = violation (there i r) e s u
+
+    blame-at : ∀ {a m} → Imports a m → safe a ≡ true →
+      (x : Bool) → safe m ≡ x → (safe m ≡ true → Violation m) → Violation a
+    blame-at i s true sm rest = shift i (rest sm)
+    blame-at i s false sm _ = violation here i s sm
+
+    -- A --safe module that depends on a module without --safe has a
+    -- rejected import on the way there.
+    blame : ∀ {a b} → Reach a b → safe a ≡ true → safe b ≡ false → Violation a
+    blame here s u = absurd (clash s u)
+      where
+        absurd : {A : Set} → Empty → A
+        absurd ()
+    blame (there {b = m} i r) s u = blame-at i s (safe m) refl (λ sm → blame r sm u)
+
+  -- Checking a finite program: every import is checked once.
+  module Decide
+    (Module : Set)
+    (safe : Module → Bool)
+    (imports : List (Module × Module)) where
+
+    data _∈_ {A : Set} (x : A) : List A → Set where
+      here : ∀ {xs} → x ∈ (x ∷ xs)
+      there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
+
+    Imports : Module → Module → Set
+    Imports a b = (a , b) ∈ imports
+
+    open Graph Module Imports safe
+
+    infixr 6 _&&_
+    infixr 5 _||_
+
+    _&&_ : Bool → Bool → Bool
+    true && b = b
+    false && _ = false
+
+    _||_ : Bool → Bool → Bool
+    true || _ = true
+    false || b = b
+
+    any : {A : Set} → (A → Bool) → List A → Bool
+    any f [] = false
+    any f (x ∷ xs) = f x || any f xs
+
+    data Either (A B : Set) : Set where
+      left : A → Either A B
+      right : B → Either A B
+
+    ||-cases : ∀ {a b} → (a || b) ≡ true → Either (a ≡ true) (b ≡ true)
+    ||-cases {true} _ = left refl
+    ||-cases {false} p = right p
+
+    ||-left : ∀ {a} b → a ≡ true → (a || b) ≡ true
+    ||-left _ refl = refl
+
+    ||-right : ∀ a {b} → b ≡ true → (a || b) ≡ true
+    ||-right true _ = refl
+    ||-right false p = p
+
+    any-true : {A : Set} (f : A → Bool) (xs : List A) → any f xs ≡ true →
+      Σ A (λ x → x ∈ xs × f x ≡ true)
+    any-true f [] ()
+    any-true f (x ∷ xs) p with ||-cases {f x} p
+    ... | left q = x , here , q
+    ... | right q with any-true f xs q
+    ...   | y , m , r = y , there m , r
+
+    any-intro : {A : Set} (f : A → Bool) {x : A} {xs : List A} → x ∈ xs →
+      f x ≡ true → any f xs ≡ true
+    any-intro f here p = ||-left _ p
+    any-intro f (there {y} m) p = ||-right (f y) (any-intro f m p)
+
+    &&-left : ∀ {a b} → (a && b) ≡ true → a ≡ true
+    &&-left {true} _ = refl
+    &&-left {false} ()
+
+    &&-right : ∀ {a b} → (a && b) ≡ true → b ≡ true
+    &&-right {true} p = p
+    &&-right {false} ()
+
+    &&-intro : ∀ {a b} → a ≡ true → b ≡ true → (a && b) ≡ true
+    &&-intro refl refl = refl
+
+    -- The direct check of one import.
+    violates : Module × Module → Bool
+    violates (a , b) = safe a && not (safe b)
+
+    rejects : Bool
+    rejects = any violates imports
+
+    -- A rejected import is itself a dependency of a --safe module on one
+    -- without --safe.
+    rejects-sound : rejects ≡ true →
+      Σ Module (λ a → Σ Module (λ b → Reach a b × safe a ≡ true × safe b ≡ false))
+    rejects-sound p with any-true violates imports p
+    ... | (a , b) , m , v =
+      a , b , there m here , &&-left v , not-true (safe b) (&&-right {safe a} v)
+
+    -- Every such dependency, however indirect, is rejected.
+    rejects-complete : ∀ {a b} → Reach a b → safe a ≡ true → safe b ≡ false →
+      rejects ≡ true
+    rejects-complete r s u with blame r s u
+    ... | violation {x} {y} _ e sx uy =
+      any-intro violates e (&&-intro sx (not-false (safe y) uy))
+
+    -- A program whose imports are all accepted keeps the --safe promise.
+    accepted-transitive : rejects ≡ false → Transitive
+    accepted-transitive p = direct-transitive direct
+      where
+        absurd : {A : Set} → Empty → A
+        absurd ()
+
+        decide : ∀ {a b} → Imports a b → safe a ≡ true →
+          (x : Bool) → safe b ≡ x → safe b ≡ true
+        decide i s true q = q
+        decide i s false q = absurd (clash (rejects-complete (there i here) s q) p)
+
+        direct : Direct
+        direct {a} {b} i s = decide i s (safe b) refl
+
+  -- The probe: safe_top uses --safe and imports middle, which imports
+  -- unsafe_dep, which postulates. Agda rejects `open import middle` in
+  -- safe_top. If middle used --safe, Agda would reject middle's import.
+  module Probe where
+    data Name : Set where
+      safe-top middle unsafe-dep : Name
+
+    graph : List (Name × Name)
+    graph = (safe-top , middle) ∷ (middle , unsafe-dep) ∷ []
+
+    as-written : Name → Bool
+    as-written safe-top = true
+    as-written middle = false
+    as-written unsafe-dep = false
+
+    safe-middle : Name → Bool
+    safe-middle safe-top = true
+    safe-middle middle = true
+    safe-middle unsafe-dep = false
+
+    all-safe : Name → Bool
+    all-safe _ = true
+
+    _ : Decide.rejects Name as-written graph ≡ true
+    _ = refl
+
+    _ : Decide.rejects Name safe-middle graph ≡ true
+    _ = refl
+
+    _ : Decide.rejects Name all-safe graph ≡ false
+    _ = refl
