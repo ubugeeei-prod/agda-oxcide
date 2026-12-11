@@ -69,3 +69,12 @@ an `unknown` hole as unsolved. In the owned reflection chapter, agx now
 accepts `ex08_run_metaprogram` and `ex16_catch_failures`, and rejects
 `ex09_ill_typed_solution` for its ill-typed solution, matching pinned
 Agda.
+
+Termination sees the unquoted term. The case "should check termination
+through the terms that tactics build" in `metaprograms_test.ml` gives
+pinned Agda 2.8.0's verdict on seven definitions: a structurally
+decreasing call built by a tactic is accepted; a reflected call to the
+definition itself, with its own argument, through a mutual partner, from a
+`catchTC` handler, from a `bindTC` continuation, and with a growing
+argument under a reflected lambda are rejected with `TerminationIssue`.
+This is a conformance test on seven programs, not a proof.

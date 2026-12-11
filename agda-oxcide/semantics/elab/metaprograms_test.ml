@@ -212,4 +212,37 @@ first-ok = refl
         (run
            "catchTC (bindTC getContext (λ _ → returnTC tt)) (unify h (lit (nat \
             1)))")
-        "unsupported: the TC operation getContext")
+        "unsupported: the TC operation getContext");
+  it "should check termination through the terms that tactics build" (fun () ->
+      (* Pinned Agda 2.8.0 gives each of these verdicts: the termination
+         checker sees the term that the tactic unified with the hole. *)
+      let call name argument =
+        "unify h (def (quote " ^ name ^ ") " ^ argument ^ ")"
+      in
+      accepts
+        (header
+       ^ "count : ℕ → ℕ\ncount zero = zero\ncount (suc n) = unquote (λ h → "
+        ^ call "count" "(vArg (var 0 []) ∷ [])"
+        ^ ")\n");
+      let loops body = rejects (header ^ body) "termination checking failed" in
+      loops ("loop : ⊥\nloop = unquote (λ h → " ^ call "loop" "[]" ^ ")\n");
+      loops
+        ("f : ℕ → ⊥\nf n = unquote (λ h → "
+        ^ call "f" "(vArg (var 0 []) ∷ [])"
+        ^ ")\n");
+      loops
+        ("ping : ⊥\npong : ⊥\nping = pong\npong = unquote (λ h → "
+       ^ call "ping" "[]" ^ ")\n");
+      (* The call may come from a handler or a continuation. *)
+      loops
+        ("loop : ⊥\nloop = unquote (λ h → catchTC (typeError []) ("
+       ^ call "loop" "[]" ^ "))\n");
+      loops
+        "loop : ⊥\n\
+         loop = unquote (λ h → bindTC (returnTC (def (quote loop) [])) (λ t → \
+         unify h t))\n";
+      (* A growing argument under a reflected lambda. *)
+      loops
+        "g : ℕ → ⊥\n\
+         g = unquote (λ h → unify h (lam visible (abs \"n\" (def (quote g) \
+         (vArg (con (quote suc) (vArg (var 0 []) ∷ [])) ∷ [])))))\n")
