@@ -14,3 +14,6 @@ of the shadowed variable. Agda 2.8.0 agrees on the positive and negative
 sources. The pinned standard library's
 `Data.List.Relation.Unary.Any.Properties` progresses from the congruence
 proof at line 254 to an unsolved implicit argument at line 485.
+
+The [compatibility replay and performance samples](../bench/history/2026_12_11_sequential_let_shadowing/README.md)
+record which roots reach the next diagnostic and the cost on accepted controls.
