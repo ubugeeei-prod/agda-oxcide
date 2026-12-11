@@ -596,3 +596,20 @@ Median peak RSS was 30.92 MiB before and 30.98 MiB after. The comparison
 adds the usage-warning implementation to baseline `5b399d93`.
 [Samples](history/2026_12_12_usage_warning_lookup.csv) ·
 [Decision](../decisions/0526_warning_on_usage.md)
+
+## Recording selected constructors for usage warnings
+
+The fixture declares two modules with a constructor called `c` in each,
+opens both modules, and declares `pattern alias = c`. It then defines
+4,096 functions of the first datatype with a clause `f alias = alias` for
+each. Both release binaries check the same 4,100 definitions and report no
+warnings. The baseline is `885219c6`. Measurements use alternating fresh
+`agx check` processes on Apple M5, Darwin arm64, and OxCaml 5.4.0+ox.
+
+| Comparison | Pairs | Baseline median | Changed median | Median peak RSS |
+| --- | ---: | ---: | ---: | --- |
+| Record all overloaded uses | 9 | 17.59 ms | 19.86 ms | 23.52 → 23.95 MiB |
+| Skip recording without imports or pragmas | 15 | 16.92 ms | 16.84 ms | 23.52 → 23.53 MiB |
+
+[Samples](history/2026_12_12_constructor_usage.csv) ·
+[Decision](../decisions/0529_constructor_and_synonym_warnings.md)
