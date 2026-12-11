@@ -209,4 +209,77 @@ a = refl
          t = Lib.single 1\n\
          v : Lib.Tree → ℕ\n\
          v (Lib.single n) = n\n\
-         v _ = 0\n")
+         v _ = 0\n");
+  let sides =
+    {|
+data L : Set where
+  left : ℕ → L
+data R : Set where
+  right : ℕ → R
+|}
+  in
+  it "should merge wildcard and literal overloads by position" (fun () ->
+      accepts
+        (sides
+       ^ {|
+module A where
+  pattern any = left _
+  pattern one = left 1
+module B where
+  pattern any = right _
+  pattern one = right 1
+open A
+open B
+f : L → ℕ
+f one = 1
+f any = 0
+g : R → ℕ
+g one = 1
+g any = 0
+a : f (left 1) + g (right 1) + f (left 2) ≡ 2
+a = refl
+|}
+        ));
+  it "should reject overloads with different parameters when used" (fun () ->
+      List.iter
+        (fun (left, right) ->
+          rejects
+            (sides
+            ^ Printf.sprintf
+                "module A where\n\
+                \  %s\n\
+                 module B where\n\
+                \  %s\n\
+                 open A\n\
+                 open B\n\
+                 f : L → ℕ\n\
+                 f (w x) = x\n"
+                left right)
+            "has candidates with different shapes")
+        [
+          ("pattern w x = left x", "pattern w = right zero");
+          ("pattern w x = left x", "pattern w {x} = right x");
+          ("pattern w = left 1", "pattern w = right 2");
+          ("pattern w = left 1", "pattern w = right _");
+        ]);
+  it "should instantiate absurd synonym patterns at their use" (fun () ->
+      accepts
+        "data Wrap : Set where\n\
+        \  wrap : ⊥ → Wrap\n\
+         pattern none = wrap ()\n\
+         f : Wrap → ℕ\n\
+         f none\n");
+  it
+    "should reject hidden arguments, repeated parameters, dots, and as-patterns"
+    (fun () ->
+      rejects "pattern s x = suc x\nf : ℕ → ℕ\nf (s {y}) = y\nf _ = 0\n"
+        "the pattern synonym s is given a hidden argument it does not take";
+      rejects "pattern s x = suc x\nf : ℕ → ℕ\nf (s y z) = y\nf _ = 0\n"
+        "the pattern synonym s is given too many arguments";
+      rejects "pattern s x = suc x\nf : ℕ → ℕ\nf s = 0\nf _ = 0\n"
+        "the pattern synonym s needs 1 more argument";
+      rejects "data P : Set where\n  p : ℕ → ℕ → P\npattern d x = p x x\n"
+        "the parameter x is used twice";
+      rejects "data P : Set where\n  p : ℕ → ℕ → P\npattern d x = p x .x\n"
+        "a dot pattern in a pattern synonym";
+      rejects "pattern d = n@zero\n" "an as-pattern in a pattern synonym")
