@@ -37,7 +37,7 @@ let () =
     |> List.filter (fun value -> not (String.starts_with ~prefix:"PATH=" value))
     |> fun retained -> Array.of_list ("PATH=/nonexistent" :: retained)
   in
-  it "should handle standalone checking" (fun () ->
+  it "should print help and version and check fixtures without PATH" (fun () ->
       containing (run_with_exit 0 [ "--help" ]).stdout "Usage: agx";
       containing (run_with_exit 0 [ "--version" ]).stdout "agx (development)";
       List.iter2
@@ -47,7 +47,8 @@ let () =
               .stdout
             (Printf.sprintf "(%d definitions)" declarations))
         fixtures [ 2; 6; 10 ]);
-  it "should handle input limits and diagnostics" (fun () ->
+  it "should report diagnostics and input limits through exit statuses"
+    (fun () ->
       Exec.with_directory (fun directory ->
           let file name text =
             let path = Filename.concat directory name in
@@ -536,7 +537,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       in
       equal_string ~expected:"" recovery.stdout;
       containing recovery.stderr "resource");
-  it "should handle formatting and linting" (fun () ->
+  it "should format, check formatting, and lint files" (fun () ->
       Exec.with_directory (fun directory ->
           let source = Filename.concat directory "style.agda" in
           write source "U : Set₁  \nU = Set  ";
@@ -603,7 +604,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           ignore (run_with_exit 3 [ "prove"; "--max-search"; "0"; source ]);
           write source "goal : Set\ngoal = ?\n";
           ignore (run_with_exit 1 [ "prove"; source ])));
-  it "should handle several files on several domains" (fun () ->
+  it "should print the same report for any number of domains" (fun () ->
       Exec.with_directory (fun directory ->
           let file name text =
             let path = Filename.concat directory name in
@@ -758,7 +759,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
               equal_string ~expected:"" result.stdout;
               equal_string ~expected:serial.stderr result.stderr)
             [ [ "prove" ]; [ "dump"; "hir" ] ]));
-  it "should handle standalone language server" (fun () ->
+  it "should serve framed LSP messages and reject invalid framing" (fun () ->
       let frame message =
         Printf.sprintf "Content-Length: %d\r\n\r\n%s" (String.length message)
           message

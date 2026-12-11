@@ -209,7 +209,8 @@ let () =
       ignore (Json.member (fields 100_000) "x");
       resource (fun () -> ignore (Json.member (fields 100_001) "x")));
   (* The defaults admit 16 MiB, 100,000 nodes, and 128 levels. *)
-  it "should handle the default limits" (fun () ->
+  it "should accept values at the default limits and refuse larger ones"
+    (fun () ->
       let size = 16 * 1024 * 1024 in
       ignore (Json.parse (String.make (size - 1) ' ' ^ "0"));
       resource (fun () -> ignore (Json.parse (String.make size ' ' ^ "0")));
