@@ -12,3 +12,4 @@ owned/rejected/universes/level_successor.agda:11:11: typing: Set (lsuc ℓ) !=< 
 owned/rejected/universes/omega_small.agda:8:9: typing: Setω !=< Set₁
 owned/rejected/universes/set_type.agda:6:8: typing: Set₁ !=< Set
 owned/rejected/universes/shape_level.agda:11:27: typing: Set₁ !=< Set
+owned/rejected/universes/sigma_level.agda:12:7: typing: Set₁ !=< Set
