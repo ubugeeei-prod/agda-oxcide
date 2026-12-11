@@ -950,6 +950,123 @@ instance
   one {{twoList}} (x ∷ xs) = two xs
   two {{twoList}} [] = false
   two {{twoList}} (x ∷ xs) = one (x ∷ xs)
+|});
+  it "should reduce away a call that selects a non-recursive clause" (fun () ->
+      (* Agda's [tryReduceNonRecursiveClause]. Pinned Agda 2.8.0 accepts each
+         of these: the arguments select a clause that mentions no function
+         of the component, by a constructor, a literal, a string, through a
+         let, or through an eta record split on a variable. *)
+      accepts
+        {|f : ℕ → ℕ
+f zero = 0
+f (suc zero) = 0
+f (suc (suc n)) = f 0
+f′ : ℕ → ℕ
+f′ zero = 0
+f′ (suc zero) = 0
+f′ (suc (suc n)) = f′ (suc zero)
+g : Bool → ℕ
+g true = g false
+g false = 0
+l : List ℕ → ℕ
+l [] = 0
+l (x ∷ xs) = l []
+three : ℕ → ℕ
+three 3 = three 5
+three _ = 0
+lets : ℕ → ℕ
+lets zero = let y = 1 in y
+lets (suc n) = lets zero
+|};
+      accepts ~bare:true
+        {|module M where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+open import Agda.Builtin.String
+open import Agda.Builtin.Sigma
+s : String → ℕ
+s "a" = s "b"
+s _ = 0
+p : ℕ → Σ ℕ (λ _ → ℕ) → ℕ
+p zero (a , b) = a
+p (suc n) q = p zero q
+|};
+      (* The clause selected is recursive, or the literal selects the same
+         clause again. *)
+      rejects
+        {|f : ℕ → ℕ
+f zero = 0
+f (suc zero) = 0
+f (suc (suc zero)) = 0
+f (suc (suc (suc n))) = f 3
+|}
+        "termination checking failed for f";
+      rejects "g : List ℕ → ℕ\ng [] = 0\ng (x ∷ xs) = g (0 ∷ [])\n"
+        "termination checking failed for g";
+      rejects ~bare:true
+        {|module M where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+open import Agda.Builtin.String
+s : String → ℕ
+s "a" = s "a"
+s _ = 0
+|}
+        "termination checking failed for s";
+      (* An argument stuck on a variable selects no clause. *)
+      rejects "f : ℕ → ℕ\nf zero = 0\nf (suc n) = f (suc n) + 0\n"
+        "termination checking failed for f");
+  it "should keep the calls of an argument where the clause uses it" (fun () ->
+      (* Pinned Agda 2.8.0 accepts the first, where the selected clause drops
+         the argument holding the call, and rejects the second. *)
+      accepts
+        "f : ℕ → ℕ → ℕ\nf zero y = zero\nf (suc x) y = f zero (f (suc x) y)\n";
+      rejects
+        "f : ℕ → ℕ → ℕ\nf zero y = y\nf (suc x) y = f zero (f (suc x) y)\n"
+        "termination checking failed for f");
+  it "should reduce an argument only through confirmed functions" (fun () ->
+      (* [h] is in no cycle, so its termination is confirmed and [h n]
+         reduces to [0], which selects [g zero], a recursive clause. In the
+         second group the inner [f zero] reduces away, but the outer call's
+         argument mentions the unconfirmed [f], so it selects no clause.
+         Pinned Agda 2.8.0 rejects both. *)
+      rejects
+        {|mutual
+  f : ℕ → ℕ
+  f zero = 0
+  f (suc n) = g (h n)
+  h : ℕ → ℕ
+  h n = 0
+  g : ℕ → ℕ
+  g zero = f 1
+  g (suc n) = 0
+|}
+        "termination checking failed";
+      rejects "f : ℕ → ℕ\nf zero = 0\nf (suc n) = f (f zero)\n"
+        "termination checking failed for f";
+      (* The clause that [f0 (suc (f2 zero))] selects binds its field in a
+         local definition that its right side does not use, so the inner
+         call disappears with it. Pinned Agda 2.8.0 accepts this. *)
+      accepts
+        {|mutual
+  f0 : ℕ → ℕ
+  f0 zero = f0 (suc (f2 zero))
+  f0 (suc x) = zero
+  f2 : ℕ → ℕ
+  f2 zero = f0 zero
+  f2 (suc x) = f2 x
+|};
+      (* Generated cases 292 and 553: a confirmed function in another
+         component reduces, so the call selects a non-recursive clause. *)
+      accepts
+        {|f0 : ℕ → ℕ
+f1 : ℕ → ℕ
+f2 : ℕ → ℕ
+f0 zero = (f1 zero)
+f0 (suc x) = x
+f1 zero = (zero + zero)
+f1 (suc x) = x
+f2 zero = (f2 (suc (f0 zero)))
+f2 (suc zero) = (suc zero)
+f2 (suc (suc x)) = (f2 x)
 |})
 
 (* Generated call graphs compared with pinned Agda 2.8.0. *)
@@ -1076,103 +1193,47 @@ let () =
   let agda =
     "TTATATATTTTTATTTATTTTTATTTTTATTTTTATATTTTTTTTTTATAATTTAAAATTATTTATATAATATTATTTAATTTATTTAATATTTTTATATTTTTATATTATAAATATTTTATAATTTATTTTTAAATTATTATATTAATTTTATATTTTTTTTTTTTTTTATTTATTTTTTATTATTTTTTTTTTTATATATTTTAAATTATTTTTTTATTTTATTTTTATTTTTATTATTTAATAAAATTATTATATTTATTATATATAAAATATTTTATTATAAATAATAATTAAAAAATTTTTTTAAATTAATTATTAATATATATTATTTTTAAATAATAATTATAATTATTTTTTTTTTATTATTTTTTTTATATTATTTTATTTTTATTTTATTATTTTTTATATATATATATTTTTATATATATATTTAATTAATTATTTTTTTATTTTATTTTTTATATAATAAATAATTATATTTTTTTTTAAATTTTTTTTTTTTTTTTATTTAATATTTTTAATATTTTAATTATTTTTAATTTTTATTTTTATATTATAAATTATTAAATTAATTTATATTATTTATTTTAATTTTTATATAAAAAATTTTTTTTTTTTTTTAATAAATTAATTTATTTTTTTTTTTTATTTTATTTTTTTTAATATTTTTTATAATAATTTTATAATTTTTTTATTTTTATATTTTTTTTTTTTATAAATAATTTTTTATTTTTTAATTTTTTATTTTAATATATTTTAATTTTTTATTTATATTTTAATTTTATAATTATATTTTTTTAATATTATTTTTATAAAATTTATATTTAATTATAATATAAATTAAAAATTTTTTATTTTTTATAATATTATATTATTAAATTTATTTTATATATTTTTATTTTTTTATTTTTTTTTATAATAAATAATTATTTATTTTATTTTTTATATATTATTTTTAATTTTATTTTATATATTAATTATTATTTTATTTAATATTTTTATTTTTTTTATTTTTATATATAATTTTTTTATTTTATATTTTTAATTTTTAATAAATTATAATTTATATATTTTTTAATTTTTAATTTTTTTATTTTTTATAAATATTTTTTTTTAAAATATTATTTATTATTTTATTTTTTTAATTTTTTATAAATATTTATTTTTTTTAATTTTTAATTTATTTTATTTTATAATTTTTTTTTTTTTAATTTTTTATAATATTTTTTATTTTTAATTATATTATTAATATTTATTTATTATTTATTTTTTAAATTTATAAATTTTTTTATTTATATTATATTTTTTTATTATTATTATTTATTAAATTATTTTTAAAAATTTTTATATTTTTAATTTTTTTTTATATTTTAATTAATTTTATATTTTTTTTATATTATAATATTATATATTTAAATTATTTTTATATTTTATTTTAAATTATTTTTAATTTATATATTATTTTATAATATTTTTTATTTTTTTTTTTATTTTTAT"
   in
-  (* Cases agx decides differently, as of the commit that added the test.
-     agx accepts these, which Agda rejects: a closed [zero] passed where the
-     clause matched [suc zero], which Agda does not count as smaller. *)
+  (* Cases agx decides differently. agx accepts these, which Agda rejects:
+     Agda keeps only the least informative of the composed calls, so the
+     call that repeats without a decrease survives. *)
   let accepted_by_agx = [ 189; 715 ] in
-  (* agx rejects these, which Agda accepts. *)
-  let rejected_by_agx =
-    [
-      22;
-      55;
-      69;
-      111;
-      112;
-      115;
-      127;
-      147;
-      210;
-      279;
-      292;
-      295;
-      317;
-      344;
-      431;
-      435;
-      470;
-      478;
-      530;
-      534;
-      553;
-      555;
-      570;
-      587;
-      624;
-      625;
-      637;
-      696;
-      724;
-      781;
-      789;
-      816;
-      819;
-      823;
-      829;
-      830;
-      841;
-      925;
-      931;
-      1012;
-      1053;
-      1079;
-      1087;
-      1102;
-      1104;
-      1119;
-      1164;
-      1195;
-      1197;
-      1222;
-      1261;
-      1277;
-      1281;
-      1283;
-      1285;
-      1318;
-      1328;
-      1329;
-      1380;
-      1387;
-      1422;
-      1435;
-      1451;
-      1480;
-    ]
-  in
+  (* agx rejects these, which Agda accepts: Agda counts a nullary
+     constructor as not larger than any pattern, and keeps the depth of an
+     increase. *)
+  let rejected_by_agx = [ 555; 1053; 1422 ] in
   it "should decide generated call graphs as pinned Agda does" (fun () ->
       let cases = cases 1 1500 in
       Test.equal_string ~expected:"e5c2ecc59d0598828a979aa6024ed7b1"
         (Digest.to_hex
            (Digest.string (String.concat "\000" (List.map snd cases))));
-      let disagree = ref [] in
-      List.iteri
-        (fun i (name, body) ->
-          let expected =
-            if List.mem i accepted_by_agx then 'A'
-            else if List.mem i rejected_by_agx then 'T'
-            else agda.[i]
-          in
-          let actual = verdict name body in
-          if actual <> expected then
-            disagree :=
-              Printf.sprintf "T%d: agx %c, expected %c (Agda %c)\n%s" i actual
-                expected agda.[i] body
-              :: !disagree)
-        cases;
-      match List.rev !disagree with
-      | [] -> ()
-      | first :: _ as all ->
-          Test.failf "%d cases changed; the first:\n%s" (List.length all) first);
+      (* The cases where agx differs from Agda, by the verdict agx gives. *)
+      let differing verdict =
+        List.concat
+          (List.mapi
+             (fun i (name, body) ->
+               let actual = verdict name body in
+               if actual <> agda.[i] then [ (i, actual, body) ] else [])
+             cases)
+      in
+      let found = differing verdict in
+      let indices wanted =
+        List.filter_map
+          (fun (i, actual, _) -> if actual = wanted then Some i else None)
+          found
+      in
+      let show list = String.concat "; " (List.map string_of_int list) in
+      if
+        indices 'A' <> accepted_by_agx
+        || indices 'T' <> rejected_by_agx
+        || List.length found
+           <> List.length accepted_by_agx + List.length rejected_by_agx
+      then
+        Test.failf
+          "agx now accepts [%s] and rejects [%s] against Agda; the first case:\n\
+           %s"
+          (show (indices 'A'))
+          (show (indices 'T'))
+          (match found with (_, _, body) :: _ -> body | [] -> ""));
   match Sys.getenv_opt "AGX_TERMINATION_DUMP" with
   | Some directory ->
       it "should dump the generated cases" (fun () ->

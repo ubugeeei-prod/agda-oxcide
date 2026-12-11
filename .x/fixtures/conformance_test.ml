@@ -169,9 +169,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Properties.agda:1157:1: \
-            typing: termination checking failed for *-inverseˡ: a recursive \
-            call does not decrease any argument\n") );
+           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Properties.agda:1249:30: \
+            typing: No instance of type NonZero (p * r) was found in scope.\n")
+    );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 33) );

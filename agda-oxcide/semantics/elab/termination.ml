@@ -549,6 +549,135 @@ let check e group =
         | _ -> None)
       group
   in
+  (* Calls are compared, and clauses read, without unfolding the functions
+     being checked. *)
+  let remove () =
+    List.iter
+      (fun (id, _, (fn : function_), _) ->
+        if not (Ids.mem e.session.let_values id) then fn.tree <- None)
+      functions
+  in
+  remove ();
+  let restore () =
+    List.iter
+      (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
+      functions
+  in
+  (* Agda checks each strongly connected component of the group by itself,
+     and a clause is recursive when it mentions a function of its own
+     component ([Agda.Termination.RecCheck]). The edges are the functions
+     of the group that a function's type and clauses mention. *)
+  (* The definitions a clause mentions, as RecCheck reads them: an instance
+     that search found is the term it found, not the solution's value,
+     which has already unfolded it. *)
+  let rec clause_mentions fuel count found term =
+    let found = mentioned found (Core.instantiate_solved core count term) in
+    let rec metas found = function
+      | Meta meta when fuel > 0 -> (
+          match Ids.find_opt e.session.instance_terms meta with
+          | Some (count, term) -> clause_mentions (fuel - 1) count found term
+          | None -> found)
+      | App (fn, argument) -> metas (metas found fn) argument
+      | Lam (_, body) | Proj (body, _, _) -> metas found body
+      | Pi (_, domain, body) -> metas (metas found domain) body
+      | Sort (Universe level | Proposition level | Strict level) ->
+          metas found level
+      | Var _ | Def _ | Con _ | Lit _ | Meta _
+      | Sort
+          ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+          | Level_universe | Size_universe ) ->
+          found
+    in
+    if Ids.length e.session.instance_terms = 0 then found else metas found term
+  in
+  let component = Hashtbl.create 8 in
+  (* The roots of the components in the order Agda checks them: each after
+     those it calls. A component is cyclic when it has a call inside. *)
+  let roots = ref [] and cyclic = Hashtbl.create 8 in
+  (try
+     let successors = Hashtbl.create 8 in
+     List.iter
+       (fun (id, _, _, tree) ->
+         let found = ref (mentioned [] (Core.global core id).type_) in
+         let rec visit count = function
+           | Bind rest -> visit (count + 1) rest
+           | Bound (term, rest) ->
+               found := clause_mentions 8 count !found term;
+               visit (count + 1) rest
+           | Body term -> found := clause_mentions 8 count !found term
+           | Split { branches; _ } ->
+               Iarray.iter
+                 (function
+                   | Some (fields, subtree) -> visit (count + fields) subtree
+                   | None -> ())
+                 branches
+           | Split_literal { cases; fallback; _ } ->
+               Iarray.iter (fun (_, subtree) -> visit count subtree) cases;
+               visit count fallback
+           | Copattern { fields; _ } ->
+               Iarray.iter (fun field -> found := field :: !found) fields
+           | Unreachable -> ()
+         in
+         Core.tick core;
+         visit 0 tree;
+         Hashtbl.replace successors id
+           (List.filter (fun other -> group_member other functions) !found))
+       functions;
+     (* Tarjan's algorithm over the group, which is bounded by its size. *)
+     let index = Hashtbl.create 8 and low = Hashtbl.create 8 in
+     let stack = ref [] and counter = ref 0 in
+     let rec connect id =
+       Hashtbl.replace index id !counter;
+       Hashtbl.replace low id !counter;
+       incr counter;
+       stack := id :: !stack;
+       List.iter
+         (fun next ->
+           Core.tick core;
+           if not (Hashtbl.mem index next) then (
+             connect next;
+             Hashtbl.replace low id
+               (min (Hashtbl.find low id) (Hashtbl.find low next)))
+           else if not (Hashtbl.mem component next) then
+             Hashtbl.replace low id
+               (min (Hashtbl.find low id) (Hashtbl.find index next)))
+         (Option.value ~default:[] (Hashtbl.find_opt successors id));
+       if Hashtbl.find low id = Hashtbl.find index id then (
+         roots := id :: !roots;
+         let rec pop () =
+           match !stack with
+           | member :: rest ->
+               stack := rest;
+               Hashtbl.replace component member id;
+               if member <> id then (
+                 Hashtbl.replace cyclic id ();
+                 pop ())
+           | [] -> ()
+         in
+         pop ();
+         if
+           List.mem id
+             (Option.value ~default:[] (Hashtbl.find_opt successors id))
+         then Hashtbl.replace cyclic id ())
+     in
+     List.iter
+       (fun (id, _, _, _) -> if not (Hashtbl.mem index id) then connect id)
+       functions;
+     roots := List.rev !roots
+   with error ->
+     restore ();
+     raise error);
+  (* Whether Agda has confirmed that a component terminates: one without a
+     cycle at once, another once it is checked. *)
+  let confirmed = Hashtbl.create 8 in
+  (* A clause is recursive when it mentions a function of its own
+     component. *)
+  let recursive id count term =
+    let root = Hashtbl.find_opt component id in
+    List.exists
+      (fun other -> Hashtbl.find_opt component other = root)
+      (clause_mentions 8 count [] term)
+  in
   (* Scan before reconstructing branch environments. Metavariables still
      need the regular walk to examine their instantiated terms. *)
   let rec has_calls tree =
@@ -571,18 +700,17 @@ let check e group =
     | Some (_, _, _, tree) -> tree_arity e core ~kept:(fun _ -> false) tree
     | None -> 0
   in
-  (* Calls are compared without unfolding the functions being checked. *)
-  let remove () =
+  (* While Agda checks a component, it unfolds only the functions whose
+     termination it has confirmed: none of the component, and those of the
+     components it calls that passed. *)
+  let with_confirmed evaluate =
     List.iter
-      (fun (id, _, (fn : function_), _) ->
-        if not (Ids.mem e.session.let_values id) then fn.tree <- None)
-      functions
-  in
-  remove ();
-  let restore () =
-    List.iter
-      (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
-      functions
+      (fun (id, _, (fn : function_), tree) ->
+        match Hashtbl.find_opt component id with
+        | Some root when Hashtbl.mem confirmed root -> fn.tree <- Some tree
+        | _ -> ())
+      functions;
+    Fun.protect ~finally:remove evaluate
   in
   (* A definition by copatterns is defined by the functions of its fields.
      A call to it is a call to each of them, as Agda's clauses for those
@@ -676,7 +804,7 @@ let check e group =
         cell := Some known;
         known
   in
-  let graph = Size_change.create () in
+  let graph = ref (Size_change.create ()) in
   (* The environment, its size, the types of the variables, and the
      variables usable for size decrease at the leaf whose calls are being
      compared. *)
@@ -779,7 +907,7 @@ let check e group =
                 in
                 merge related !other [@nontail])
     in
-    Size_change.add graph ~caller ~callee matrix
+    Size_change.add !graph ~caller ~callee matrix
   in
   let rec identity size =
     if size = 0 then [] else VRigid (size - 1, []) :: identity (size - 1)
@@ -1067,6 +1195,134 @@ let check e group =
         | _ -> Ordinary)
     | _ -> Ordinary
   in
+  (* Agda's [tryReduceNonRecursiveClause]: a call to a function of the
+     caller's strongly connected component is replaced by the right side of
+     the clause its arguments select, when that clause mentions no function
+     of the component. The call then disappears, and the calls in an
+     argument remain only where the right side uses that argument. *)
+  let reduce_away caller callee env arguments =
+    match
+      ( List.find_opt (fun (other, _, _, _) -> other = callee) functions,
+        Hashtbl.find_opt component caller )
+    with
+    | Some (_, _, _, tree), Some root
+      when Hashtbl.find_opt component callee = Some root ->
+        let recursive = recursive callee in
+        (* [values] are the matched values, newest first, [sources] the
+           argument each was taken from, and [bound] the local definitions
+           on the path with the number of variables in their scope. *)
+        let rec select tree values count sources bound arguments =
+          Core.tick core;
+          match tree with
+          | Bind rest -> (
+              match arguments with
+              | argument :: remaining ->
+                  select rest
+                    (lazy
+                       (with_confirmed (fun () ->
+                            Core.force core (Core.eval core env argument)))
+                    :: values)
+                    (count + 1) (Some argument :: sources) bound remaining
+              | [] -> None)
+          | Bound (term, rest) ->
+              if recursive count term then None
+              else
+                (* A local definition uses the arguments it mentions, which
+                   [used] finds through [bound]. *)
+                select rest
+                  (lazy (Core.eval core (List.map Lazy.force values) term)
+                  :: values)
+                  (count + 1) (None :: sources) ((count, term) :: bound)
+                  arguments
+          | Body term ->
+              if recursive count term then None
+              else
+                (* A local definition uses the variables it mentions only
+                   where the right side, or a later definition it uses,
+                   uses it. [bound] holds the newest first; the variable of
+                   one bound with [scope] variables in scope has index
+                   [count - 1 - scope] here. *)
+                let needed =
+                  List.fold_left
+                    (fun needed (scope, other) ->
+                      if
+                        Core.free_in (count - 1 - scope) term
+                        || List.exists
+                             (fun (outer, body) ->
+                               Core.free_in (outer - 1 - scope) body)
+                             needed
+                      then (scope, other) :: needed
+                      else needed)
+                    [] bound
+                in
+                let used index =
+                  Core.free_in index term
+                  || List.exists
+                       (fun (scope, other) ->
+                         index >= count - scope
+                         && Core.free_in (index - (count - scope)) other)
+                       needed
+                in
+                let _, found =
+                  List.fold_left
+                    (fun (index, found) source ->
+                      ( index + 1,
+                        match source with
+                        | Some argument
+                          when used index && not (List.memq argument found) ->
+                            argument :: found
+                        | _ -> found ))
+                    (0, []) sources
+                in
+                Some (found @ arguments)
+          | Unreachable | Copattern _ -> None
+          | Split_literal { slot; cases; fallback } -> (
+              match Lazy.force (List.nth values (count - 1 - slot)) with
+              | VLit literal ->
+                  select
+                    (Core.literal_branch core cases fallback literal 0
+                       (Iarray.length cases))
+                    values count sources bound arguments
+              | _ -> None)
+          | Split { slot; data; branches; _ } -> (
+              let scrutinee = Lazy.force (List.nth values (count - 1 - slot))
+              and source = List.nth sources (count - 1 - slot) in
+              let branch ordinal fields =
+                match Iarray.get branches ordinal with
+                | Some (fields_count, subtree)
+                  when List.length fields = fields_count ->
+                    select subtree
+                      (List.map Lazy.from_val fields @ values)
+                      (count + fields_count)
+                      (List.map (fun _ -> source) fields @ sources)
+                      bound arguments
+                | _ -> None
+              in
+              match scrutinee with
+              | VCon (constructor, fields) ->
+                  branch (Core.constructor_info core constructor).ordinal fields
+              | VLit (Nat number) -> (
+                  match (builtin e "ZERO", builtin e "SUC") with
+                  | Some zero, _ when number = 0 ->
+                      branch (Core.constructor_info core zero).ordinal []
+                  | _, Some suc when number > 0 ->
+                      branch (Core.constructor_info core suc).ordinal
+                        [ VLit (Nat (number - 1)) ]
+                  | _ -> None)
+              | (VRigid _ | VDef _) when Core.eta_record core data ->
+                  let info = Core.datatype_info core data in
+                  let fields = ref [] in
+                  Array.iteri
+                    (fun field projection ->
+                      fields :=
+                        Core.project core scrutinee field projection :: !fields)
+                    info.projections;
+                  branch 0 !fields
+              | _ -> None)
+        in
+        select tree [] 0 [] [] arguments
+    | _ -> None
+  in
   (* [parameters] are the caller's parameter patterns as values. [guarded]
      is false in an argument of a function or a variable. *)
   let rec calls ~guarded caller parameters env size term =
@@ -1086,6 +1342,11 @@ let check e group =
           rest
     | Ordinary -> ordinary_calls ~guarded caller parameters env size term
   and ordinary_calls ~guarded caller parameters env size term =
+    let reduction = ref None in
+    let reduced callee arguments =
+      reduction := reduce_away caller callee env arguments;
+      Option.is_some !reduction
+    in
     match term with
     | (App _ | Def _ | Meta _) when inlined env size term != term ->
         calls ~guarded caller parameters env size (inlined env size term)
@@ -1097,6 +1358,15 @@ let check e group =
             eliminations
         in
         match head with
+        | Def callee
+          when group_member callee functions
+               && List.for_all
+                    (function Apply _ -> true | Project _ -> false)
+                    eliminations
+               && reduced callee arguments ->
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              (Option.get !reduction)
         | Def callee when group_member callee functions ->
             let projections =
               List.fold_left
@@ -1133,6 +1403,11 @@ let check e group =
     | App _ | Def _ | Meta _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
+        | Def callee
+          when group_member callee functions && reduced callee arguments ->
+            List.iter
+              (calls ~guarded caller parameters env size)
+              (Option.get !reduction)
         | Def callee when group_member callee functions ->
             List.iter
               (fun leaf ->
@@ -1523,13 +1798,27 @@ let check e group =
                         (size + count)))
           branches
   in
+  let failing = ref None in
   (try
      List.iter
-       (fun (id, _, _, tree) ->
-         if has_calls tree then
-           walk ~remaining:(Some (Core.global core id).type_value) ~types:[] id
-             tree [] 0 [] [])
-       functions
+       (fun root ->
+         if Hashtbl.mem cyclic root then (
+           graph := Size_change.create ();
+           List.iter
+             (fun (id, _, _, tree) ->
+               if Hashtbl.find_opt component id = Some root && has_calls tree
+               then
+                 walk ~remaining:(Some (Core.global core id).type_value)
+                   ~types:[] id tree [] 0 [] [])
+             functions;
+           match Size_change.check !graph with
+           | None -> Hashtbl.replace confirmed root ()
+           | Some caller -> (
+               match !failing with
+               | Some other when other <= caller -> ()
+               | _ -> failing := Some caller))
+         else Hashtbl.replace confirmed root ())
+       !roots
    with error ->
      restore ();
      raise
@@ -1537,11 +1826,7 @@ let check e group =
        | Size_change.Resource_exhausted -> Resource_exhausted Steps
        | error -> error));
   restore ();
-  let closed =
-    try Size_change.check graph
-    with Size_change.Resource_exhausted -> raise (Resource_exhausted Steps)
-  in
-  match closed with
+  match !failing with
   | None -> ()
   | Some caller ->
       (* Agda names the definition whose copatterns define the field. agx
