@@ -122,7 +122,9 @@ let toolchain () =
   run [ "agda"; "--version" ]
 
 let setup () =
-  run [ "git"; "submodule"; "update"; "--init" ];
+  (* The fixtures are pinned commits. Fetch only those commits, all at once,
+     instead of the full history of every upstream repository. *)
+  run [ "git"; "submodule"; "update"; "--init"; "--depth"; "1"; "--jobs"; "8" ];
   (match execute [ "opam"; "switch"; "list"; "--short" ] with
   | Unix.WEXITED 0 -> ()
   | _ -> run [ "opam"; "init"; "--bare"; "--no-setup"; "--yes" ]);

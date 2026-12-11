@@ -71,3 +71,18 @@ this change, the shell re-entry dropped global options such as
 With a dirty worktree, `./x toolchain` took 2.8–4.9 s through `nix develop`
 and 0.45–0.53 s from the captured environment. Remove `.tools/nix/` to
 capture the shell again.
+
+## Fetch pinned fixtures shallowly
+
+`./x setup` cloned the full history of all five fixture repositories in
+series. The checks read only the pinned commits, as the CI checkout already
+does with depth 1. Setup now runs `git submodule update --init --depth 1
+--jobs 8`. A fresh clone took 24.5 s and 21 MB of submodule metadata instead
+of 189.7 s and 1.4 GB. Existing checkouts at the pinned commits are unchanged.
+
+## Run the oracle beside verification
+
+On x64, CI ran the upstream oracle smoke baseline for 43 s after the native
+check. The oracle needs only upstream Agda and the verification runner, so
+it now has its own job on an 8 vCPU runner and uploads its logs as
+`oracle-<sha>`. The verification jobs no longer wait for it.
