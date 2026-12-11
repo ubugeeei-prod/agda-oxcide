@@ -187,10 +187,8 @@ let did_open sync (files @ local) { uri; version; source } =
       [ standalone_diagnostics document ]
 
 type position = { line : int; character : int }
-
-type change =
-  | Whole of Source.t
-  | Range of { first : position; last : position; inserted : string }
+type range_edit = { first : position; last : position; inserted : string }
+type change = Whole of Source.t | Range of range_edit
 
 let parse_position value =
   let fields = require_object value in
@@ -243,6 +241,30 @@ let range_offsets document initial source index first last =
             indexed index)
   with Invalid_argument _ -> invalid "invalid UTF-16 edit position"
 
+(* Apply one ranged edit to [source], charging its bytes to [work]. The
+   position index survives only when the source is unchanged. *)
+let apply_range workspace document initial ~work source index
+    { first; last; inserted } =
+  let work = work - Source.length source in
+  if work < 0 then resource ();
+  let start, stop, index =
+    range_offsets document initial source index first last
+  in
+  let removed = stop - start in
+  let retained = Source.length source - removed in
+  let added = String.length inserted in
+  let limit = min work (Workspace.source_byte_limit workspace document) in
+  if added > limit - retained then resource ();
+  let next =
+    match Source.replace source ~start ~removed ~inserted with
+    | Ok next -> next
+    | Error Invalid_range -> invalid "invalid byte range for edit"
+    | Error Too_large -> resource ()
+  in
+  let index = if source == next then index else None in
+  (next, index, work - retained - added)
+
+(* Replay at most 4096 changes in order within 64 MiB of edit work. *)
 let latest_source workspace document initial value =
   let changes =
     match required value "contentChanges" with
@@ -255,27 +277,11 @@ let latest_source workspace document initial value =
         if remaining = 0 then resource ();
         match parse_change value with
         | Whole next -> latest (remaining - 1) work next None rest
-        | Range { first; last; inserted } ->
-            let work = work - Source.length source in
-            if work < 0 then resource ();
-            let start, stop, index =
-              range_offsets document initial source index first last
+        | Range edit ->
+            let next, index, work =
+              apply_range workspace document initial ~work source index edit
             in
-            let removed = stop - start in
-            let retained = Source.length source - removed in
-            let added = String.length inserted in
-            let limit =
-              min work (Workspace.source_byte_limit workspace document)
-            in
-            if added > limit - retained then resource ();
-            let next =
-              match Source.replace source ~start ~removed ~inserted with
-              | Ok next -> next
-              | Error Invalid_range -> invalid "invalid byte range for edit"
-              | Error Too_large -> resource ()
-            in
-            let index = if source == next then index else None in
-            latest (remaining - 1) (work - retained - added) next index rest)
+            latest (remaining - 1) work next index rest)
   in
   latest 4096 (64 * 1024 * 1024) initial None changes
 
