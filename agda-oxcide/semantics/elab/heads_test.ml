@@ -859,6 +859,9 @@ copied = refl
         );
       rejects (records ^ "bad : ℕ → ℕ\nbad n = f n\n") "not a record type";
       rejects (records ^ "bad : ℕ\nbad = f\n") "not applied to a visible";
+      (* Without a signature nothing chooses either record; Agda 2.8.0
+         leaves the projection unsolved. *)
+      rejects (records ^ "bad = f\n") "not applied to a visible";
       rejects (records ^ "bad : _ → ℕ\nbad = λ x → f x\n") "not yet known";
       rejects
         {|
@@ -1153,6 +1156,13 @@ applied = refl
       (* Pinned Agda 2.8.0 rejects both modules. *)
       rejects "open import Agda.Primitive\nX : SSet₁\nX = SSet\n"
         "Universe SSet is disabled (use option --two-level to enable SSet)";
+      (* Inferred without a signature too, and a special sort takes no
+         argument. *)
+      rejects "open import Agda.Primitive\nX = SSet\n"
+        "Universe SSet is disabled (use option --two-level to enable SSet)";
+      rejects ~options:"{-# OPTIONS --level-universe #-}\n"
+        "open import Agda.Primitive\nX = LevelUniv Set\n"
+        "LevelUniv takes no arguments";
       rejects
         {|
 abstract
