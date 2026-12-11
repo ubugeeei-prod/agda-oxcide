@@ -6,6 +6,7 @@ owned/rejected/universes/large_sigma.agda:6:10: typing: this constructor does no
 owned/rejected/universes/large_wrapper.agda:5:1: typing: a field does not fit in the universe of its record
 owned/rejected/universes/level_convertible_atoms.agda:14:10: typing: Set (f x ⊔ f tt) → Set (f x ⊔ f tt) !=< Set (f tt ⊔ c) → Set (f x ⊔ f tt)
 owned/rejected/universes/level_escape.agda:8:11: typing: Set ℓ !=< Set
+owned/rejected/universes/level_function_eta_atoms.agda:9:9: typing: Set (f (λ y → g y) ⊔ f g) !=< Set (f g ⊔ c)
 owned/rejected/universes/level_index_large.agda:9:12: typing: this constructor does not fit in the universe of its datatype
 owned/rejected/universes/level_irrelevant_atoms.agda:11:9: typing: Set (f _ ⊔ f _) !=< Set (f _ ⊔ c)
 owned/rejected/universes/level_join.agda:8:16: typing: Set (a ⊔ b) !=< Set a
@@ -15,6 +16,7 @@ owned/rejected/universes/level_member.agda:7:1: typing: a field does not fit in 
 owned/rejected/universes/level_pi.agda:11:7: typing: Setω !=< Set
 owned/rejected/universes/level_suc_wrong.agda:9:10: typing: lsuc a ≡ lsuc a !=< lsuc a ≡ a
 owned/rejected/universes/level_successor.agda:11:11: typing: Set (lsuc ℓ) !=< Set ℓ
+owned/rejected/universes/level_unit_eta_atoms.agda:10:9: typing: Set (f x ⊔ f tt) !=< Set (f tt ⊔ c)
 owned/rejected/universes/omega_index.agda:12:7: typing: Setω !=< Set
 owned/rejected/universes/omega_member.agda:9:11: typing: this constructor does not fit in the universe of its datatype
 owned/rejected/universes/omega_small.agda:8:9: typing: Setω !=< Set₁

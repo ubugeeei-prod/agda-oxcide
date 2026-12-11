@@ -7,14 +7,14 @@ states the cause and a sound replacement.
 
 ## The wrong acceptance
 
-`Unify.level_equal` accepts two level views when the constants agree, the
+`Unify.level_equal` accepted two level views when the constants agree, the
 atom counts agree, and every left atom is convertible (`same`) to some
 right atom with the same offset. `Eval.level_maximum` merges atoms by
 `same_atom`, which compares quoted terms syntactically. Conversion is
 coarser than that comparison: `f x` and `f tt` with `x : ⊤` are equal by
 record eta, `f (λ y → g y)` and `f g` by function eta, and `f 0` and `f 1`
 for `f : .ℕ → Level` by irrelevance. These pairs stay two atoms in a
-maximum, and `level_equal` maps both onto one atom of the other side.
+maximum, and `level_equal` mapped both onto one atom of the other side.
 agx therefore checks the following module, and pinned Agda 2.8.0 rejects it
 with `UnequalSorts`:
 
@@ -31,13 +31,22 @@ U : Set
 U = down Set
 ```
 
-This was reported to the main lane with the reproductions; the fix belongs
-to the lane that owns `unify.ml`.
+This was reported to the main lane with the reproductions, and commit
+`18e0b3da` made `level_equal` check both inclusions. Rejected fixtures
+`level_convertible_atoms.agda` and `level_irrelevant_atoms.agda` cover
+the program above and the irrelevance variant, and
+`level_unit_eta_atoms.agda` and `level_function_eta_atoms.agda` cover the
+record-eta and function-eta variants. Pinned Agda 2.8.0 rejects all four
+with `UnequalSorts`.
 
 ## What is proved
 
-Module `LevelOrder` of
-[`unify.agda`](../../agda-oxcide/semantics/core/unify.agda) gains:
+Module `LevelAtoms` of
+[`eval.agda`](../../agda-oxcide/semantics/core/eval.agda), beside
+`level_maximum`, uses the normal-form model of module `LevelOrder` in
+[`unify.agda`](../../agda-oxcide/semantics/core/unify.agda). (It first
+landed in `unify.agda`, which pushed that file's HIR dump past the 1 MiB
+bound the pinned source conformance test dumps it under.) It proves:
 
 - Evaluated examples: `equal` accepts `a ⊔ a` against `a ⊔ b`, where `a`
   appears twice as the eta-equal atoms do, and the two levels take the
@@ -79,4 +88,11 @@ nothing that Agda rejects. An unpinned run of 4,000 cases from seed 2 also
 found no wrong acceptance (11 wrong rejections of the same kind).
 
 The generator has no atoms other than variables, so it cannot reach the
-wrong acceptance above. A conformance case for it belongs with the fix.
+wrong acceptance above; the rejected fixtures cover it.
+
+`unify_level`'s solving paths do not share the problem. `assign` solves
+only a side with a single atom, `subtract` shifts every atom of the other
+side by the same offset and keeps the result exact, `among` only
+postpones, and `absorb_level_maximum` identifies two metavariables only
+when both reciprocal equations are pending. None of them counts atoms on
+one side against the other.

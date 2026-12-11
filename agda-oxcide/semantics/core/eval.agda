@@ -1872,3 +1872,83 @@ module Unchecked where
   unchecked : Ends (pt true) (pt false) lam-false → Empty
   unchecked ends with _×_.fst (ends everywhere-inside)
   ... | ()
+
+------------------------------------------------------------------------
+-- Level maxima compare atoms both ways
+
+-- `level_maximum` merges the atoms of a maximum by `same_atom`, a
+-- syntactic comparison of quoted atoms, and `Unify.level_equal` compares
+-- them by conversion. This section uses the normal-form model of
+-- `unify.agda` (module `LevelOrder`) to state what that mismatch costs.
+module LevelAtoms where
+  import unify
+  open import Agda.Builtin.Nat using (_==_)
+  open unify.LevelOrder renaming
+    (equal to one-sided; _≤_ to _≤ₗ_; ≤-trans to ≤ₗ-trans; cong-suc to cong-sucₗ)
+
+  -- One-sided inclusion is sound only for normal forms. `one-sided`
+  -- (`LevelOrder.equal`) asks that every left atom appear on the right and
+  -- that the counts agree, which forces the lists to hold the same atoms
+  -- only when the left list has no two atoms that compare equal. The
+  -- model's `maximum` keeps that invariant, because it merges atoms by the
+  -- same variable comparison that `one-sided` uses. Here `level_maximum`
+  -- merges by `same_atom` while `level_equal` compared by conversion, so
+  -- `f x` and `f tt` with `x : ⊤` stayed apart in a maximum yet played the
+  -- part of two copies of one variable below: `f x ⊔ f tt` was found equal
+  -- to `f tt ⊔ c`, which gave `Set : Set`. `level_equal` now checks both
+  -- inclusions, as `mutual-equal` does.
+  twice-a a-or-b : Lvl
+  twice-a = lvl 0 (atom 0 0 ∷ atom 0 0 ∷ [])
+  a-or-b = lvl 0 (atom 0 0 ∷ atom 1 0 ∷ [])
+
+  _ : one-sided twice-a a-or-b ≡ true
+  _ = refl
+
+  b-is-one : Env
+  b-is-one zero = 0
+  b-is-one (suc _) = 1
+
+  _ : sem twice-a b-is-one ≡ 0
+  _ = refl
+
+  _ : sem a-or-b b-is-one ≡ 1
+  _ = refl
+
+  -- So `one-sided` alone does not give equal values on every list.
+  one-sided-unsound :
+    (∀ a b → one-sided a b ≡ true → ∀ ρ → sem b ρ ≤ₗ sem a ρ) → Empty
+  one-sided-unsound f = one-not-≤-zero (f twice-a a-or-b refl b-is-one)
+
+  -- Inclusion both ways needs no invariant: it is sound for any lists,
+  -- whatever comparison found the atoms, as long as that comparison
+  -- implies equal values.
+  mutual-equal : Lvl → Lvl → Bool
+  mutual-equal (lvl c as) (lvl d bs) = (c == d) && all-in as bs && all-in bs as
+
+  ≤-both : ∀ {m n} → m ≤ₗ n → n ≤ₗ m → m ≡ n
+  ≤-both z≤n z≤n = refl
+  ≤-both (s≤s p) (s≤s q) = cong-sucₗ (≤-both p q)
+
+  included : ∀ c d as bs ρ → c ≡ d → all-in as bs ≡ true →
+    sem (lvl c as) ρ ≤ₗ sem (lvl d bs) ρ
+  included c d as bs ρ constants incl =
+    max-least (≤-max-≡ (sem* bs ρ) constants)
+      (≤ₗ-trans (all-below ρ as bs (all-in-below as bs incl))
+        (max-right d (sem* bs ρ)))
+
+  ≡-sym : ∀ {m n : ℕ} → m ≡ n → n ≡ m
+  ≡-sym refl = refl
+
+  mutual-equal-sound : ∀ a b → mutual-equal a b ≡ true →
+    ∀ ρ → sem a ρ ≡ sem b ρ
+  mutual-equal-sound (lvl c as) (lvl d bs) p ρ =
+    ≤-both
+      (included c d as bs ρ constants (&&-left incl))
+      (included d c bs as ρ (≡-sym constants) (&&-right {all-in as bs} incl))
+    where
+      constants = ==-sound c d (&&-left p)
+      incl = &&-right {c == d} p
+
+  -- It refuses the pair that `equal` accepted.
+  _ : mutual-equal twice-a a-or-b ≡ false
+  _ = refl
