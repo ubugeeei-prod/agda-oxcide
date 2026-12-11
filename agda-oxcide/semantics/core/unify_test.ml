@@ -1839,11 +1839,19 @@ let () =
           Unify.equate st 1
             (call pending pending (VLit (Nat 1)))
             (call pending pending (VLit (Nat 0))));
-      (* A call stuck on another function's clauses still waits. *)
-      let waiting = fresh_meta st in
+      (* So does a call stuck on another function's missing clauses, as
+         [fresh ?x (fromList rs)] while [fromList] is being defined. *)
+      let other_meta = fresh_meta st in
       Unify.equate st 1
-        (call pending other (VFlex (waiting, [ EApp (variable 0) ])))
+        (call pending other (VFlex (other_meta, [ EApp (variable 0) ])))
         (call pending other (variable 0));
+      assert_eq ~expected:true (meta_solved st other_meta);
+      (* A call waiting for a metavariable is not compared by arguments. *)
+      let blocker = fresh_meta st and waiting = fresh_meta st in
+      Unify.equate st 1
+        (VBlocked
+           (pending, [ EApp (VFlex (waiting, [ EApp (variable 0) ])) ], blocker))
+        (VBlocked (pending, [ EApp (variable 0) ], blocker));
       assert_eq ~expected:false (meta_solved st waiting));
   it "should count neither own recursive arguments nor solved metavariables"
     (fun () ->

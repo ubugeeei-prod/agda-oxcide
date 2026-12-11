@@ -626,11 +626,11 @@ and unify st solving level left right =
       when left_id = right_id ->
         (* A function declared ahead of its clauses is neutral until they
            arrive. Upstream does not block on missing clauses, so it
-           compares two of its calls by their arguments. *)
+           compares two calls stuck on them by their arguments, also when
+           the clauses are another function's, as [fresh ?x (fromList rs)]
+           while [fromList] is being defined. *)
         let undefined_here blocker =
-          if is_undefined blocker && undefined_function blocker = left_id then
-            rigid
-          else settled_or_frozen st blocker
+          if is_undefined blocker then rigid else settled_or_frozen st blocker
         in
         let left_waits = left_blocker and right_waits = right_blocker in
         let left_blocker = undefined_here left_blocker

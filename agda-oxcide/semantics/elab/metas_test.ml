@@ -190,7 +190,46 @@ z = G x
 
 F n = ℕ
 |}
-        "F 1 !=< F 0");
+        "F 1 !=< F 0";
+      (* A call stuck on another function's missing clauses is neutral
+         too: [fresh _ (fromList rs)] and [fresh r (fromList rs)] agree
+         when their arguments do, as in Data.List.Fresh. The first argument
+         of [fresh] is compared only when a clause uses it. *)
+      let fresh result =
+        {|
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+data ⊤ : Set where
+  tt : ⊤
+
+module _ (A : Set) (R : A → A → Set) where
+  data Fresh : Set
+  fresh : A → Fresh → Set
+
+  data Fresh where
+    [] : Fresh
+    cons : (x : A) (xs : Fresh) → fresh x xs → Fresh
+
+  fresh a [] = ⊤
+  fresh a (cons x xs _) = |}
+        ^ result
+        ^ {|
+
+  fromList : List A → Fresh
+
+  postulate
+    fromList-# : (x : A) (xs : List A) → fresh x (fromList xs)
+
+  fromList [] = []
+  fromList (r ∷ rs) = cons _ (fromList rs) (fromList-# r rs)
+|}
+      in
+      accepts (fresh "R a x × fresh a xs");
+      rejects (fresh "fresh a xs") "unsolved metavariable");
 
   it "should skip the arguments a recursive call only passes on" (fun () ->
       (* Upstream's polarity: [go]'s where-module parameters reach it only
