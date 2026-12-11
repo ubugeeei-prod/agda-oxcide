@@ -877,6 +877,19 @@ copied : f t ≡ 2
 copied = refl
 |}
         );
+      (* An unapplied projection at a function type takes the hidden
+         arguments before the principal one, and the type of that argument
+         chooses the record, as in pinned Agda 2.8.0. *)
+      accepts
+        (records
+       ^ "after : {_ : ℕ} → S → ℕ\n\
+          after = f\n\
+          pass : (S → ℕ) → ℕ\n\
+          pass _ = 0\n\
+          passed : ℕ\n\
+          passed = pass f\n");
+      rejects (records ^ "bad : ℕ → ℕ\nbad = f\n") "not a record type";
+      rejects (records ^ "bad : S → Bool\nbad = f\n") "S → Nat !=< S → Bool";
       rejects (records ^ "bad : ℕ → ℕ\nbad n = f n\n") "not a record type";
       rejects (records ^ "bad : ℕ\nbad = f\n") "not applied to a visible";
       (* Without a signature nothing chooses either record; Agda 2.8.0
