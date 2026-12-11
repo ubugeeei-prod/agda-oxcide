@@ -209,20 +209,49 @@ let test_aliases tests =
           else "@" ^ directory ^ "/runtest")
         tests
 
-let main () =
-  let rec options listed tests directories = function
-    | ("--help" | "-help" | "help") :: _ ->
-        print_endline usage;
-        exit 0
-    | "--missed" :: rest -> options true tests directories rest
-    | "--tests" :: directory :: rest ->
-        options listed (directory :: tests) directories rest
-    | argument :: _ when String.starts_with ~prefix:"-" argument ->
-        prerr_endline usage;
-        exit 2
-    | directory :: rest -> options listed tests (directory :: directories) rest
-    | [] -> (listed, List.rev tests, List.rev directories)
+(* Whether to list what was missed, the test directories, and the measured
+   directories, in the order given. *)
+let rec options listed tests directories = function
+  | ("--help" | "-help" | "help") :: _ ->
+      print_endline usage;
+      exit 0
+  | "--missed" :: rest -> options true tests directories rest
+  | "--tests" :: directory :: rest ->
+      options listed (directory :: tests) directories rest
+  | argument :: _ when String.starts_with ~prefix:"-" argument ->
+      prerr_endline usage;
+      exit 2
+  | directory :: rest -> options listed tests (directory :: directories) rest
+  | [] -> (listed, List.rev tests, List.rev directories)
+
+(* Report a file per row, its misses below it with [listed], and the total.
+   The files under [results] always have the misses. *)
+let publish ~listed ~skipped targets reports =
+  let table = List.map (fun (path, report) -> row path report) reports in
+  let summary = row "total" (total reports) in
+  let details =
+    List.concat_map
+      (fun (path, report) -> row path report :: missed report)
+      reports
   in
+  write_file
+    (Filename.concat results "report.txt")
+    (String.concat "\n" (details @ [ summary; "" ]));
+  write_file
+    (Filename.concat results "coverage.json")
+    (Json.render (json reports ~skipped:(List.length skipped)) ^ "\n");
+  List.iter print_endline (if listed then details else table);
+  print_endline summary;
+  List.iter
+    (fun (path, id) ->
+      let target = List.find (fun target -> target.path = path) targets in
+      let point = List.nth target.plan.points id in
+      Printf.printf
+        "%s:%d:%d did not compile with a counter and is not counted\n" path
+        point.line point.column)
+    skipped
+
+let main () =
   let listed, tests, directories =
     options false [] [] (List.tl (Array.to_list Sys.argv))
   in
@@ -260,29 +289,7 @@ let main () =
               hits.[id] = '1') ))
       targets
   in
-  let table = List.map (fun (path, report) -> row path report) reports in
-  let summary = row "total" (total reports) in
-  let details =
-    List.concat_map
-      (fun (path, report) -> row path report :: missed report)
-      reports
-  in
-  write_file
-    (Filename.concat results "report.txt")
-    (String.concat "\n" (details @ [ summary; "" ]));
-  write_file
-    (Filename.concat results "coverage.json")
-    (Json.render (json reports ~skipped:(List.length skipped)) ^ "\n");
-  List.iter print_endline (if listed then details else table);
-  print_endline summary;
-  List.iter
-    (fun (path, id) ->
-      let target = List.find (fun target -> target.path = path) targets in
-      let point = List.nth target.plan.points id in
-      Printf.printf
-        "%s:%d:%d did not compile with a counter and is not counted\n" path
-        point.line point.column)
-    skipped;
+  publish ~listed ~skipped targets reports;
   if ignored > 0 then
     Printf.printf "%d records of other programs were left out\n" ignored
 
