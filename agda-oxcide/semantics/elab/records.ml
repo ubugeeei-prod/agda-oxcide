@@ -450,7 +450,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                     })
               fields
           in
+          let field_record = e.field_record in
+          e.field_record <- Some (id, inner.level);
           let contents = elaborate over ~prepare (text e name) declarations in
+          e.field_record <- field_record;
           Scope.fold_names contents () (fun spelling entry () ->
               space := Scope.add !space spelling entry);
           Scope.fold_modules contents () (fun spelling inner () ->

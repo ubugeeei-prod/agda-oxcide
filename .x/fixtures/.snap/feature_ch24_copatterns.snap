@@ -15,3 +15,5 @@ ex14_eta_tuple_expression	accept	accepted
 ex15_ambiguous_projection	reject	rejected	ch24_copatterns/ex15_ambiguous_projection.agda:16:28: typing: cannot resolve the overloaded projection backward: its principal argument has type A, which is not a record type
 ex16_copies_of_one_projection	accept	accepted
 ex17_reject_unapplied_overloaded_projection	reject	rejected	ch24_copatterns/ex17_reject_unapplied_overloaded_projection.agda:24:9: typing: cannot resolve the overloaded projection first: it is not applied to a visible argument
+ex18_qualified_overloaded_projection	accept	accepted
+ex19_reject_section_copy_of_projection	reject	rejected	ch24_copatterns/ex19_reject_section_copy_of_projection.agda:24:12: typing: cannot resolve the overloaded projection Equiv: several matching candidates can be applied: ch24_copatterns.ex19_reject_secti

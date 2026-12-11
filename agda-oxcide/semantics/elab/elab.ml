@@ -95,6 +95,8 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     field_names = Ids.create 64;
     field_origins = Ids.create 16;
     not_projection_like = Ids.create 8;
+    field_scoped = Ids.create 8;
+    bound_copies = Ids.create 8;
     inline = Ids.create 16;
     overlap = Ids.create 8;
     unmatchable = Ids.create 8;
@@ -194,6 +196,8 @@ end = struct
       field_names = Ids.copy state.field_names;
       field_origins = Ids.copy state.field_origins;
       not_projection_like = Ids.copy state.not_projection_like;
+      field_scoped = Ids.copy state.field_scoped;
+      bound_copies = Ids.copy state.bound_copies;
       inline = Ids.copy state.inline;
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
@@ -414,6 +418,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       positivity_hold = 0;
       shadowing = false;
       let_outer = Scope.empty ();
+      field_record = None;
       sorts_unused = false;
       generalizing = None;
       first_tokens = [||];

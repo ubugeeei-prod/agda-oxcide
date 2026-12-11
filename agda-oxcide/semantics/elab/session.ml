@@ -215,6 +215,14 @@ type session = {
      [makeProjection] never makes them projection-like, so their parameters
      are not read off the type of a principal argument. *)
   not_projection_like : unit Ids.t;
+  (* What applying a module made of a field from a given record value where
+     the context holds the value of a record, and how many arguments it takes
+     before that value. Agda treats it as projection-like: it projects from
+     that record. *)
+  field_scoped : (int * int) Ids.t;
+  (* Copies of a projection that were given a variable for the record
+     value: they no longer take it. *)
+  bound_copies : unit Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
@@ -513,6 +521,9 @@ type state = {
   (* The scope around the innermost let block: a let-bound function sees
      there, not itself, what its own name stands for. *)
   mutable let_outer : entity Scope.t;
+  (* In the module of a record after its fields: the record whose value the
+     context holds, and the slot of that value. *)
+  mutable field_record : (int * int) option;
   (* While the function types of a signature are formed: the sort of the
      whole type is not asked for, only that it is a type. *)
   mutable sorts_unused : bool;

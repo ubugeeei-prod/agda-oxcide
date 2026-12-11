@@ -369,31 +369,19 @@ let principal_record e ctx token type_ =
 
 (* The candidates that project from [record]. A candidate that still
    projects matches the fields of its record. One made from a given record
-   value is an ordinary function, which Agda tries with the parameters of
-   the modules it is defined in: it matches when its first argument has the
-   record type, or, as a projection-like function, when the arguments
-   before one of the record type are that type's parameters. A copy made
-   under --no-projection-like is never projection-like. Copies of one
-   projection count once, as the first of them. *)
+   value is a function. Where the context held the value of a record, as in
+   that record's module, it is projection-like in Agda and projects from that
+   record, unless it was made under --no-projection-like. Otherwise Agda's
+   [getDefType] gives its whole type, with the parameters of the modules it
+   is defined in, and it matches when its first argument has the record
+   type. Copies of one projection count once, as the first of them. *)
 let projection_for_record e token candidates record =
-  let rec projection_like like level type_ =
-    match Core.force e.core type_ with
-    | VPi (_, domain, closure) ->
-        (match Core.force e.core domain with
-        | VDef (data, spine) when record_origin e data = Some record ->
-            let arguments = arguments_of_spine spine in
-            level = 0
-            || like
-               && List.length arguments = level
-               && List.for_all2
-                    (fun value expected ->
-                      match Core.force e.core value with
-                      | VRigid (found, []) -> found = expected
-                      | _ -> false)
-                    arguments (List.init level Fun.id)
+  let first_argument id =
+    match Core.force e.core (Core.global e.core id).type_value with
+    | VPi (_, domain, _) -> (
+        match Core.force e.core domain with
+        | VDef (data, _) -> record_origin e data = Some record
         | _ -> false)
-        || projection_like like (level + 1)
-             (Core.instantiate e.core closure (VRigid (level, [])))
     | _ -> false
   in
   let matches = function
@@ -403,20 +391,32 @@ let projection_for_record e token candidates record =
             match Ids.find_opt e.session.fields origin with
             | Some (found, _) when found = record -> Some origin
             | _ -> None)
-        | None ->
-            let like = not (Ids.mem e.session.not_projection_like id) in
-            if projection_like like 0 (Core.global e.core id).type_value then
-              Some id
-            else None)
+        | None -> (
+            match Ids.find_opt e.session.field_scoped id with
+            | Some (scoped, _)
+              when not (Ids.mem e.session.not_projection_like id) ->
+                if scoped = record then Some id else None
+            | _ -> if first_argument id then Some id else None))
     | _ -> None
+  in
+  (* Within its module, a copy given a variable for the record value takes
+     that variable already, so a group stands for another of its copies
+     where there is one. *)
+  let bound = function
+    | Global { id; _ } -> Ids.mem e.session.bound_copies id
+    | _ -> false
   in
   let found =
     List.fold_left
       (fun found candidate ->
         match matches candidate with
-        | Some key when not (List.mem_assoc key found) ->
-            (key, candidate) :: found
-        | _ -> found)
+        | Some key -> (
+            match List.assoc_opt key found with
+            | None -> (key, candidate) :: found
+            | Some earlier when bound earlier && not (bound candidate) ->
+                (key, candidate) :: List.remove_assoc key found
+            | Some _ -> found)
+        | None -> found)
       [] candidates
   in
   match found with

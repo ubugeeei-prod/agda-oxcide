@@ -224,14 +224,42 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               if not (Options.projection_like e.options) then
                 Ids.replace e.session.not_projection_like copy ();
               (* Without its record value the copy still projects. Its own
-                 arguments come first, then those the member still takes. *)
-              (match projection_site e member with
-              | Some (origin, position) ->
-                  let consumed = min member_prefix ctx.level + count in
-                  if position >= consumed then
-                    Ids.replace e.session.field_origins copy
-                      (origin, ctx.level + position - consumed)
-              | None -> ());
+                 arguments come first, then those the member still takes.
+                 A copy of a projection given a variable for the value stays
+                 a projection, as in Agda's [copyDef], at that variable's
+                 slot; it no longer takes the value. With the value, made
+                 among the fields of a record, it takes the value of that
+                 record in Agda. *)
+              let prefix_used = min member_prefix ctx.level in
+              let consumed = prefix_used + count in
+              let variable position =
+                if not (Options.projection_like e.options) then None
+                else if position < prefix_used then Some position
+                else
+                  match List.nth_opt given (position - prefix_used) with
+                  | Some (Var index) -> Some (ctx.level - 1 - index)
+                  | _ -> None
+              in
+              (match
+                 ( projection_site e member,
+                   Ids.find_opt e.session.field_scoped member )
+               with
+              | Some (origin, position), _ when position >= consumed ->
+                  Ids.replace e.session.field_origins copy
+                    (origin, ctx.level + position - consumed)
+              | Some (origin, position), _
+                when Option.is_some (variable position) ->
+                  Ids.replace e.session.field_origins copy
+                    (origin, Option.get (variable position));
+                  Ids.replace e.session.bound_copies copy ()
+              | None, Some (record, position) when position >= consumed ->
+                  Ids.replace e.session.field_scoped copy
+                    (record, ctx.level + position - consumed)
+              | _ -> (
+                  match e.field_record with
+                  | Some site when Ids.mem e.session.field_names member ->
+                      Ids.replace e.session.field_scoped copy site
+                  | _ -> ()));
               Global
                 {
                   id = copy;

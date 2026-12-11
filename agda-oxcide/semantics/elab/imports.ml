@@ -18,10 +18,45 @@ let retag level scope =
   in
   Scope.map scope entity
 
+(* Different fields of one name overload it, as Agda's scope checker keeps
+   every field a name can stand for. Copies of one projection stay distinct
+   here too; where the name is used, they count as one candidate. *)
+let field_id e = function
+  | Global { id; _ } when Ids.mem e.session.field_names id -> Some id
+  | _ -> None
+
+let overloads_field e before after =
+  match field_id e after with
+  | None -> false
+  | Some id ->
+      let candidates =
+        match before with Ambiguous list -> list | entity -> [ entity ]
+      in
+      List.for_all
+        (fun candidate ->
+          match field_id e candidate with
+          | Some other -> other <> id
+          | None -> false)
+        candidates
+
 (* Constructors and pattern synonyms of one name can be combined. A
-   definition is the same binding however the name was reached. *)
-let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
+   definition is the same binding however the name was reached. Fields with
+   different projections stay side by side as an overloaded projection, as
+   Agda gathers the candidates of a qualified name from every module of that
+   name. *)
+let same_binding e (left : entity Scope.entry) (right : entity Scope.entry) =
   match (left.entity, right.entity) with
+  | before, after when overloads_field e before after ->
+      Some
+        {
+          Scope.entity =
+            Ambiguous
+              ((match before with
+               | Ambiguous list -> list
+               | entity -> [ entity ])
+              @ [ after ]);
+          fixity = Scope.merge_fixity left.fixity right.fixity;
+        }
   | Global { id = left_id; _ }, Global { id = right_id; _ }
     when left_id = right_id ->
       Some left
@@ -47,9 +82,10 @@ let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
    in the module a file was imported as and in the module of the datatype
    that the file declares under the same name. *)
 let bind_module e ~public name contents =
-  e.scope <- Scope.join_module ~merge:same_binding e.scope name contents;
+  e.scope <- Scope.join_module ~merge:(same_binding e) e.scope name contents;
   if public then
-    e.exports <- Scope.join_module ~merge:same_binding e.exports name contents
+    e.exports <-
+      Scope.join_module ~merge:(same_binding e) e.exports name contents
 
 (* A qualified path can also contain a local module or another file.
    Replace it only while it points to this import's selected view. *)
@@ -109,29 +145,6 @@ let compatible e (left : entity) (right : entity) =
   | Notation _, Notation _ ->
       true
   | left, right -> left = right
-
-(* Fields that project with different projections overload their name, as
-   Agda's scope checker keeps every field a name can stand for. A copy that
-   still projects counts as its original projection; what projects from a
-   given record value is a function of its own. *)
-let projection_key e = function
-  | Global { id; _ } when Ids.mem e.session.field_names id ->
-      Some (Option.value (projection_origin e id) ~default:id)
-  | _ -> None
-
-let overloads_field e before after =
-  match projection_key e after with
-  | None -> false
-  | Some key ->
-      let candidates =
-        match before with Ambiguous list -> list | entity -> [ entity ]
-      in
-      List.for_all
-        (fun candidate ->
-          match projection_key e candidate with
-          | Some other -> other <> key
-          | None -> false)
-        candidates
 
 (* Opening joins constructors and pattern synonyms with existing overloads.
    For other compatible entries the later binding is taken. Incompatible

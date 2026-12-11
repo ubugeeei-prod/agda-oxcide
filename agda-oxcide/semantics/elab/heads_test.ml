@@ -974,7 +974,82 @@ get b = from b 0
         use;
       rejects
         ~modules:[ ("Boxes", boxes "{-# OPTIONS --no-projection-like #-}\n") ]
-        use "no matching candidate found");
+        use "no matching candidate found";
+      (* A copy given a variable and the projection it copies are one
+         candidate. *)
+      accepts
+        {|
+record Box (A : Set) : Set where
+  field from : A
+module M {A : Set} (b : Box A) where
+  open Box b public
+open M
+open Box
+get : Box ℕ → ℕ
+get b = from b
+|};
+      (* A qualified name looks in every module of its first name. A
+         definition of a record's module takes the record's value, and a
+         copy from a given value takes the parameters around it first. *)
+      let relations section =
+        {|
+record Rel (A : Set) : Set where
+  field sym : A → A
+record Cat : Set₁ where
+  field
+    Obj : Set
+    rel : Rel Obj
+  module Equiv = Rel rel
+module _ |}
+        ^ section
+        ^ {| where
+  open Cat C
+  open Cat using (module Equiv)
+  flip : Cat.Obj C → Cat.Obj C
+  flip x = Equiv.sym C x
+|}
+      in
+      accepts (relations "{X : Set} (C : Cat)");
+      rejects (relations "(C : Cat)") "several matching candidates";
+      (* Applying a module keeps a copy taking the record's value. *)
+      accepts
+        {|
+record Trans (A : Set) : Set where
+  field α : A → A
+module Wedges (A : Set) where
+  record Wedge : Set where
+    field dinatural : Trans A
+    module dinatural = Trans dinatural
+module Ends (A : Set) where
+  open Wedges A
+  record End : Set where
+    field wedge : Wedge
+    module wedge = Wedge wedge
+    open wedge public
+    open Wedge
+    field
+      universal : (W : Wedge) (a : A) → dinatural.α W a ≡ wedge.dinatural.α a
+|};
+      (* Among the fields, a copy from a field is a function of the fields
+         before it, so its first argument can have the record type. *)
+      rejects
+        {|
+record Inner (A : Set) : Set where
+  field get : A
+record Outer : Set₁ where
+  field
+    Carrier : Set
+    inner : Inner Carrier
+  module inner = Inner inner
+record Use : Set₁ where
+  field outer : Outer
+  module outer = Outer outer
+  open outer public
+  open Outer
+  field
+    same : (o : Outer) → inner.get o ≡ inner.get o
+|}
+        "several matching candidates");
   it "should quote a defined name as a literal of the QNAME builtin" (fun () ->
       let reflection = "open import Agda.Builtin.Reflection\n" in
       let string = "open import Agda.Builtin.String\n" in
