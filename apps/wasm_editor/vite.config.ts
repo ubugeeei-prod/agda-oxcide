@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,8 +8,27 @@ const generated = new URL("../../_build/default/apps/wasm_editor/", import.meta.
 const opam =
   process.env.OPAM_SWITCH_PREFIX ?? fileURLToPath(new URL("../../_opam/", import.meta.url));
 
+// The commit shown in the colophon: GitHub Actions names it, and a local build
+// asks Git. A build outside a checkout shows none.
+function buildCommit() {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+const fontLicenses = [
+  ["@fontsource-variable/source-serif-4", "source_serif_4.txt"],
+  ["@fontsource-variable/source-sans-3", "source_sans_3.txt"],
+  ["@fontsource/juliamono", "juliamono.txt"],
+] as const;
+
 export default defineConfig({
   base: "./",
+  define: { "import.meta.env.AGX_COMMIT": JSON.stringify(buildCommit()) },
+  test: { include: ["src/**/*_test.ts"] },
   fmt: { ignorePatterns: ["dist/**", "playwright-report/**", "test-results/**"] },
   lint: { options: { typeAware: true, typeCheck: true } },
   plugins: [
@@ -31,6 +51,12 @@ export default defineConfig({
           new URL("./node_modules/monaco-editor/ThirdPartyNotices.txt", import.meta.url),
           join(licenses, "monaco_third_party.txt"),
         );
+        for (const [font, notice] of fontLicenses) {
+          cpSync(
+            new URL(`./node_modules/${font}/LICENSE`, import.meta.url),
+            join(licenses, notice),
+          );
+        }
         cpSync(
           join(opam, "doc", "wasm_of_ocaml-compiler", "LICENSE"),
           join(licenses, "wasm_of_ocaml.txt"),

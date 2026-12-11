@@ -6,9 +6,13 @@
     "build": "vp build",
     "check": "vp check",
     "preview": "vp preview",
-    "test": "playwright test"
+    "test": "playwright test",
+    "unit": "vp test run"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "5.3.2",
+    "@fontsource-variable/source-serif-4": "5.3.2",
+    "@fontsource/juliamono": "5.2.2",
     "monaco-editor": "0.58.0"
   },
   "devDependencies": {

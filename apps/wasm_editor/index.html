@@ -3,25 +3,84 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Check Agda modules in the browser with agx, an Agda processor written in OxCaml and compiled to WebAssembly."
+    />
     <title>agx Playground</title>
+    <script>
+      try {
+        const theme = localStorage.getItem("agx-playground-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
   </head>
   <body>
-    <header class="site-header">
-      <div class="shell site-header-content">
-        <h1>agx Playground</h1>
+    <header class="masthead">
+      <h1><span class="wordmark">agx</span> Playground</h1>
+      <nav class="controls" aria-label="Playground">
+        <label class="control">
+          <span class="control-label">Example</span>
+          <select id="example"></select>
+        </label>
+        <fieldset class="control theme">
+          <legend class="control-label">Theme</legend>
+          <label><input type="radio" name="theme" value="system" />Auto</label>
+          <label><input type="radio" name="theme" value="light" />Light</label>
+          <label><input type="radio" name="theme" value="dark" />Dark</label>
+        </fieldset>
         <a class="repository-link" href="https://github.com/ubugeeei-prod/agda-oxcide">GitHub</a>
-      </div>
+      </nav>
     </header>
-    <main class="shell">
-      <section aria-label="Agda editor">
-        <header class="editor-header">
-          <span class="filename">Example.agda</span>
-          <p id="status" role="status">Loading the checker…</p>
-        </header>
+
+    <main class="workspace">
+      <section class="source" aria-labelledby="source-heading">
+        <div class="pane-head">
+          <h2 id="source-heading">Source <span class="filename">Example.agda</span></h2>
+          <p class="readout" data-state="loading">
+            <span id="status" role="status">Loading the checker…</span>
+            <span id="elapsed" class="elapsed"></span>
+          </p>
+        </div>
         <div id="editor"></div>
-        <ul id="diagnostics" aria-label="Diagnostics" hidden></ul>
       </section>
+
+      <aside class="panel" aria-label="Diagnostics and input method">
+        <section id="diagnostics-panel" class="panel-section" aria-labelledby="diagnostics-heading">
+          <div class="pane-head">
+            <h2 id="diagnostics-heading">Diagnostics</h2>
+            <span id="diagnostics-count" class="count"></span>
+          </div>
+          <ul id="diagnostics" aria-label="Diagnostics" hidden></ul>
+          <p id="diagnostics-note" class="note">Waiting for the first check.</p>
+        </section>
+
+        <section class="panel-section reference" aria-labelledby="input-heading">
+          <div class="pane-head">
+            <h2 id="input-heading">Input method</h2>
+          </div>
+          <p class="note">
+            Type an abbreviation such as <kbd>\to</kbd> and press <kbd>Space</kbd> or
+            <kbd>Tab</kbd>, as in Agda’s Emacs mode. Undo restores the abbreviation.
+            <kbd>F8</kbd> moves to the next diagnostic.
+          </p>
+          <dl id="abbreviations" class="abbreviations"></dl>
+        </section>
+      </aside>
     </main>
+
+    <footer class="colophon">
+      <p>
+        agx, an Agda processor written in OxCaml, checks this page in your browser through
+        WebAssembly. No source leaves the page.
+      </p>
+      <p class="colophon-meta">
+        <span id="build" hidden>Build <a id="build-commit"></a>.</span>
+        <a href="licenses/agx.txt">MIT License</a>. Set in Source Serif 4, Source Sans 3 and
+        JuliaMono.
+      </p>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
