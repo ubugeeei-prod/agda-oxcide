@@ -212,6 +212,10 @@ let () =
          not rewrite the left-hand side of f-0, which is tried first. *)
       accepts ~options:rewriting
         (relation ^ rules "f-1 f-0" ^ "zero' : f zero ≡ 0\nzero' = refl\n");
+      accepts ~options:rewriting
+        (relation
+        ^ rules "f-0 #-}\n{-# REWRITE f-1"
+        ^ "one : f zero ≡ 1\none = refl\n");
       rejects ~options:rewriting
         (relation ^ rules "f-1 f-0" ^ "one : f zero ≡ 1\none = refl\n")
         "!=<";

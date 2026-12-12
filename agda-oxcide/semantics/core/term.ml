@@ -760,6 +760,22 @@ let activate_rewrite_rules st numbers =
           heads;
     }
 
+(* The current table represents [previous]. A single added rule for its only
+   head can share the whole old rule list. The table remains immutable for
+   any saved views that reduce with the old list. *)
+let extend_rewrite_rules st ~previous numbers =
+  let current = st.rewriting in
+  match numbers with
+  | number :: tail when tail == previous && Iarray.length current.heads = 1 ->
+      let rule = rewrite_rule st number in
+      if rule.head = Iarray.unsafe_get current.heads 0 then
+        let rules =
+          Iarray.of_list [ rule :: Iarray.unsafe_get current.rules 0 ]
+        in
+        st.rewriting <- { current with rules }
+      else activate_rewrite_rules st numbers
+  | _ -> activate_rewrite_rules st numbers
+
 (* The rules of a head, newest first. Without rules this is one load and
    one comparison. *)
 let[@inline] rewrite_rules_for st id =

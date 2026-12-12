@@ -112,3 +112,29 @@ drop-offset : ∀ {B : Set} first second (bytes : List B) →
 drop-offset zero second bytes = refl
 drop-offset {B = B} (suc first) second [] rewrite drop-empty {A = B} second = refl
 drop-offset (suc first) second (_ ∷ bytes) = drop-offset first second bytes
+
+-- Adding one rule to its head's bucket preserves the search order of a
+-- table rebuilt by filtering the full newest-first list.
+module RewriteBucket where
+  open import Agda.Builtin.Bool using (true; false)
+  open import Agda.Builtin.Nat using (_==_)
+
+  record Rule : Set where
+    constructor rule
+    field
+      head : ℕ
+      body : ℕ
+
+  for-head : ℕ → List Rule → List Rule
+  for-head h [] = []
+  for-head h (r ∷ rest) with h == Rule.head r
+  ... | true = r ∷ for-head h rest
+  ... | false = for-head h rest
+
+  same-head : ∀ h → (h == h) ≡ true
+  same-head zero = refl
+  same-head (suc h) = same-head h
+
+  prepend-equivalent : ∀ h body rest →
+    for-head h (rule h body ∷ rest) ≡ rule h body ∷ for-head h rest
+  prepend-equivalent h body rest rewrite same-head h = refl

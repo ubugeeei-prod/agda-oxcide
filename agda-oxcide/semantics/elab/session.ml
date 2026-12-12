@@ -1536,18 +1536,21 @@ let happened e event =
   (* Reduction uses the rewrite rules that the module sees: its own and
      those of its imports, transitively, as Agda's signature holds them. *)
   let after = Interface.rewrite_rules view in
-  if before != after then Core.activate_rewrite_rules e.core after
+  if before != after then
+    Core.extend_rewrite_rules e.core ~previous:before after
 
 let add_rewrite_rules e = function
   | [] -> ()
   | rules ->
       let view = e.session.view in
+      let before = Interface.rewrite_rules view in
       List.iter
         (fun rule ->
           let number = Core.add_rewrite_rule e.core rule in
           Interface.happened ~loaded:e.session.loaded view (Rewrite_rule number))
         rules;
-      Core.activate_rewrite_rules e.core (Interface.rewrite_rules view)
+      Core.extend_rewrite_rules e.core ~previous:before
+        (Interface.rewrite_rules view)
 
 (* Checked equality with an Agda-style mismatch report. *)
 (* A metavariable of a record type with eta is a tuple of its fields. Agda
