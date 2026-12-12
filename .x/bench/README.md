@@ -121,7 +121,7 @@ and they leave native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
 The compatibility card reads the
-[five-fixture run at `fd308c15`](history/2026_12_12_fixture_compatibility_fd308c15/README.md).
+[five-fixture run at `8a1857c4`](history/2026_12_12_fixture_compatibility_8a1857c4/README.md).
 It shows the accepted modules and the incomplete checks from the same run.
 The timing panel reads the 32-root `Data.Nat.Properties` batch in the
 [paired serial check comparison](history/2026_12_11_shared_import_state/README.md).

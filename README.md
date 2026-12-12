@@ -54,14 +54,15 @@ There are 94 unsupported cases, 1 exhausted, 2 other mismatches,
 
 | Compatibility corpus | Modules accepted | Incomplete | Measured revision |
 | --- | ---: | ---: | --- |
-| Agda standard library | 1,084 / 1,187 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/standard_library/standard_library.json) |
-| Cubical | 105 / 1,091 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/cubical/cubical.json) |
-| agda-categories | 440 / 502 | 44 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda_categories.json) |
-| agda2hs libraries | 14 / 103 | 74 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda2hs.json) |
-| Agda primitive modules | 8 / 36 | 0 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda.json) |
+| Agda standard library | 1,084 / 1,187 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/standard_library.json) |
+| Cubical | 105 / 1,091 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/cubical.json) |
+| agda-categories | 423 / 502 | 66 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda_categories.json) |
+| agda2hs libraries | 17 / 103 | 81 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda2hs.json) |
+| Agda primitive modules | 10 / 36 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda.json) |
+| **Total** | **1,639 / 2,919** | **147** | [Full report](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/results.json) |
 
-[Two-library rerun](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
-· [Earlier five-corpus run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
+The 147 incomplete checks include 66 timeouts and 81 out-of-range literals.
+[Run conditions and changes since `fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
 · [Remaining failures](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
 
 ### Native test coverage
@@ -77,6 +78,10 @@ covered 113 implementations with zero skipped instrumentation points.
 [CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48955139489)
 ran 3,920 named tests. All 134 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
+
+The [index splitting mutation test](.x/decisions/0744_health_mutation_checks.md)
+detected 141 of 235 mutations at `962860cd`, up from 122 with the same
+implementation. This result covers the index suite alone.
 
 ### Performance
 
