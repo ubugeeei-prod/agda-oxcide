@@ -28,3 +28,17 @@ existing binding when overlaying a scope.
 
 The native imports suite passed 33 cases, including reopening a projection
 after a grouped export. See the [paired controls](../bench/history/2026_12_12_module_scope/README.md).
+
+## Instance module application
+
+Read the parameter count from the declared section for both ordinary and
+instance applications. Keep the member-based fallback for modules without
+a declared telescope. A nested member can have extra parameters which
+must keep their original visibility.
+
+When `Parent (n : ℕ)` exported only `Deep (m : ℕ)` with `y = m`,
+`module Inst = Parent {{...}}` used to take `m` as the instance. With 2
+in scope as an instance, agx accepted `refl` for `Inst.Deep.y 7 ≡ 2`.
+Agda 2.8.0 rejects it and accepts the equality to 7. Both now agree, and
+both reject applying a parameterless parent to `{{...}}`. The native
+suite passed 25 cases plus the module system differential test.

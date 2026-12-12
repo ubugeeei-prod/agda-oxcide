@@ -234,6 +234,10 @@ let copy_scope ?(section = Fun.id) entity contents =
   in
   scope 0 contents
 
+let section_parameters (ctx : ctx) (telescope : Scope.telescope) =
+  let prefix = min telescope.prefix ctx.level in
+  (prefix, telescope.prefix + telescope.arity - prefix)
+
 let section_type e ctx prefix (telescope : Scope.telescope) =
   let type_ = ref (Core.eval e.core [] telescope.closed_type) in
   for slot = 0 to prefix - 1 do
@@ -286,15 +290,26 @@ let copy_sections e ctx (contents : entity Scope.t) ~prefix values =
    keep their binders. *)
 let instance_application e namespace (ctx : ctx) token
     (contents : entity Scope.t) (filtered : entity Scope.t) =
-  match parameters contents with
+  (* A submodule may bind more parameters than its parent. Use the
+     parent's declared telescope even if all members are nested. *)
+  let section =
+    match contents.telescope with
+    | Some telescope -> Some (section_parameters ctx telescope)
+    | None ->
+        Option.map
+          (fun (_, prefix, count) -> (prefix, count))
+          (parameters contents)
+  in
+  match section with
   | None ->
       unsupported e token
         "applying a module that has no definition taking its parameters"
-  | Some (_, prefix, count) ->
+  | Some (_, 0) -> fail e token "the module is not parameterized"
+  | Some (prefix, count) ->
       let rec entity depth name = function
         | Global { id = member; prefix = member_prefix; parameters = wanted; _ }
           when wanted > 0 ->
-            if member_prefix <> prefix || wanted <> count then
+            if member_prefix <> prefix || wanted < count then
               unsupported e token
                 "applying a module whose definitions take different parameters";
             let term, type_ = global_reference e ctx member member_prefix in
@@ -367,12 +382,9 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace
     let section =
       match contents.telescope with
       | Some telescope ->
-          let prefix = min telescope.prefix ctx.level in
+          let prefix, count = section_parameters ctx telescope in
           Some
-            ( Def Core.erased,
-              section_type e ctx prefix telescope,
-              prefix,
-              telescope.prefix + telescope.arity - prefix )
+            (Def Core.erased, section_type e ctx prefix telescope, prefix, count)
       | None ->
           Option.map
             (fun (witness, prefix, count) ->
