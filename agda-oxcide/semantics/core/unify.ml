@@ -1696,6 +1696,8 @@ and unify_level st solving level left right =
     else if absorb_level_maximum st level left right then ()
     else if assign left_view right_view then ()
     else if assign right_view left_view then ()
+    else if raised_maximum st level left right left_view right_view then ()
+    else if raised_maximum st level right left right_view left_view then ()
     else if right_view = (0, []) && all_zero left_view then
       zero_atoms (snd left_view)
     else if left_view = (0, []) && all_zero right_view then
@@ -1703,6 +1705,19 @@ and unify_level st solving level left right =
     else if has_flexible left_view || has_flexible right_view then
       postpone st solving level left right
     else raise Mismatch
+
+(* [max(i + a, ?j) = i + b] with a < b forces [?j = i + b].
+   At equal offsets the maximum only gives an upper bound. *)
+and raised_maximum st level maximum target left right =
+  match (left, right) with
+  | ( (0, [ (VFlex (meta, spine), 0); (VRigid (i, []), a) ]),
+      (0, [ (VRigid (j, []), b) ]) )
+  | ( (0, [ (VRigid (i, []), a); (VFlex (meta, spine), 0) ]),
+      (0, [ (VRigid (j, []), b) ]) )
+    when i = j && a < b ->
+      solve st level meta spine target maximum target;
+      true
+  | _ -> false
 
 (* [a = a ⊔ b] constrains [b] without choosing it. The reciprocal equation
    [b = a ⊔ b] makes [a = b] necessary. Bare metas carry no local arguments,

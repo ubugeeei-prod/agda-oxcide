@@ -1305,6 +1305,11 @@ and type_in_universe st level value =
   | VSort (VUniverse _) -> true
   | VDef (head, spine) when not st.globals.(head).sealed -> (
       match st.globals.(head).definition with
+      | Primitive (Kan (Glue_type _, _)) -> (
+          (* A saturated Glue type lives in the universe of its side. *)
+          match spine with
+          | [ EApp _; EApp _; EApp _; EApp _; EApp _; EApp _ ] -> true
+          | _ -> false)
       | Datatype _ | Axiom | Primitive (Text_type _ | Word_type | Level_type) ->
           let rec target type_ = function
             | [] -> (
@@ -1674,6 +1679,11 @@ and apply st fn argument =
       | Primitive Path_apply when List.compare_length_with spine 6 >= 0 ->
           (* A neutral path at an interior point stays neutral under
              further eliminations, including a projected function. *)
+          VDef (id, EApp argument :: spine)
+      | Primitive (Kan _ | Partial_union _ | Sub_out _)
+        when List.exists (function EProj _ -> true | EApp _ -> false) spine ->
+          (* The argument belongs to a field of the neutral result. Replaying
+             it as an argument to the primitive would lose the projection. *)
           VDef (id, EApp argument :: spine)
       | Function _ | Primitive _ ->
           apply_global st id (arguments_of (EApp argument :: spine))

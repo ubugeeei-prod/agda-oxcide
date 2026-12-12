@@ -108,6 +108,19 @@ bad n prove = prove {fzero} refl
         "unsolved metavariable");
   let polymorphism = "open import Agda.Primitive using (Level; _⊔_)\n" in
 
+  it "should solve the missing level only when the maximum forces a raise"
+    (fun () ->
+      let lift maximum level =
+        polymorphism ^ "open import Agda.Primitive using (lsuc)\n"
+        ^ "record L {i j : Level} (A : Set i) : Set (" ^ maximum
+        ^ ") where\n  field lower : A\nlift : ∀ {i} → Set i → Set (" ^ level
+        ^ ")\nlift A = L A\n"
+      in
+      accepts (lift "i ⊔ j" "lsuc i");
+      accepts (lift "j ⊔ i" "lsuc i");
+      rejects (lift "i ⊔ j" "i") "unsolved metavariable";
+      rejects (lift "lsuc i ⊔ j" "lsuc i") "unsolved metavariable");
+
   it "should infer a universe under arrows that the clauses match" (fun () ->
       (* An arrow's codomain is outside its binder, as in Agda 2.8.0. *)
       accepts
@@ -1836,7 +1849,7 @@ let () =
   (* agx rejects these, which Agda accepts: [?m + k ⊔ l = r] with [l ≤ r],
      which Agda solves with [?m := r - k] although the solution is not
      unique. agx accepts no case that Agda rejects. *)
-  let rejected_by_agx = [ 605; 1120; 1194; 1296; 1318; 1425 ] in
+  let rejected_by_agx = [ 1120; 1194; 1296; 1318; 1425 ] in
   it "should decide generated level constraints as pinned Agda does" (fun () ->
       let cases = cases 1 1500 in
       Test.equal_string ~expected:"62024c9f77a45e27248ebf4ba038dba9"

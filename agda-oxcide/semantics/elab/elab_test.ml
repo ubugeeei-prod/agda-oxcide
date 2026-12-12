@@ -838,6 +838,21 @@ asEquiv : (P : I → Set) → P i0 ≃ P i1
 asEquiv P = pathToEquiv P
 |}
         ));
+  it "should apply a projected function after neutral composition" (fun () ->
+      let source argument =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+record R : Set where
+  field run : ℕ → ℕ
+use : I → R → ℕ
+use i r = R.run (primHComp {φ = i} (λ _ _ → r) r) 0
+test : (i : I) (r : R) → use i r ≡p use i r
+test i r _ = R.run (primHComp {φ = i} (λ _ _ → r) r) |}
+        ^ argument ^ "\n"
+      in
+      accepts ~options:cubical (source "0");
+      rejects ~options:cubical (source "1") "at the endpoint i0");
   let universe =
     {|module Universe where
 open import Agda.Builtin.Cubical.HCompU
@@ -975,6 +990,15 @@ test : (x : ℕ) → primTransp line i0 x ≡p x
 |}
       in
       accepts ~options:cubical (line ^ "test x i = x\n");
+      let function_path =
+        line ^ "test x i = x\n"
+        ^ "through : (f : ℕ → ℕ) (n : ℕ) → primTransp (λ i → line i → line i) \
+           i0 f n ≡p f n\n"
+      in
+      accepts ~options:cubical (function_path ^ "through f n i = f n\n");
+      rejects ~options:cubical
+        (function_path ^ "through f n i = suc (f n)\n")
+        "at the endpoint i0";
       rejects ~options:cubical
         (line ^ "test x i = suc x\n")
         "at the endpoint i0");

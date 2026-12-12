@@ -134,3 +134,16 @@ motive build and 379.03 ms with implicit labels and Glue comparison.
 The 2,099-definition control took a median 388.47 ms in the Glue
 projection build and 388.11 ms with generated projections and Glue
 reconstruction. [Raw milliseconds](projections_ms.csv)
+
+## Univalence and projected compositions
+
+The same 2,099-definition control took a median 381.14 ms at cfafe3bf
+and 381.08 ms with level inference, function transport over Glue and
+neutral projections. [Raw milliseconds](neutral_ms.csv)
+
+The eight-worker Cubical run accepted 39 of 1,091, rejected 1,052 and
+left none incomplete. Relative to the 35-file run, Reflection.Base,
+Foundations.StrictEquiv, Foundations.Univalence and Functions.Involution
+now check, with no losses. The intermediate build exposed 33 internal
+errors on projected primitives. There were none after preserving the
+projection. 749 files stopped at Foundations.Transport line 219.
