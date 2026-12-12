@@ -3,9 +3,14 @@ let equal_string, raises, fail = Test.(equal_string, raises, fail)
 let self = Exec.absolute Sys.executable_name
 
 let mock_checker () =
-  if Filename.basename Sys.argv.(0) = "checker" then
+  let name = Filename.basename Sys.argv.(0) in
+  if name = "checker" || name = "changed" then
     let file = Sys.argv.(Array.length Sys.argv - 1) in
     match Filename.basename file with
+    | "B.agda" when name = "changed" ->
+        Printf.printf "checked %s (1 definitions)\n" file;
+        exit 0
+    | _ when name = "changed" -> exit 1
     | "A.agda" when Array.mem "--no-libraries" Sys.argv ->
         Printf.eprintf "%s:1:1: typing: needs its library\n" file;
         exit 1
@@ -197,4 +202,125 @@ let () =
               equal_string ~expected:"accepted" (text "outcome" accepted);
               equal_int ~expected:70 (integer "code" crash);
               equal_string ~expected:"internal" (text "outcome" crash)
-          | _ -> fail "expected both completed rows"))
+          | _ -> fail "expected both completed rows"));
+  it "should isolate agda2hs in a full snapshot and track resource outcomes"
+    (fun () ->
+      let comparison =
+        Corpus.Comparison.compare_fixture ~fixture:"agda2hs"
+          ~before:"history/2026_12_12_fixture_compatibility_5035c396/all"
+          ~after:"history/2026_12_12_branch_coverage_f584101b/agda2hs"
+      in
+      equal_int ~expected:81 (integer "incomplete" (field "before" comparison));
+      equal_int ~expected:0 (integer "incomplete" (field "after" comparison));
+      match field "transitions" comparison with
+      | Json.Array rows ->
+          Test.assert_eq
+            ~expected:
+              [
+                ("accepted", "accepted", 17);
+                ("rejected", "accepted", 1);
+                ("rejected", "rejected", 4);
+                ("resource", "accepted", 28);
+                ("resource", "rejected", 53);
+              ]
+            (List.map
+               (fun row ->
+                 (text "before" row, text "after" row, integer "count" row))
+               rows)
+      | _ -> fail "missing transitions");
+  let comparison () =
+    Corpus.Comparison.compare_fixture ~fixture:"example" ~before:"before"
+      ~after:"after"
+  in
+  let refuses fragment =
+    raises ~expected:fragment
+      ~matches:(function
+        | Failure message -> Test.contains message fragment | _ -> false)
+      (fun () -> ignore (comparison ()))
+  in
+  it "should identify offsetting verdicts and completed checks by file"
+    (fun () ->
+      with_fixture [ "src/A.agda"; "src/B.agda"; "src/Crash.agda" ]
+        (fun executable _ path ->
+          let collect directory executable =
+            Corpus.run ~jobs:1 ~fixture:None ~output:(Some directory) executable
+          in
+          raises ~expected:"incomplete baseline"
+            ~matches:(function
+              | Failure message -> String.equal message "1 incomplete checks"
+              | _ -> false)
+            (fun () -> collect "before" executable);
+          let changed =
+            Filename.concat (Filename.dirname executable) "changed"
+          in
+          Unix.symlink self changed;
+          collect "after" changed;
+          let comparison = comparison () in
+          equal_int ~expected:1 (integer "accepted" (field "before" comparison));
+          equal_int ~expected:1 (integer "accepted" (field "after" comparison));
+          equal_int ~expected:1
+            (integer "incomplete" (field "before" comparison));
+          equal_int ~expected:0
+            (integer "incomplete" (field "after" comparison));
+          let transition row = (text "before" row, text "after" row) in
+          let expected =
+            [
+              ("accepted", "rejected");
+              ("rejected", "accepted");
+              ("internal", "rejected");
+            ]
+          in
+          match
+            (field "changes" comparison, field "transitions" comparison)
+          with
+          | Json.Array changes, Json.Array totals ->
+              Test.assert_eq ~expected (List.map transition changes);
+              Test.assert_eq ~expected (List.map transition totals);
+              Test.assert_eq ~expected:[ 1; 1; 1 ]
+                (List.map (integer "count") totals);
+              Test.assert_eq
+                ~expected:
+                  (List.map
+                     (fun name -> path ^ "/src/" ^ name)
+                     [ "A.agda"; "B.agda"; "Crash.agda" ])
+                (List.map (text "file") changes)
+          | _ -> fail "expected per-file changes and transition counts"));
+  it "should refuse a comparison with different checking options" (fun () ->
+      with_fixture [ "src/A.agda" ] (fun executable _ _ ->
+          Corpus.run ~jobs:1 ~fixture:None ~output:(Some "before") executable;
+          Corpus.run ~jobs:1 ~fixture:None ~libraries:false
+            ~output:(Some "after") executable;
+          refuses "different corpus inputs: arguments"));
+  it "should verify row identity and counts independently of file order"
+    (fun () ->
+      with_fixture [ "src/A.agda"; "src/B.agda" ] (fun executable _ _ ->
+          Corpus.run ~jobs:1 ~fixture:None ~output:(Some "before") executable;
+          Unix.mkdir "after" 0o700;
+          write "after/results.json" (Json.render (read "before/results.json"));
+          let replace rows =
+            write "after/example.json" (Json.render (Json.array rows))
+          in
+          match read "before/example.json" with
+          | Json.Array [ a; b ] ->
+              replace [ b; a ];
+              Test.assert_eq ~expected:(Json.array [])
+                (field "changes" (comparison ()));
+              replace [ a; a ];
+              refuses "duplicate source";
+              replace [ a ];
+              refuses "inconsistent count for total";
+              replace [ a; Corpus.row "other.agda" Rejected None "" "" ];
+              refuses "different corpus sources";
+              replace [ a; Corpus.row "other.agda" Accepted None "" "" ];
+              refuses "inconsistent count for accepted";
+              let row outcome =
+                Json.parse
+                  (Printf.sprintf
+                     {|{"file":"other.agda","outcome":%S,"accepted":false}|}
+                     outcome)
+              in
+              replace [ a; row "accepted" ];
+              refuses "inconsistent acceptance";
+              replace [ a; row "missing" ];
+              refuses "unknown outcome"
+          | _ -> fail "expected two results"))

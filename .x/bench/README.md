@@ -106,6 +106,30 @@ and a 64 KiB limit per stream for each process. A source rejection counts as a
 finished observation. Resource and process failures remain in the report
 and cause a nonzero exit. This collection is independent of `./x oracle`.
 
+### Compare two snapshots
+
+Use `./x corpus compare FIXTURE BEFORE AFTER` with directories containing
+`results.json` and the selected fixture's row file. Either directory may hold
+a larger run. For example, compare the two retained agda2hs runs with
+
+```sh
+./x corpus compare agda2hs \
+  .x/bench/history/2026_12_12_branch_coverage_d2439b88/agda2hs \
+  .x/bench/history/2026_12_12_branch_coverage_f584101b/agda2hs
+```
+
+The JSON output gives both compiler revisions and fixture totals, counts
+each observed pair of outcomes in `transitions`, and lists changed files in
+path order in `changes`. Read `incomplete` alongside acceptances and rejections.
+The command compares recorded verdicts only. An unchanged outcome can have
+different warnings or diagnostics. A successful comparison can include
+incomplete checks on either side.
+
+The manifest digest, fixture revision, roots, arguments, profile, timeout,
+output limit and file set must agree. The command rejects duplicate paths
+and inconsistent counts. Both host names and job counts are reported so
+differences in execution conditions remain visible.
+
 ## README snapshot
 
 After `./x check`, run `./x dashboard` to regenerate `dashboard.svg`. The command

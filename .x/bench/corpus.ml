@@ -322,18 +322,32 @@ let warned (outcome, json) =
   | Some (Json.Array (_ :: _)) -> true
   | _ -> false
 
+(* Both collection and snapshot comparison account for every process exit.
+   A resource limit or failed execution never counts as a source rejection. *)
+module Counts = struct
+  let create () = Hashtbl.create (List.length outcomes)
+
+  let get counts outcome =
+    Option.value ~default:0 (Hashtbl.find_opt counts outcome)
+
+  let add counts outcome =
+    Hashtbl.replace counts outcome (get counts outcome + 1)
+
+  let incomplete counts total =
+    total - get counts Accepted - get counts Rejected
+end
+
 let collect_fixture ~jobs executable directory
     ((fixture : Manifest.fixture), files, arguments) =
   let output = fixture.name ^ ".json" in
-  let counts = Hashtbl.create (List.length outcomes) in
-  List.iter (fun outcome -> Hashtbl.add counts outcome 0) outcomes;
-  let count outcome = Hashtbl.find counts outcome in
+  let counts = Counts.create () in
+  let count = Counts.get counts in
   let with_warnings = ref 0 in
   Out_channel.with_open_bin (Filename.concat directory output) (fun channel ->
       output_string channel "[\n";
       let first = ref true in
       let emit (outcome, json) =
-        Hashtbl.replace counts outcome (count outcome + 1);
+        Counts.add counts outcome;
         if warned (outcome, json) then incr with_warnings;
         if !first then first := false else output_string channel ",\n";
         output_string channel "  ";
@@ -343,7 +357,7 @@ let collect_fixture ~jobs executable directory
       output_string channel "\n]\n");
   let total = List.length files in
   let accepted = count Accepted and rejected = count Rejected in
-  let incomplete = total - accepted - rejected in
+  let incomplete = Counts.incomplete counts total in
   Printf.printf "%s: %d/%d accepted, %d rejected, %d incomplete\n%!"
     fixture.name accepted total rejected incomplete;
   let summary =
@@ -497,7 +511,7 @@ let run ?libraries ~jobs ~fixture ~output executable =
   if incomplete > 0 then
     failwith (Printf.sprintf "%d incomplete checks" incomplete)
 
-let main executable arguments =
+let collect_main executable arguments =
   let jobs = ref 8 and fixture = ref None and output = ref None in
   let libraries = ref true in
   let options =
@@ -519,7 +533,232 @@ let main executable arguments =
   let argv = Array.of_list ("corpus" :: arguments) in
   Arg.parse_argv ~current:(ref 0) argv options
     (fun unknown -> raise (Arg.Bad ("unexpected argument: " ^ unknown)))
-    "Usage: x corpus [--fixture NAME] [--jobs N] [--output DIR] \
-     [--no-libraries]";
+    "Usage: x corpus [--fixture NAME] [--jobs N] [--output DIR] [--no-libraries]\n\
+    \       x corpus compare FIXTURE BEFORE AFTER";
   run ~libraries:!libraries ~jobs:!jobs ~fixture:!fixture ~output:!output
     executable
+
+(* Compare one fixture even when the other fixtures selected in each run
+   differ. Retain only the verdicts, not the captured diagnostic streams. *)
+module Comparison = struct
+  module Files = Map.Make (String)
+
+  module Transitions = Map.Make (struct
+    type t = outcome * outcome
+
+    let compare = compare
+  end)
+
+  type snapshot = {
+    settings : (string * Json.t) list;
+    summary : Json.t;
+    files : outcome Files.t;
+  }
+
+  let read_json directory name =
+    let path = Filename.concat directory name in
+    In_channel.with_open_bin path (fun channel ->
+        let bound = 16 * 1024 * 1024 in
+        let size = In_channel.length channel in
+        if size > Int64.of_int bound then failwith ("oversized report: " ^ path);
+        match In_channel.really_input_string channel (Int64.to_int size) with
+        | None -> failwith ("truncated report: " ^ path)
+        | Some text -> Json.parse ~max_bytes:bound text)
+
+  exception Invalid of string
+
+  let invalid detail = raise (Invalid detail)
+
+  let field object_ key =
+    match Json.member object_ key with
+    | Some value -> value
+    | None -> invalid ("missing " ^ key)
+
+  let string object_ key =
+    match field object_ key with
+    | Json.String text -> text
+    | _ -> invalid ("invalid " ^ key)
+
+  let array = function
+    | Json.Array values -> values
+    | _ -> invalid "expected a JSON array"
+
+  let select report fixture key =
+    match
+      array (field report key)
+      |> List.filter (fun entry -> string entry "name" = fixture)
+    with
+    | [ entry ] -> entry
+    | [] -> invalid ("missing fixture " ^ fixture ^ " in " ^ key)
+    | _ -> invalid ("duplicate fixture " ^ fixture ^ " in " ^ key)
+
+  let read_files directory fixture selected =
+    let filename = fixture ^ ".json" in
+    if string selected "outcomes" <> filename then
+      invalid "unexpected outcomes filename";
+    let counts = Counts.create () in
+    let add files row =
+      let file = string row "file" in
+      if not (Manifest.relative_path file && Filename.check_suffix file ".agda")
+      then invalid ("invalid source path " ^ file);
+      if Files.mem file files then invalid ("duplicate source " ^ file);
+      let name = string row "outcome" in
+      let outcome =
+        match List.find_opt (fun outcome -> label outcome = name) outcomes with
+        | None -> invalid ("unknown outcome " ^ name)
+        | Some outcome -> outcome
+      in
+      if field row "accepted" <> Json.bool (outcome = Accepted) then
+        invalid ("inconsistent acceptance for " ^ file);
+      Counts.add counts outcome;
+      Files.add file outcome files
+    in
+    let files =
+      List.fold_left add Files.empty (array (read_json directory filename))
+    in
+    let total = Files.cardinal files in
+    if total = 0 then invalid "empty fixture";
+    let verify key count =
+      if Json.integer (field selected key) <> Some count then
+        invalid ("inconsistent count for " ^ key)
+    in
+    verify "total" total;
+    List.iter
+      (fun outcome -> verify (label outcome) (Counts.get counts outcome))
+      outcomes;
+    (files, counts, total)
+
+  let snapshot ~fixture directory =
+    let report = read_json directory "results.json" in
+    if field report "schema" <> Json.int 1 then
+      invalid "unsupported corpus schema";
+    let selected = select report fixture "fixtures" in
+    let checkout = select report fixture "input_checkouts" in
+    if string selected "revision" <> string checkout "revision" then
+      invalid ("inconsistent checkout revision for " ^ fixture);
+    let files, counts, total = read_files directory fixture selected in
+    let checked object_ key valid =
+      let value = field object_ key in
+      if not (valid value) then invalid ("invalid " ^ key);
+      (key, value)
+    in
+    let positive value =
+      match Json.integer value with Some count -> count > 0 | None -> false
+    in
+    let text = function Json.String s -> s <> "" | _ -> false in
+    let strings = function
+      | Json.Array (_ :: _ as values) -> List.for_all text values
+      | _ -> false
+    in
+    let revision = function
+      | Json.String sha -> Manifest.object_id sha
+      | _ -> false
+    in
+    let digest = function
+      | Json.String sha -> String.length sha = 64 && Manifest.object_id sha
+      | _ -> false
+    in
+    let metadata = checked report in
+    let input = checked selected in
+    let settings =
+      [
+        metadata "manifest_sha256" digest;
+        metadata "profile" text;
+        metadata "timeout_ms" positive;
+        metadata "max_output_bytes_per_stream" positive;
+        input "revision" revision;
+        input "roots" strings;
+        input "arguments" strings;
+      ]
+    in
+    let summary =
+      Json.object_
+        [
+          metadata "compiler_revision" revision;
+          metadata "working_tree" (function Json.Bool _ -> true | _ -> false);
+          metadata "executable_sha256" digest;
+          metadata "host" text;
+          metadata "jobs" positive;
+          ("total", Json.int total);
+          ("accepted", Json.int (Counts.get counts Accepted));
+          ("rejected", Json.int (Counts.get counts Rejected));
+          ("incomplete", Json.int (Counts.incomplete counts total));
+        ]
+    in
+    { settings; summary; files }
+
+  let read ~fixture directory =
+    try snapshot ~fixture directory
+    with Invalid detail -> failwith (directory ^ ": " ^ detail)
+
+  let compare_fixture ~fixture ~before ~after =
+    if
+      fixture = "results"
+      || (not (Manifest.relative_path fixture))
+      || Filename.basename fixture <> fixture
+    then raise (Arg.Bad "expected a fixture name");
+    let before = read ~fixture before in
+    let after = read ~fixture after in
+    List.iter
+      (fun (key, value) ->
+        if List.assoc key after.settings <> value then
+          failwith ("different corpus inputs: " ^ key))
+      before.settings;
+    let transition (previous, current) =
+      [
+        ("before", Json.string (label previous));
+        ("after", Json.string (label current));
+      ]
+    in
+    let record file previous current (transitions, changes) =
+      let pair = (previous, current) in
+      let transitions =
+        Transitions.update pair
+          (fun n -> Some (1 + Option.value ~default:0 n))
+          transitions
+      in
+      let changes =
+        if previous = current then changes
+        else
+          Json.object_ (("file", Json.string file) :: transition pair)
+          :: changes
+      in
+      (transitions, changes)
+    in
+    let paired =
+      Files.merge
+        (fun file left right ->
+          match (left, right) with
+          | Some previous, Some current -> Some (previous, current)
+          | _ -> failwith ("different corpus sources: " ^ file))
+        before.files after.files
+    in
+    let transitions, changes =
+      Files.fold
+        (fun file (previous, current) -> record file previous current)
+        paired (Transitions.empty, [])
+    in
+    let totals =
+      Transitions.bindings transitions
+      |> List.map (fun (pair, count) ->
+             Json.object_ (transition pair @ [ ("count", Json.int count) ]))
+    in
+    Json.object_
+      [
+        ("schema", Json.int 1);
+        ("fixture", Json.string fixture);
+        ("inputs", Json.object_ before.settings);
+        ("before", before.summary);
+        ("after", after.summary);
+        ("transitions", Json.array totals);
+        ("changes", Json.array (List.rev changes));
+      ]
+end
+
+let main executable = function
+  | [ "compare"; fixture; before; after ] ->
+      Comparison.compare_fixture ~fixture ~before ~after
+      |> Json.render |> print_endline
+  | "compare" :: _ ->
+      raise (Arg.Bad "Usage: x corpus compare FIXTURE BEFORE AFTER")
+  | arguments -> collect_main executable arguments
