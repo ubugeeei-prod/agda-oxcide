@@ -69,6 +69,67 @@ let () =
       let arrow _ = Some (Pi (Core.explicit "_", Var 0, Var 1)) in
       require (propose arrow "t : (A : Set) → Set\nt A = ?\n") "A → A : Set";
       require (not (propose arrow "t : (A : Set) → A\nt A = ?\n")) "A → A : A");
+  it "should check a path body and both endpoints of a proposed lambda"
+    (fun () ->
+      let path endpoints body =
+        let candidate _ = Some (Lam (explicit "i", body)) in
+        propose candidate
+          ("{-# OPTIONS --cubical #-}\nopen import Agda.Builtin.Cubical.Path\n"
+         ^ "p : (A : Set) (x y : A) → " ^ endpoints ^ "\np A x y = ?\n")
+      in
+      (* Under i the context, newest first, is i, y, x, A. *)
+      require (path "x ≡ x" (Var 2)) "constant path at x";
+      require (not (path "y ≡ x" (Var 2))) "wrong left endpoint";
+      require (not (path "x ≡ y" (Var 2))) "wrong right endpoint";
+      require (not (path "x ≡ x" (Var 0))) "interval as a path body of type A");
+  it "should match a path constructor to its higher inductive family" (fun () ->
+      let circle =
+        "{-# OPTIONS --cubical #-}\n\
+         open import Agda.Builtin.Cubical.Path\n\
+         data S¹ : Set where\n\
+        \  base : S¹\n\
+        \  loop : base ≡ base\n\
+         data Point : Set where\n\
+        \  pt : Point\n"
+      in
+      let check target =
+        propose
+          (fun goal ->
+            let core = goal.goal_core in
+            let rec loop id =
+              if id = global_count core then fail "missing loop constructor"
+              else if String.ends_with ~suffix:".loop" (global core id).name
+              then Some (Con id)
+              else loop (id + 1)
+            in
+            loop 0)
+          (circle ^ "p : " ^ target ^ "\np = ?\n")
+      in
+      require (check "base ≡ base") "circle loop";
+      require (not (check "pt ≡ pt")) "loop in another family";
+      require (not (check "Point")) "loop as a point");
+  it "should assign each proposed sort its own successor" (fun () ->
+      List.iter
+        (fun (option, sort, expected, wrong) ->
+          let candidate _ = Some (Sort sort) in
+          let check target =
+            propose candidate
+              (Printf.sprintf
+                 "{-# OPTIONS %s #-}\n\
+                  open import Agda.Primitive\n\
+                  u : %s\n\
+                  u = ?\n"
+                 option target)
+          in
+          require (check expected) expected;
+          require (not (check wrong)) wrong)
+        [
+          ("--two-level", Strict (Def level_zero), "SSet₁", "Set₁");
+          ("--two-level", Strict_omega 0, "SSetω₁", "Setω₁");
+          ("--sized-types", Size_universe, "Setω", "Set₁");
+          ("--two-level --cubical", Interval_universe, "SSet₁", "Set₁");
+          ("--level-universe", Level_universe, "Set₁", "Set");
+        ]);
   it "should check proposed literals against their registered builtin types"
     (fun () ->
       List.iter
@@ -88,6 +149,9 @@ let () =
           ("Nat", "Nat", Nat 0);
           ("String", "String", text "abc");
           ("Char", "Char", Character 0x41);
+          ("Word", "Word64", Word { high = 1; low = 0 });
+          ("Reflection", "Name", Name (Defined_name level_type));
+          ("Reflection", "Meta", Metavariable 0);
         ]);
   it
     "should refuse ill-scoped variables and ill-formed eliminations from a \
@@ -100,6 +164,8 @@ let () =
       let identity = "id : (A : Set) → A → A\nid A x = ?\n" in
       reject identity (Var (-1));
       reject identity (Proj (Var 0, 0, 0));
+      reject "{-# OPTIONS --level-universe #-}\nf : (A : Set) → Set\nf A = ?\n"
+        (Pi (explicit "_", Var 0, Def level_type));
       reject "answer : Set₁\nanswer = ?\n" (Sort (Omega 0));
       let local = nat ^ "answer : N\nanswer = ?\n" in
       reject local (App (Con 6, Con 6));

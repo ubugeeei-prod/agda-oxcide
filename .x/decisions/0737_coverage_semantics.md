@@ -1,0 +1,17 @@
+# Exercise semantic checks through their callers
+
+The native coverage report left kernel branches untested when a solver
+supplies a core term directly. Use the solver callback in `Check.run` so a
+rejected candidate must leave the goal unsolved, with the expected diagnostic.
+This also checks that the test input reaches a goal before rejection.
+
+- Check both endpoints of constant paths independently and distinguish a
+  circle loop from a path in a different family.
+- Pair each strict or special universe with its successor and a wrong sort.
+  Reject a function into the dedicated level universe from an ordinary type.
+- Exercise word, reflected name and reflected meta literals with and without
+  registered builtin types.
+
+The native kernel suite passed all 10 cases, including the new controls.
+These are executable checks. Whether a path type can reach the kernel
+without an interval registration remains open.
