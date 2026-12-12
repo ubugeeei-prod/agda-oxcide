@@ -106,7 +106,7 @@ pnpm --dir apps/wasm_editor install --frozen-lockfile
 pnpm --dir apps/wasm_editor check
 pnpm --dir apps/wasm_editor unit
 pnpm --dir apps/wasm_editor build
-pnpm --dir apps/wasm_editor exec playwright install chromium
+pnpm --dir apps/wasm_editor exec playwright install chromium webkit
 pnpm --dir apps/wasm_editor test
 ```
 
@@ -121,7 +121,9 @@ and expects a clean check. It checks every other example from the menu, edits
 a Word64 proof from a false equality to a checked one, types input method
 abbreviations, switches the inspector's tabs, and follows the cursor. It
 checks the page at 320 pixels and exercises the phone toolbar with an
-emulated touchscreen. The build embeds the current commit from
+emulated touchscreen. The [iPhone test](iphone_test.js) runs the Wasm checker
+and exercises diagnostics, outline jumps, and Unicode input through WebKit.
+The build embeds the current commit from
 `GITHUB_SHA` or Git in the status line.
 
 The Wasm build uses the pinned OxCaml fork of Wasm_of_ocaml. Its

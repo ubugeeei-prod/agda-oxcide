@@ -49,7 +49,7 @@ test("loads every resource from the site itself", async ({ page }) => {
   });
   await page.goto("./");
   await page.evaluate(() => document.fonts.ready);
-  expect([...hosts]).toEqual(["127.0.0.1:4173"]);
+  expect([...hosts]).toEqual([new URL(page.url()).host]);
 });
 
 test("serves the same favicon from both pages under the site base", async ({ page, request }) => {
