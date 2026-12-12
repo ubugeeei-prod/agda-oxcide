@@ -644,17 +644,50 @@ let visibility_of = function
 let binder_spelling e name =
   if (Lex.token e.tokens name).#kind = Lex.Underscore then "_" else text e name
 
-(* [⦇ f a b ⦈] is [pure f <*> a <*> b], for whatever [pure] and [_<*>_] are
-   in scope where it stands. *)
-let idiom e ctx (origin : Parse.expr) (inner : Parse.expr) =
-  let head, arguments =
-    match tree_of e ctx inner with
-    | Mixfix.Apply (head, arguments) -> (head, arguments)
-    | Mixfix.Operator (name, operator, arguments) ->
-        (Mixfix.Operator (name, operator, []), arguments)
-    | tree -> (tree, [])
+(* Lift each application with [pure] and [_<*>_], then combine alternatives
+   with [_<|>_] from the right. The enclosing scope supplies these names. *)
+let idiom e ctx (origin : Parse.expr) alternatives =
+  let require name =
+    if lookup ctx name < 0 && Scope.find e.scope name = None then
+      fail e origin.first (name ^ " needs to be in scope to use idiom brackets")
   in
-  List.fold_left
-    (fun left argument -> Mixfix.Operator ("_<*>_", origin, [ left; argument ]))
-    (Mixfix.Operator ("pure", origin, [ head ]))
-    arguments
+  let call name arguments = Mixfix.Operator (name, origin, arguments) in
+  let lift (branch : Parse.expr) =
+    Core.tick e.core;
+    let head, arguments =
+      match tree_of e ctx branch with
+      | Mixfix.Apply (head, arguments) -> (head, arguments)
+      | Mixfix.Operator (name, operator, arguments) ->
+          (Mixfix.Operator (name, operator, []), arguments)
+      | Mixfix.Section _ | Mixfix.Section_ends _ | Mixfix.Section_holes _ ->
+          fail e branch.first "naked sections are not allowed in idiom brackets"
+      | tree -> (tree, [])
+    in
+    List.fold_left
+      (fun left argument ->
+        (match argument with
+        | Mixfix.Leaf
+            { Parse.first; form = Parse.Braces _ | Parse.Double_braces _; _ } ->
+            fail e first "only regular arguments are allowed in idiom brackets"
+        | _ -> ());
+        call "_<*>_" [ left; argument ])
+      (call "pure" [ head ]) arguments
+  in
+  match alternatives with
+  | [] ->
+      require "empty";
+      call "empty" []
+  | first :: rest -> (
+      if rest <> [] then require "_<|>_";
+      require "pure";
+      require "_<*>_";
+      let first = lift first in
+      match List.rev_map lift rest with
+      | [] -> first
+      | last :: rest ->
+          let suffix =
+            List.fold_left
+              (fun right left -> call "_<|>_" [ left; right ])
+              last rest
+          in
+          call "_<|>_" [ first; suffix ])

@@ -1179,7 +1179,7 @@ m <*> n = m + n
 a : ⦇ 1 2 3 ⦈ ≡ 7
 a = refl
 |};
-      rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope");
+      rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "pure needs to be in scope");
   it "should ensure that record expressions need a record type" (fun () ->
       let r = "record R : Set where\n  field\n    n : ℕ\n    b : Bool\n" in
       accepts (r ^ "x : R\nx = record { n = 1 ; b = true }\n");

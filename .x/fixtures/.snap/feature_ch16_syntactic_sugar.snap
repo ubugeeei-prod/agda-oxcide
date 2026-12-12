@@ -11,9 +11,11 @@ ex10_reject_missing_bind_operator	reject	rejected	ch16_syntactic_sugar/ex10_reje
 ex11_reject_trailing_bind	reject	rejected	ch16_syntactic_sugar/ex11_reject_trailing_bind.agda:16:5: syntax: a do block must end with an expression
 ex12_idiom_brackets	accept	accepted
 ex13_unicode_idiom_brackets	accept	accepted
-ex14_idiom_alternatives	accept	rejected	ch16_syntactic_sugar/ex14_idiom_alternatives.agda:32:27: syntax: expected |) to close the idiom bracket
-ex15_empty_idiom	accept	rejected	ch16_syntactic_sugar/ex15_empty_idiom.agda:18:11: syntax: expected an expression
-ex16_reject_empty_idiom_without_empty	reject	rejected	ch16_syntactic_sugar/ex16_reject_empty_idiom_without_empty.agda:13:10: syntax: expected an expression
-ex17_reject_idiom_implicit_application	reject	rejected	ch16_syntactic_sugar/ex17_reject_idiom_implicit_application.agda:26:16: typing: a hidden argument is not expected here
+ex14_idiom_alternatives	accept	accepted
+ex15_empty_idiom	accept	accepted
+ex16_reject_empty_idiom_without_empty	reject	rejected	ch16_syntactic_sugar/ex16_reject_empty_idiom_without_empty.agda:13:8: typing: empty needs to be in scope to use idiom brackets
+ex17_reject_idiom_implicit_application	reject	rejected	ch16_syntactic_sugar/ex17_reject_idiom_implicit_application.agda:26:16: typing: only regular arguments are allowed in idiom brackets
 ex18_idiom_parenthesised_implicit	accept	accepted
-ex19_reject_idiom_section	reject	rejected	ch16_syntactic_sugar/ex19_reject_idiom_section.agda:22:13: typing: Maybe Nat !=< Nat
+ex19_reject_idiom_section	reject	rejected	ch16_syntactic_sugar/ex19_reject_idiom_section.agda:22:10: typing: naked sections are not allowed in idiom brackets
+ex20_idiom_choice_association	accept	accepted
+ex21_reject_idiom_single_without_ap	reject	rejected	ch16_syntactic_sugar/ex21_reject_idiom_single_without_ap.agda:15:10: typing: _<*>_ needs to be in scope to use idiom brackets

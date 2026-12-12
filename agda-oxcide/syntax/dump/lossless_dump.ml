@@ -289,7 +289,9 @@ let rec expression output depth role (value : Parse.expr) =
       in
       entries fields modules
   | Ellipsis -> node "ellipsis"
-  | Idiom body -> wrap "idiom" body
+  | Idiom alternatives ->
+      node "idiom";
+      List.iter (nested "body") alternatives
   | Quote -> node "quote"
   | Float -> node "float"
   | Generated key -> node ("generated " ^ string_of_int key)

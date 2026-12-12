@@ -496,14 +496,13 @@ and expression e ~where (expr : Parse.expr) =
   | Let (declarations, body) ->
       block e ~where declarations;
       expression body
-  | Raw_app exprs -> List.iter expression exprs
+  | Raw_app exprs | Idiom exprs -> List.iter expression exprs
   | Paren inner
   | Braces inner
   | Double_braces inner
   | Named (_, inner)
   | Dot inner
-  | As (_, inner)
-  | Idiom inner ->
+  | As (_, inner) ->
       expression inner
   | Lambda (bindings, body) ->
       List.iter (binding e ~where) bindings;

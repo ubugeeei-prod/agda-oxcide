@@ -27,8 +27,9 @@ and form =
   | Record_from_modules of (int * expr) list * module_assignment list
   | Record_update of expr * (int * expr) list
   | Ellipsis
-  (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
-  | Idiom of expr
+  (* [⦇ f a | g b ⦈]: alternatives in source order. An empty list denotes
+     [⦇⦈] or [(|)]. *)
+  | Idiom of expr list
   (* [i = i0] in parentheses: a face constraint of a cubical pattern. *)
   | Equal of expr * expr
   (* [quote], [quoteTerm], or [unquote]: a reflection keyword, applied to

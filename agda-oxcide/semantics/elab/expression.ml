@@ -83,7 +83,8 @@ let rec check e ctx (expr : Parse.expr) expected =
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> check e ctx inner expected
-  | Parse.Idiom inner -> check_tree e ctx (idiom e ctx expr inner) expected
+  | Parse.Idiom alternatives ->
+      check_tree e ctx (idiom e ctx expr alternatives) expected
   | Parse.Do (statements, result) ->
       do_operators e ctx expr statements;
       check_do e ctx expr statements result expected
@@ -938,7 +939,7 @@ and infer e ctx (expr : Parse.expr) =
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> infer e ctx inner
-  | Parse.Idiom inner -> infer_tree e ctx (idiom e ctx expr inner)
+  | Parse.Idiom alternatives -> infer_tree e ctx (idiom e ctx expr alternatives)
   | Parse.Do (statements, result) ->
       do_operators e ctx expr statements;
       infer_do e ctx expr statements result

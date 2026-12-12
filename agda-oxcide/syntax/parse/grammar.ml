@@ -16,6 +16,20 @@ let reflection_keyword cursor =
 (* [⦇] and [⦈] standing alone are idiom brackets, never names. *)
 let closes_idiom cursor = kind cursor = Lex.Name && word cursor "⦈"
 
+let closes_ascii_idiom cursor =
+  kind cursor = Lex.Bar
+  && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
+  && adjacent cursor cursor.position
+
+let starts_ascii_idiom cursor =
+  let bar = cursor.position + 1 in
+  raw_kind cursor bar = Lex.Bar
+  && adjacent cursor cursor.position
+  &&
+  match Lex.kind cursor.tokens (token_at cursor bar + 1) with
+  | Lex.Right_paren | Lex.Whitespace | Lex.Newline -> true
+  | _ -> false
+
 let starts_atom cursor =
   match kind cursor with
   | Lex.Name -> not (closes_idiom cursor)
@@ -829,13 +843,12 @@ and atom cursor =
   let first = token_at cursor cursor.position in
   let result =
     match kind cursor with
+    | Lex.Name when matches cursor cursor.position "⦇⦈" ->
+        ignore (take cursor);
+        node cursor first (Idiom [])
     | Lex.Name when word cursor "⦇" ->
         ignore (take cursor);
-        let inner = expression cursor in
-        if not (closes_idiom cursor) then
-          fail cursor "expected ⦈ to close the idiom bracket";
-        ignore (take cursor);
-        node cursor first (Idiom inner)
+        idiom_branches cursor first ~ascii:false
     | Lex.Name when word cursor "…" ->
         (* Agda reserves […] as the spelling of [...]. *)
         ignore (take cursor);
@@ -866,22 +879,13 @@ and atom cursor =
           ignore (take cursor);
           node cursor first Float)
         else node cursor first Literal
-    | Lex.Left_paren
-      when raw_kind cursor (cursor.position + 1) = Lex.Bar
-           && adjacent cursor cursor.position ->
-        (* [(| f a b |)] is the ASCII spelling of [⦇ f a b ⦈]. *)
+    | Lex.Left_paren when starts_ascii_idiom cursor ->
         ignore (take cursor);
         ignore (take cursor);
-        let inner = expression cursor in
         if
-          not
-            (kind cursor = Lex.Bar
-            && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
-            && adjacent cursor cursor.position)
-        then fail cursor "expected |) to close the idiom bracket";
-        ignore (take cursor);
-        ignore (take cursor);
-        node cursor first (Idiom inner)
+          adjacent cursor (cursor.position - 1) && accept cursor Lex.Right_paren
+        then node cursor first (Idiom [])
+        else idiom_branches cursor first ~ascii:true
     | Lex.Left_paren ->
         ignore (take cursor);
         if accept cursor Lex.Right_paren then node cursor first Absurd
@@ -934,6 +938,38 @@ and atom cursor =
   in
   leave cursor;
   result
+
+and idiom_branches cursor first ~ascii =
+  let closes = if ascii then closes_ascii_idiom else closes_idiom in
+  let expected =
+    if ascii then "expected |) to close the idiom bracket"
+    else "expected ⦈ to close the idiom bracket"
+  in
+  let rec needs_parens expression =
+    match expression.form with
+    | Lambda _ | Absurd_lambda _ | Ext_lambda _ | Pi _ | Let _ | Do _ -> true
+    | Raw_app atoms -> List.exists needs_parens atoms
+    | _ -> false
+  in
+  let rec gather reversed =
+    let alternative = application cursor in
+    let reversed = alternative :: reversed in
+    if closes cursor then (
+      ignore (take cursor);
+      if ascii then ignore (take cursor);
+      node cursor first (Idiom (List.rev reversed)))
+    else if
+      kind cursor = Lex.Bar
+      && raw_kind cursor (cursor.position + 1) <> Lex.Right_paren
+    then (
+      if needs_parens alternative then
+        fail cursor
+          "parenthesize this expression before the next idiom alternative";
+      ignore (take cursor);
+      gather reversed)
+    else fail cursor expected
+  in
+  gather []
 
 and record cursor first =
   ignore (take cursor);
