@@ -107,6 +107,56 @@ unchanged k (var x) = refl
 unchanged k (meta i) = refl
 unchanged k (s · t) rewrite unchanged k s | unchanged k t = refl
 
+-- A binder may use only the dependencies registered before it. Model
+-- the remaining open parameters after solving by consecutive meta IDs
+-- in registration order. At a binder with p predecessors the first p
+-- IDs are available. k counts variables in the enclosing context.
+module DependencyScope where
+  data Available (k p : ℕ) : Term → Set where
+    bound : ∀ {x} → (x < k) ≡ true → Available k p (var x)
+    earlier : ∀ {i} → (i < p) ≡ true → Available k p (meta i)
+    apply : ∀ {s t} → Available k p s → Available k p t → Available k p (s · t)
+
+  -- The generalized binder type must have no remaining metavariables.
+  data Resolved (size : ℕ) : Term → Set where
+    local : ∀ {x} → (x < size) ≡ true → Resolved size (var x)
+    app : ∀ {s t} → Resolved size s → Resolved size t → Resolved size (s · t)
+
+  weaken : ∀ x k n → (x < k) ≡ true → (x < k + n) ≡ true
+  weaken zero (suc k) n h = refl
+  weaken (suc x) (suc k) n h = weaken x k n h
+
+  offset : ∀ k i p → (i < p) ≡ true → (k + i < k + p) ≡ true
+  offset zero i p h = h
+  offset (suc k) i p h = offset k i p h
+
+  resolve : ∀ {k p t} → Available k p t → Resolved (k + p) (abstract-metas p k t)
+  resolve {k} {p} (bound {x} h) = local (weaken x k p h)
+  resolve {k} {p} (earlier {i} h) rewrite h = local (offset k i p h)
+  resolve (apply s t) = app (resolve s) (resolve t)
+
+  -- Conversely, a forward reference (including to the owner itself)
+  -- leaves a meta, which has no constructor in Resolved.
+  dependencies : ∀ {k t} p → Scoped k t →
+    Resolved (k + p) (abstract-metas p k t) → Available k p t
+  dependencies p (var h) r = bound h
+  dependencies p (meta i) r with i < p in h
+  ... | true = earlier h
+  ... | false with r
+  ...   | ()
+  dependencies p (s · t) (app f x) = apply (dependencies p s f) (dependencies p t x)
+
+  -- Registering more variables later cannot change a resolved type.
+  stable : ∀ {k p t} n → Available k p t →
+    abstract-metas (p + n) k t ≡ abstract-metas p k t
+  stable n (bound h) = refl
+  stable {p = p} n (earlier {i} h) rewrite weaken i p n h | h = refl
+  stable n (apply s t) rewrite stable n s | stable n t = refl
+
+  extension : ∀ {k t} p n → Scoped k t → Resolved (k + p) (abstract-metas p k t) →
+    abstract-metas (p + n) k t ≡ abstract-metas p k t
+  extension p n scoped r = stable n (dependencies p scoped r)
+
 -- What the rule means for a signature. The variables that the type of a
 -- variable mentions are that variable's own: A and B below each have a
 -- level, so conv applies at two universes at once.
@@ -124,6 +174,31 @@ two-universes = conv
 -- after the variables its type mentions.
 in-order : (Set → ℕ) → Set → ℕ
 in-order = conv {lsuc lzero} {Set} {lzero} {ℕ}
+
+-- The two unnamed arguments of v precede v, which precedes n.
+-- Specializing both arguments leaves only v to supply.
+module Unnamed where
+  data V (T : Set) (i : ℕ) : Set where
+    wrap : T → V T i
+
+  variable
+    v : V _ _
+    n : ℕ
+
+  remember : v ≡ v → n ≡ n
+  remember _ = refl
+
+  ordered : (w : V ℕ 3) → remember {ℕ} {3} {w} {4} refl ≡ refl
+  ordered w = refl
+
+  Fixed : V ℕ 2 → Set
+  Fixed w = w ≡ w
+
+  specialized : Fixed v
+  specialized = refl
+
+  solved : (w : V ℕ 2) → specialized {w} ≡ refl
+  solved w = refl
 
 -- An equation can make an earlier variable depend on a later one.
 module Dependency where

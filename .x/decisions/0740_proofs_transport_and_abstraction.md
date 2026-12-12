@@ -1,4 +1,4 @@
-# Prove transport at independent levels and relevance of abstraction
+# Prove rules for transport, abstraction and generalization
 
 ## Function transport
 
@@ -37,3 +37,22 @@ Agda 2.8.0 and agx check these proofs for syntactic occurrences in the
 existing term model. Multiple expressions, conversion and binder
 reordering remain outside the model. Passing this test alone cannot
 establish that the auxiliary function is well typed.
+
+## Dependencies of generalizable variables
+
+In [0728](0728_unnamed_variable_dependencies.md) an open parameter must
+be registered before the variable that uses it. Model the unsolved
+parameters by consecutive IDs in registration order, as in the existing
+`abstract-metas` operation in `elab/generalization.agda`.
+
+For an initially scoped binder type, `resolve` and `dependencies` prove
+that abstraction produces a type with only in-scope variables exactly
+when all dependencies are available in the preceding prefix.
+`extension` proves that registering further parameters preserves the
+result. This assumes an order and leaves the actual choice of order
+to the implementation.
+
+Agda 2.8.0 and agx also check the concrete examples in `Unnamed`.
+`ordered` supplies the two inferred arguments before their owner and a
+later independent argument. `solved` supplies only the owner after the
+two arguments have been specialized.
