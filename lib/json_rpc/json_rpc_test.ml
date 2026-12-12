@@ -61,6 +61,7 @@ let () =
       in
       List.iter rejects
         [
+          "\n";
           "Content-Length: 1\n\n0";
           "\r\n";
           "Content-Length: -1\r\n\r\n";
@@ -114,6 +115,17 @@ let () =
              "Content-Type: text/x\r\n";
            ]
            "0"));
+  it "should ignore extension parameters in the Content-Type header" (fun () ->
+      equal_string ~expected:"0"
+        (Option.get
+           (read
+              (framed
+                 [
+                   "Content-Length: 1\r\n";
+                   "Content-Type: application/vscode-jsonrpc; extension=value; \
+                    charset=utf-8\r\n";
+                 ]
+                 "0"))));
   (* Header lines end in CRLF, keep tabs and visible ASCII, and refuse every
    other control or non-ASCII byte. *)
   it "should accept only visible ASCII or tab in headers" (fun () ->
@@ -258,6 +270,8 @@ let () =
           "[]";
           "{}";
           "{\"jsonrpc\":\"1.0\",\"method\":\"x\"}";
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":null}";
+          "{\"jsonrpc\":\"2.0\",\"method\":null}";
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"id\":true}";
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"method\":\"y\"}";
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":null}";

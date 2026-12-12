@@ -627,6 +627,36 @@ let () =
            (call session "initialize"
               (object_ [ ("capabilities", capabilities) ])));
       ignore (result (initialize session)));
+  it "should wait for a valid response to watched-file registration" (fun () ->
+      let session = Lsp.create () in
+      let read _ ~limit:_ = fail "unexpected file read" in
+      let files = { Lsp.includes = []; read } in
+      let receive body = Lsp.receive ~files session body in
+      ignore
+        (result
+           (receive
+              {|{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}|}));
+      let registration =
+        only (receive {|{"jsonrpc":"2.0","method":"initialized"}|})
+      in
+      assert_eq
+        ~expected:(Json.string "client/registerCapability")
+        (field registration "method");
+      equal_int ~expected:(-32600)
+        (error_code
+           (receive {|{"jsonrpc":"1.0","id":"agx-watch-imports","result":null}|}));
+      equal_int ~expected:(-32601)
+        (error_code
+           (receive
+              {|{"jsonrpc":"2.0","id":"agx-watch-imports","method":"unknown"}|}));
+      equal_int ~expected:(-32600)
+        (error_code
+           (receive {|{"jsonrpc":"2.0","id":"agx-watch-imports","result":true}|}));
+      let reply =
+        {|{"jsonrpc":"2.0","id":"agx-watch-imports","result":null}|}
+      in
+      assert_eq ~expected:[] (messages (receive reply));
+      equal_int ~expected:(-32600) (error_code (receive reply)));
   it "should reject invalid IDs without discarding the active session"
     (fun () ->
       let session = Lsp.create () in
@@ -643,7 +673,13 @@ let () =
                  ])
           in
           equal_int ~expected:(-32600) (error_code step))
-        [ Json.bool true; Json.parse "1.5"; Json.parse "2147483648" ];
+        [
+          Json.bool true;
+          Json.null;
+          Json.parse "1.5";
+          Json.int (-2147483649);
+          Json.int 2147483648;
+        ];
       assert_eq ~show:Json.render ~expected:Json.null
         (result (call session "shutdown" (object_ []))));
   it "should reject closed documents and silence lifecycle notifications"
@@ -654,7 +690,13 @@ let () =
         (fun method_ ->
           assert_eq ~show:render_messages ~expected:[]
             (messages (notify session method_ (object_ []))))
-        [ "initialized"; "$/setTrace"; "$/cancelRequest" ];
+        [
+          "initialized";
+          "$/setTrace";
+          "$/cancelRequest";
+          "textDocument/documentSymbol";
+          "textDocument/codeAction";
+        ];
       ignore (open_document session valid);
       let duplicate = only (open_document session goal) in
       equal_string ~expected:"\"window/logMessage\""
