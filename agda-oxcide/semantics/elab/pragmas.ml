@@ -902,7 +902,7 @@ let cubical_known e token kind name =
   | Some id -> id
   | None -> fail e token (kind ^ " needs the " ^ name ^ " builtin")
 
-(* Conversion compares partial elements by these builtins. *)
+(* Conversion compares partial elements and paths by these builtins. *)
 let bind_faces (core : Core.t) kind id =
   let faces = core.faces in
   match kind with
@@ -912,6 +912,7 @@ let bind_faces (core : Core.t) kind id =
   | "IONE" ->
       core.faces <- { faces with endpoints = { faces.endpoints with one = id } }
   | "ISONE" -> core.faces <- { faces with is_one = id }
+  | "PATHP" -> core.faces <- { faces with path = id }
   | _ -> ()
 
 (* The builtins that introduce their names: the sort [IUniv], the interval
@@ -1050,6 +1051,7 @@ let cubical_postulate e token kind name =
   | _ -> ());
   happened e (Interface.Bound (kind, id));
   if kind = "PATHP" then
+    let () = bind_faces e.core kind id in
     (* The hidden primitive of path application:
        [{ℓ} {A : I → Set ℓ} {x : A i0} {y : A i1} → PathP A x y → (r : I) →
        A r]. *)

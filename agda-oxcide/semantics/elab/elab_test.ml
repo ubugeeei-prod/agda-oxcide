@@ -634,6 +634,40 @@ let () =
       in
       accepts ~options:cubical (example "Y");
       rejects ~options:cubical (example "X") "unsolved metavariable");
+  it "should compare named paths at a fresh point" (fun () ->
+      let example path =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+module _ {A : Set} (x : A) (p : x ≡p x) where
+  fixed : x ≡p x
+  fixed i = x
+  flip : x ≡p x → x ≡p x
+  flip q i = q (~ i)
+  test : fixed ≡p flip |}
+        ^ path ^ "\n  test i = fixed\n"
+      in
+      accepts ~options:cubical (example "fixed");
+      rejects ~options:cubical (example "p") "at the endpoint i1");
+  it "should check deferred local interval clauses before leaving a block"
+    (fun () ->
+      let example rhs =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+test : zero ≡p zero
+test = use
+  where
+  line : _
+  line i = |}
+        ^ rhs ^ {|
+  use : zero ≡p zero
+  use = line
+|}
+      in
+      accepts ~options:cubical (example "zero");
+      rejects ~options:cubical (example "suc zero") "at the endpoint i0";
+      rejects ~options:cubical (example "absent") "not in scope");
   it "should check path lambdas, applications, and interval clauses" (fun () ->
       let path =
         interval

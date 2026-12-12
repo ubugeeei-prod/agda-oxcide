@@ -76,3 +76,16 @@ The pinned Cubical corpus with eight workers accepted 2 of 1,091 at
 comparison showed 16 new acceptances, no losses and no incomplete
 checks. The other 1,073 files were rejected, including 822 stopped by
 `GroupoidLaws.agda:46` in the second run.
+
+## Groupoid laws
+
+Ten alternating pairs after two warm-ups checked the same 2,099 definitions
+in 386.77 ms at `0deb1fae` and 387.23 ms in the first GroupoidLaws build
+(+0.12%). [Raw milliseconds](laws_ms.csv)
+
+The first build accepted 19 of 1,091 Cubical modules at eight workers.
+Only GroupoidLaws changed outcome relative to the Glue transport run.
+810 files reached the refusal of a path into a record without eta.
+The owned feature suite then found a regression in partial union level
+inference. Decision 0679 narrows the face restriction to path-valued
+elements and retains the previous partial union snapshots.

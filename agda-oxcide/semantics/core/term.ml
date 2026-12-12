@@ -461,10 +461,14 @@ type operand_capture = {
 (* The cubical builtins by which conversion compares partial elements only
    where their face holds: [IsOne] and the interval's endpoints. Each is [-1]
    until it is bound; only the endpoints of [endpoints] are used. *)
-type faces = { is_one : int; endpoints : interval_names }
+type faces = { is_one : int; path : int; endpoints : interval_names }
 
 let no_faces =
-  { is_one = -1; endpoints = { zero = -1; one = -1; min = -1; max = -1 } }
+  {
+    is_one = -1;
+    path = -1;
+    endpoints = { zero = -1; one = -1; min = -1; max = -1 };
+  }
 
 type t = {
   mutable globals : global array;

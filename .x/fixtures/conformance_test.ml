@@ -10,12 +10,12 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let groupoid_laws =
+  let isomorphism =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/GroupoidLaws.agda:46:13: \
-          typing: refl x.A.ℓ x.A x != sym x.A.ℓ x.A x x (refl x.A.ℓ x.A x) at \
-          the endpoint i1 of the path\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/Isomorphism.agda:153:6: \
+          typing: unsupported: a path defined by copatterns into a record \
+          without eta\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -106,12 +106,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Core/Glue.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 21) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/GroupoidLaws.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 59) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      groupoid_laws );
+      isomorphism );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      groupoid_laws );
+      isomorphism );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

@@ -3339,6 +3339,7 @@ let () =
       st.faces <-
         {
           is_one;
+          path = -1;
           endpoints =
             {
               zero = (match zero with VDef (id, _) -> id | _ -> -1);

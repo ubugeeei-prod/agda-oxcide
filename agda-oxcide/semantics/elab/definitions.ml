@@ -272,6 +272,18 @@ let rec define_function ?(trailing = As_written) ?written_in e ctx id token
   for slot = 0 to ctx.level - 1 do
     target := instantiate_pi e !target (slot_value ctx slot)
   done;
+  (* In a local cubical definition with signature [_], later uses can
+     decide whether its explicit patterns bind arguments or path points.
+     Retry in the original scope before leaving this declaration block. *)
+  let pending_path =
+    e.defer_local_types
+    && Options.cubical e.options <> `None
+    && (not e.shadowing) && (not e.irrelevant_body) && e.compile_time = 0
+    && Option.is_some e.postponed_definitions
+    && (match nodes with node :: _ -> node.patterns <> [] | _ -> false)
+    && match Core.force e.core !target with VFlex _ -> true | _ -> false
+  in
+  let postpone = postpone || pending_path in
   let rows =
     List.map
       (fun node ->
@@ -303,6 +315,8 @@ let rec define_function ?(trailing = As_written) ?written_in e ctx id token
     }
   in
   let compile_here () =
+    if pending_path then
+      raise (Clauses.Stuck_split (token, "undetermined path type"));
     Clauses.check_absurd_clauses e p;
     let tree =
       match clause_helpers e p global with
@@ -386,9 +400,10 @@ let retry_postponed_definitions ~final e =
   | Some waiting -> (
       let final =
         final
-        || not
-             (mutual_block_open e
-                (List.map (fun waiting -> waiting.definition) waiting))
+        || (not (e.defer_local_types && Options.cubical e.options <> `None))
+           && not
+                (mutual_block_open e
+                   (List.map (fun waiting -> waiting.definition) waiting))
       in
       let ready =
         List.filter

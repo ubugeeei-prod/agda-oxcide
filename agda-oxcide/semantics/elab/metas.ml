@@ -249,6 +249,38 @@ let rec conform e ctx token solution expected =
   match Core.force e.core solution with
   | VLam _ as solution -> (
       match Core.force e.core expected with
+      | VPi (binder, domain, closure)
+        when binder.irrelevant && e.core.faces.is_one >= 0
+             && Option.is_some (Core.is_one_type e.core domain)
+             && Option.is_some
+                  (path_type e
+                     (Core.instantiate e.core closure (VDef (Core.erased, []))))
+        ->
+          (* A solution taken from a subtype can be well typed only where
+             its face holds. Specialize both the body and its expected
+             type, just as conversion specializes partial elements. *)
+          let face = Option.get (Core.is_one_type e.core domain) in
+          let proof = VDef (Core.erased, []) in
+          let endpoints = e.core.faces.endpoints in
+          let maps =
+            Option.value ~default:[ [] ] (Core.face_maps e.core face)
+          in
+          List.fold_left
+            (fun checked map ->
+              let restricted =
+                List.fold_left
+                  (fun ctx (slot, positive) ->
+                    let point =
+                      if positive then endpoints.one else endpoints.zero
+                    in
+                    refine e ctx ~flexible:slot slot (VDef (point, [])))
+                  ctx map
+              in
+              conform e restricted token
+                (refresh e restricted (Core.apply e.core solution proof))
+                (refresh e restricted (Core.instantiate e.core closure proof))
+              && checked)
+            true maps
       | VPi (binder, domain, closure) ->
           let variable = VRigid (ctx.level, []) in
           conform e

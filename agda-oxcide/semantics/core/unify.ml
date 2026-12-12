@@ -582,8 +582,11 @@ and unify st solving level left right =
     tick st;
     enter st;
     (match (force st left, force st right) with
-    | VLam (_, left), VLam (_, right) ->
-        let fresh = VRigid (level, []) in
+    | VLam (a, left), VLam (b, right) ->
+        let fresh =
+          if a.irrelevant && b.irrelevant then VDef (erased, [])
+          else VRigid (level, [])
+        in
         unify st solving (level + 1)
           (instantiate st left fresh)
           (instantiate st right fresh)
@@ -591,13 +594,19 @@ and unify st solving level left right =
         unify_on_faces st solving level id spine left
     | VDef (id, spine), VLam _ when partial_element st id spine ->
         unify_on_faces st solving level id spine right
-    | VLam (_, closure), other ->
-        let fresh = VRigid (level, []) in
+    | VLam (binder, closure), other ->
+        (* Eta must supply the same erased argument as an explicit call
+           to the neutral function would receive. *)
+        let fresh =
+          if binder.irrelevant then VDef (erased, []) else VRigid (level, [])
+        in
         unify st solving (level + 1)
           (instantiate st closure fresh)
           (apply st other fresh)
-    | other, VLam (_, closure) ->
-        let fresh = VRigid (level, []) in
+    | other, VLam (binder, closure) ->
+        let fresh =
+          if binder.irrelevant then VDef (erased, []) else VRigid (level, [])
+        in
         unify st solving (level + 1) (apply st other fresh)
           (instantiate st closure fresh)
     | ( VPi (left_binder, left_domain, left),
@@ -702,10 +711,10 @@ and unify st solving level left right =
         then ()
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
-    | VBlocked (id, blocked, _), (VDef (other, _) as rhs)
-    | (VDef (other, _) as rhs), VBlocked (id, blocked, _)
-      when solving && id = other && path_application st id
-           && assign_path st level blocked rhs ->
+    | VBlocked (id, blocked, _), ((VDef _ | VRigid _) as rhs)
+    | ((VDef _ | VRigid _) as rhs), VBlocked (id, blocked, _)
+      when solving && path_application st id && assign_path st level blocked rhs
+      ->
         ()
     | VBlocked (id, spine, blocker), other when settled st blocker <> rigid ->
         if
@@ -850,8 +859,8 @@ and path_application st id =
   | Primitive Path_apply -> true
   | _ -> false
 
-(* Solve [?p @ i = q @ r] by abstracting the right side over a fresh
-   interval variable. Keep its path eliminator so both endpoints compute.
+(* Solve [?p @ i = v] by abstracting a neutral right side over a fresh
+   interval variable. Keep path eliminators so both endpoints compute.
    The ordinary assignment checks scope and occurrence. *)
 and assign_path st level blocked rhs =
   match blocked with
@@ -926,6 +935,8 @@ and unify_partial_functions st solving level left left_spine right right_spine =
         tick st;
         match force st type_ with
         | VPi (_, _, closure) -> instantiate st closure argument
+        | VDef (id, [ _; _; EApp family; _ ]) when id = st.faces.path ->
+            apply st family argument
         | _ -> raise Mismatch)
     | EProj _ -> raise Mismatch
   in
@@ -933,6 +944,14 @@ and unify_partial_functions st solving level left left_spine right right_spine =
     force st (List.fold_left consume entry.type_value (List.rev spine))
   in
   match (applied left_entry left_spine, applied right_entry right_spine) with
+  | VDef (id, l), VDef (other, r) when id = st.faces.path && other = id ->
+      (* Both checked definitions still await an interval pattern. The
+         fresh variable is neutral, so path application runs their clauses. *)
+      unify_spine st solving level l r;
+      let fresh = VRigid (level, []) in
+      unify st solving (level + 1)
+        (apply st (VDef (left, left_spine)) fresh)
+        (apply st (VDef (right, right_spine)) fresh)
   | ( VPi (left_binder, left_domain, left_codomain),
       VPi (right_binder, right_domain, right_codomain) )
     when left_binder.visibility = right_binder.visibility
@@ -1654,16 +1673,22 @@ and solve st level meta spine value left right =
 
 (* A type [D (E (?A Γ x))] with rigid datatypes [D] and [E] cannot agree
    with [?T Γ] until its flexible argument no longer needs [x]. Follow
-   rigid datatypes, function types, sorts, level maxima, and open lambdas
+   rigid datatypes, PathP, function types, sorts, level maxima, and open lambdas
    inside their arguments. A stuck function can lose its arguments through
    reduction, so stop there. Upstream prunes the same metavariables in its
    occurs check, so [?B Γ = Set (?l Γ A)] makes [?l] independent of [A],
    and [?T Γ = ?A Γ x → C] makes [?A] independent of [x]. *)
 and restrict_datatype_arguments st level meta spine value =
+  let rigid_head id =
+    match (global st id).definition with
+    | Datatype _ -> true
+    | Axiom -> id = st.faces.path
+    | _ -> false
+  in
   let rigid_type =
     match value with
     | VDef (id, arguments) ->
-        (match (global st id).definition with Datatype _ -> true | _ -> false)
+        rigid_head id
         && List.for_all (function EApp _ -> true | EProj _ -> false) arguments
     | VSort (VUniverse _ | VProposition _ | VStrict _) | VPi _ -> true
     | _ -> false
@@ -1685,10 +1710,8 @@ and restrict_datatype_arguments st level meta spine value =
                   narrow st other arity heads (stack_ fun head ->
                       contains st head allowed)
               | _ -> ())
-          | VDef (id, arguments) -> (
-              match (global st id).definition with
-              | Datatype _ -> restrict_arguments scope allowed arguments
-              | _ -> ())
+          | VDef (id, arguments) ->
+              if rigid_head id then restrict_arguments scope allowed arguments
           | VSort (VUniverse inner | VProposition inner | VStrict inner) ->
               restrict scope allowed inner
           | VLevel (_, atoms) -> restrict_atoms scope allowed atoms

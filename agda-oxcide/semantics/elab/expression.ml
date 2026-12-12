@@ -100,6 +100,13 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_do e ctx expr statements result expected
   | Parse.Do_continuation (statements, result) ->
       check_do e ctx expr statements result expected
+  | Parse.Lambda _
+    when Options.cubical e.options <> `None
+         && match Core.force e.core expected with VFlex _ -> true | _ -> false
+    ->
+      (* A later operand can determine whether the binder belongs to
+         a path or an ordinary function. *)
+      postpone_lambda e ctx expr expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
   | Parse.Ext_lambda clauses when List.for_all face_clause clauses ->
@@ -1931,6 +1938,25 @@ and check_application_head e ctx tree token head arguments expected =
       check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
         ~use:(Written_use reference) ids arguments expected
   | Head_term (term, type_) ->
+      (* [inS] returns a subtype whose partial element depends on the
+         argument. Its carrier is already known from an expected [Sub].
+         In particular a lambda at a path carrier must bind an interval
+         and check the endpoints, even before the face is compared. *)
+      let term, type_ =
+        match (term, arguments, expected) with
+        | ( Def id,
+            [ { arg_visibility = Explicit; _ } ],
+            VDef (sub, [ _; EApp face; EApp carrier; EApp level ]) )
+          when Options.cubical e.options <> `None
+               && builtin e "SUBIN" = Some id
+               && builtin e "SUB" = Some sub
+               && Option.is_some (path_type e carrier) ->
+            List.fold_left
+              (fun (term, type_) value ->
+                (App (term, quote e ctx value), instantiate_pi e type_ value))
+              (term, type_) [ level; carrier; face ]
+        | _ -> (term, type_)
+      in
       let term =
         check_application ~check:check_argument ~apply:apply_arguments e ctx
           token term type_ arguments expected
@@ -2117,6 +2143,9 @@ let rec resolve_lambda ~force e obligation =
       e.erasing <- lambda_erasing;
       e.compile_time <- lambda_compile_time;
       let system = leading_variable e clauses <> None in
+      let ordinary =
+        match lambda.form with Parse.Lambda _ -> true | _ -> false
+      in
       let restore () =
         e.scope <- scope;
         e.fixities <- fixities;
@@ -2127,7 +2156,7 @@ let rec resolve_lambda ~force e obligation =
       if
         (not force)
         && (waits_for_domain e ctx clauses obligation.constructor_type
-           || system
+           || (system || ordinary)
               &&
               match Core.force e.core obligation.constructor_type with
               | VFlex _ -> true
@@ -2149,7 +2178,13 @@ let rec resolve_lambda ~force e obligation =
                 check_variable_then_system e ctx lambda clauses
                   obligation.constructor_type
               else
-                e.hooks.extended_lambda e ctx lambda obligation.constructor_type)
+                match lambda.form with
+                | Parse.Lambda (bindings, body) ->
+                    check_lambda e ctx lambda.first (lambda_names e bindings)
+                      body obligation.constructor_type
+                | _ ->
+                    e.hooks.extended_lambda e ctx lambda
+                      obligation.constructor_type)
         in
         Core.set_origin e.core obligation.constructor_token;
         match
@@ -2157,7 +2192,9 @@ let rec resolve_lambda ~force e obligation =
             (eval e ctx term)
         with
         | () -> true
-        | exception Mismatch -> raise (Internal "postponed lambda"))
+        | exception Mismatch ->
+            fail e obligation.constructor_token
+              "lambda conflicts with the expected result")
   | _ -> false
 
 and resolve_constructor e obligation =
