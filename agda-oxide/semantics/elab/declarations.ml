@@ -1692,7 +1692,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
     List.exists
       (fun (atom : Parse.expr) ->
         match atom.form with
-        | Parse.Dot inner -> field_of e ctx inner <> None
+        | Parse.Dot inner -> projections_of e ctx inner <> []
         | _ -> false)
       clause.patterns
   in

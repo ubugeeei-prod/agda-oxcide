@@ -813,6 +813,11 @@ public projection overloads during module opening.
 [Paired CLI checks](history/2026_12_12_erased_instance_arguments/README.md)
 measure trailing instance resolution with an indexed family.
 
+## Record module arguments
+
+[Paired CLI checks](history/2026_12_12_record_module_arguments/README.md)
+measure record construction from a module applied to a copattern lambda.
+
 ## JSON rendering
 
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)

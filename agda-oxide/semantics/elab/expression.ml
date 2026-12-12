@@ -2186,9 +2186,17 @@ and record_module e ctx (entry : Parse.module_assignment) =
   match opened_module e name with
   | Some contents ->
       let filtered = Imports.apply_directive e token contents entry.directive in
+      (* The target fields can constrain both the module arguments and local
+         definitions in them, including the clauses of a copattern lambda.
+         The enclosing declaration checks any obligations left over. *)
+      let defer = e.defer_local_types in
+      e.defer_local_types <- true;
       let fields =
-        Applied_modules.apply ~apply_arguments e ctx token contents filtered
-          entry.arguments
+        Fun.protect
+          ~finally:(fun () -> e.defer_local_types <- defer)
+          (fun () ->
+            Applied_modules.apply ~apply_arguments e ctx token contents filtered
+              entry.arguments)
       in
       (token, fields)
   | None ->

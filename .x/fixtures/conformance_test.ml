@@ -35,13 +35,15 @@ let cases =
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Double.agda",
       haskell,
       Check (Ok 6) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Monoid.agda",
+      haskell,
+      Check (Ok 118) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       haskell,
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Monoid.agda:78:38: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda:45:3: \
+            typing: unsupported: this declaration in an instance block\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
       haskell,
       Check (Ok 30) );
@@ -49,9 +51,8 @@ let cases =
       haskell,
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Monoid.agda:78:38: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda:45:3: \
+            typing: unsupported: this declaration in an instance block\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";

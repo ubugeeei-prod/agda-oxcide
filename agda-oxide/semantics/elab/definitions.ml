@@ -579,7 +579,7 @@ let rec define_group ?(allow_named = true) e ctx id name head mine =
       List.partition (fun (other, _, _) -> other = id) e.deferred
     in
     e.deferred <- others;
-    finish_declaration e mark
+    finish_declaration ?defer:(where_deferral e) e mark
       ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);
     e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
     e.group <- (id, head) :: e.group;

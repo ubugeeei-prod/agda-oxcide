@@ -243,6 +243,82 @@ selection = refl
       rejects
         (prefix ^ "bad : Package\nbad = record { Numbers 4 ; item = item }\n")
         "not in scope: item");
+  it "should infer one shared module argument from the selected fields"
+    (fun () ->
+      let source =
+        {|
+record Seed (A : Set) : Set where
+  field initial : A
+  copy : A
+  copy = initial
+record Result (A B : Set) : Set where
+  field
+    initial : A
+    copy : B
+seed : {A : Set} → Seed (List A)
+seed = record { initial = [] }
+|}
+      in
+      accepts
+        (source
+       ^ {|
+result : {A : Set} → Result (List A) (List A)
+result = record { Seed seed }
+proof : Result.copy (result {ℕ}) ≡ []
+proof = refl
+filtered : Result (List ℕ) Bool
+filtered = record { Seed seed using (initial) ; copy = true }
+|}
+        );
+      rejects
+        (source
+       ^ "bad : Result (List ℕ) (List Bool)\nbad = record { Seed seed }\n")
+        "Nat !=< List lzero Bool";
+      rejects
+        (source
+       ^ "bad : Result (List ℕ) (List Bool)\n\
+          bad = record { Seed seed ; initial = [] ; copy = [] }\n")
+        "unsolved metavariable";
+      rejects (source ^ "module Applied = Seed seed\n") "unsolved metavariable");
+  it "should resolve overloaded copatterns in record module arguments"
+    (fun () ->
+      let source =
+        {|
+record Source (A : Set) : Set where
+  field value : A
+record Target (A : Set) : Set where
+  field value : A
+open Target ⦃...⦄
+open Source
+identity : {A : Set} → A → A
+identity x = x
+|}
+      in
+      accepts
+        (source
+       ^ {|
+example : {A : Set} → Target (A → A)
+example = record { Source (λ where .value → identity) }
+proof : Target.value (example {ℕ}) 4 ≡ 4
+proof = refl
+|}
+        );
+      rejects
+        (source
+       ^ "bad : Target ℕ\nbad = record { Source (λ where .value → true) }\n")
+        "Bool !=< Nat";
+      rejects
+        (source
+       ^ "bad : Target ℕ\n\
+          bad = record { Source (λ where .value → identity) ; value = 1 }\n")
+        "unsolved metavariable";
+      rejects
+        (source
+       ^ "record Third : Set where\n\
+         \  field other : ℕ\n\
+          wrong : Third\n\
+          wrong = λ where .value → 1\n")
+        "not a field of the record type Third");
   it "should project a qualified field at its applied module's type" (fun () ->
       let source =
         {|
