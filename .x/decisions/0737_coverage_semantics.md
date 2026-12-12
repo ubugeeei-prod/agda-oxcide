@@ -15,3 +15,11 @@ This also checks that the test input reaches a goal before rejection.
 The native kernel suite passed all 10 cases, including the new controls.
 These are executable checks. Whether a path type can reach the kernel
 without an interval registration remains open.
+
+## Renaming
+
+Check a binder tactic that supplies the sole free variable of a function
+type. It must use the closure's environment before introduction of the new
+binder, and escape when that variable is absent from the solution. Compare
+dense and sparse renaming at the argument limit and check both components
+of nested projection keys. The native rename suite passed all 21 cases.

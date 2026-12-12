@@ -67,6 +67,13 @@ let () =
             [ variable 0; variable (width - 1); variable width; variable level ])
         [ (31, 31); (32, 32); (128, 32); (129, 32); (4096, 1024); (4097, 1024) ];
       let arguments = reverse 32 in
+      compare_pattern ~level:32 arguments [ variable (-1) ];
+      compare_pattern ~level:32
+        (variable (-1) :: arguments)
+        [ set_value; variable 0 ];
+      compare_pattern ~level:32
+        (List.init 4097 (fun _ -> variable 0))
+        [ set_value; variable 0 ];
       let binder = explicit "x" in
       let lambda =
         VLam
@@ -257,9 +264,12 @@ let () =
       require
         (Rename.invert st (spine [ nested 0 1; projected 1 ]) <> None)
         "a projection of another field was refused";
-      require
-        (Rename.invert st (spine [ nested 0 4096 ]) = None)
-        "a field beyond the limit was taken for a pattern argument";
+      List.iter
+        (fun projection ->
+          require
+            (Rename.invert st (spine [ projection ]) = None)
+            "a field beyond the limit was taken for a pattern argument")
+        [ nested 0 4096; nested 4096 0 ];
       let solve arguments value =
         match Rename.rename_pattern st meta 1 (spine arguments) value with
         | Some { arity; body } -> Some (arity, body)
@@ -276,6 +286,7 @@ let () =
         ~expected:(Some (1, Proj (Var 0, 1, 201)))
         (solve [ projected 0 ] (nested 0 1));
       assert_eq ~expected:None (solve [ nested 0 1 ] (nested 0 0));
+      assert_eq ~expected:None (solve [ nested 0 1 ] (nested 4096 0));
       assert_eq ~expected:None
         (solve [ nested 0 1 ] (VRigid (0, [ EProj (4096, 0); EProj (0, 0) ]))));
   it "should ensure that a variable given twice has no position" (fun () ->
@@ -434,6 +445,21 @@ let () =
           Rename.rename st meta 1 4
             [ (key, 0) ]
             (VRigid (2, [ EProj (0, 100) ]))));
+  it "should rename a binder tactic in the context outside its binder"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let binder index = { (explicit "x") with tactic = Some (Var index) } in
+      let value =
+        VPi
+          ( binder 0,
+            VSort VInterval_universe,
+            { env = [ variable 3 ]; body = Var 0 } )
+      in
+      let body = Rename.rename st meta 2 4 [ (3, 0); (1, 1) ] value in
+      assert_eq ~expected:(Pi (binder 1, Sort Interval_universe, Var 0)) body;
+      assert_eq ~expected:[ 0 ] (Rename.free_variables 2 body);
+      escapes (fun () -> Rename.rename st meta 1 4 [ (1, 0) ] value));
   it "should ensure that free variables are named by their slots" (fun () ->
       (* In a context of three slots the innermost index 0 is slot 2. *)
       require
@@ -493,6 +519,8 @@ let () =
           let values =
             [
               set_value;
+              VSort (VStrict_omega 2);
+              VSort VInterval_universe;
               variable 0;
               VRigid (0, [ EApp (variable (size - 1)); EProj (0, 100) ]);
               VLam
@@ -512,6 +540,7 @@ let () =
                 check rest
           in
           check values;
+          escapes (fun () -> Rename.rename_full st meta size (variable (-1)));
           escapes (fun () -> Rename.rename_full st meta size (variable size));
           mismatch (fun () ->
               Rename.rename_full st meta size (VFlex (meta, []))))
