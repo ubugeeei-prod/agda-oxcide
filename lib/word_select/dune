@@ -1,0 +1,22 @@
+(library
+ (name word_select)
+ (public_name agx-word-select)
+ (modules word_select)
+ (wasm_of_ocaml
+  (wasm_files word_select.wat))
+ (foreign_stubs
+  (language c)
+  (names word_select_stubs)))
+
+(test
+ (name word_select_test)
+ (modules word_select_test)
+ (libraries agx-word-select agx-test))
+
+(install
+ (section lib)
+ (files word_select.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

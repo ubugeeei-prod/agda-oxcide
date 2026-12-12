@@ -29,6 +29,7 @@ model, and tests together. Each package exposes a specific contract.
 | [`text_source`](text_source/README.md) | Immutable byte snapshots and borrowed ranges | `agx-text-source` |
 | [`text_utf8`](text_utf8/README.md) | Byte-level Unicode scalar decoding and encoding | `agx-text-utf8` |
 | [`tree`](tree/README.md) | Lossless green/red storage and structural queries | `agx-tree` |
+| [`word_select`](word_select/word_select.mli) | Immutable native Boolean selection between two integer words | `agx-word-select` |
 
 Runtime libraries use the bundled OxCaml standard library and runtime. Interfaces
 that cross domains carry the corresponding portability guarantees. The root
