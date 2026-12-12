@@ -49,6 +49,17 @@ let () =
         [ "1E5"; "1e-5"; "1E+5"; "-0.5e-1" ];
       equal_string ~expected:"\"a b\\\"c\\\\d\""
         (Json.render (Json.string "a b\"c\\d")));
+  it "should charge every array element and require every separator" (fun () ->
+      for count = 1 to 8 do
+        let values = String.concat "," (List.init count string_of_int) in
+        let prefix = "[" ^ values in
+        let text = prefix ^ "]" in
+        let parse max_nodes = Json.parse ~max_depth:1 ~max_nodes text in
+        equal_string ~expected:text (Json.render (parse (count + 1)));
+        resource (fun () -> ignore (parse count));
+        rejects (prefix ^ ",]");
+        rejects (prefix ^ " 9]")
+      done);
   it "should preserve order and duplicate keys across a wide object" (fun () ->
       let fields = List.init 49_999 (fun i -> Printf.sprintf "\"x\":%d" i) in
       let text = "{" ^ String.concat "," fields ^ "}" in
@@ -268,6 +279,64 @@ let () =
       ignore (Json.render large);
       resource (fun () ->
           ignore (Json.render (Json.string (String.make (size - 1) 'x')))));
+  it "should locate the first missing or mismatched literal byte" (fun () ->
+      List.iter
+        (fun literal ->
+          for length = 1 to String.length literal - 1 do
+            let prefix = "[0, " ^ String.sub literal 0 length in
+            List.iter
+              (fun suffix ->
+                match Json.parse (prefix ^ suffix) with
+                | _ -> failf "accepted %S" (prefix ^ suffix)
+                | exception Json.Error error ->
+                    assert_eq
+                      ~expected:(String.length prefix, "unexpected JSON byte")
+                      (error.offset, error.message))
+              [ ""; "]"; "\000" ]
+          done)
+        [ "null"; "true"; "false" ]);
+  it "should parse each single digit without allocating a fresh number"
+    (fun () ->
+      let inputs = Array.init 10 string_of_int in
+      let iterations = 100_000 in
+      Test.measure_allocation "json_parse_digit" ~iterations
+        ~expected:iterations (fun () ->
+          let mutable checksum = 0 in
+          for index = 1 to iterations do
+            let input = inputs.(index mod 10) in
+            match Json.parse (Sys.opaque_identity input) with
+            | Json.Number text when String.equal text input ->
+                checksum <- checksum + 1
+            | _ -> fail "changed a digit"
+          done;
+          checksum));
+  it "should preserve exact numeric spans at the byte and node limits"
+    (fun () ->
+      let text = "[-0,1,9,0.0,1e0,-123." ^ String.make 8192 '4' ^ "E+0005]" in
+      let length = String.length text in
+      let parse max_bytes max_nodes =
+        Json.parse ~max_bytes ~max_nodes ~max_depth:1 text
+      in
+      equal_string ~expected:text (Json.render (parse length 7));
+      resource (fun () -> ignore (parse (length - 1) 7));
+      resource (fun () -> ignore (parse length 6)));
+  it "should report the first missing digit without swallowing a separator"
+    (fun () ->
+      List.iter
+        (fun (text, offset, message) ->
+          match Json.parse text with
+          | _ -> failf "accepted %S" text
+          | exception Json.Error error ->
+              assert_eq ~expected:(offset, message) (error.offset, error.message))
+        [
+          ("-", 1, "expected number");
+          ("[-,0]", 2, "expected number");
+          ("[1.]", 3, "expected decimal digit");
+          ("1e", 2, "expected decimal digit");
+          ("-0.0E+", 6, "expected decimal digit");
+          ("[9e-,0]", 4, "expected decimal digit");
+          ("[-01]", 3, "expected array separator");
+        ]);
   it "should round-trip scalars and number lexemes" (fun () ->
       List.iter
         (fun text ->

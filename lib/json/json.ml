@@ -219,36 +219,73 @@ let read_string (reader @ local) =
 
 let digit = function '0' .. '9' -> true | _ -> false
 
-let digits (reader @ local) =
-  if not (digit (peek reader)) then fail reader "expected decimal digit";
-  while digit (peek reader) do
-    reader.offset <- reader.offset + 1
-  done
-
-let number (reader @ local) =
-  let first = reader.offset in
-  if peek reader = '-' then reader.offset <- reader.offset + 1;
-  if peek reader = '0' then reader.offset <- reader.offset + 1
-  else (
-    (match peek reader with
-    | '1' .. '9' -> ()
-    | _ -> fail reader "expected number");
-    digits reader);
-  if peek reader = '.' then (
-    reader.offset <- reader.offset + 1;
-    digits reader);
-  if peek reader = 'e' || peek reader = 'E' then (
-    reader.offset <- reader.offset + 1;
-    if peek reader = '+' || peek reader = '-' then
-      reader.offset <- reader.offset + 1;
-    digits reader);
-  Number (String.sub reader.text first (reader.offset - first))
-
-let literal (reader @ local) text value =
-  for index = 0 to String.length text - 1 do
-    expect reader (String.unsafe_get text index)
+let[@inline always] scan_digits (reader @ local) start =
+  let mutable stop = start in
+  while stop < reader.length && digit (String.unsafe_get reader.text stop) do
+    stop <- stop + 1
   done;
+  reader.offset <- stop
+
+let required_digits (reader @ local) =
+  let start = reader.offset in
+  scan_digits reader start;
+  if reader.offset = start then fail reader "expected decimal digit"
+
+let single_digits = Iarray.init 10 int
+
+let number (reader @ local) initial =
+  let first = reader.offset in
+  let first_digit =
+    if initial <> '-' then initial
+    else (
+      reader.offset <- first + 1;
+      peek reader)
+  in
+  (match first_digit with
+  | '0' -> reader.offset <- reader.offset + 1
+  | '1' .. '9' -> scan_digits reader (reader.offset + 1)
+  | _ -> fail reader "expected number");
+  let suffix =
+    match peek reader with
+    | '.' ->
+        reader.offset <- reader.offset + 1;
+        required_digits reader;
+        peek reader
+    | byte -> byte
+  in
+  if suffix = 'e' || suffix = 'E' then (
+    reader.offset <- reader.offset + 1;
+    (match peek reader with
+    | '+' | '-' -> reader.offset <- reader.offset + 1
+    | _ -> ());
+    required_digits reader);
+  let length = reader.offset - first in
+  if length = 1 then Iarray.get single_digits (Char.code initial - Char.code '0')
+  else Number (String.sub reader.text first length)
+
+let[@inline always] literal (reader @ local) text value =
+  (* Dispatch has matched the first byte. Publish the end of the literal or
+     the offset of the first mismatch, including a truncated suffix. *)
+  let first = reader.offset in
+  let length = String.length text in
+  for index = 1 to length - 1 do
+    let offset = first + index in
+    if offset = reader.length || reader.text.[offset] <> text.[index] then (
+      reader.offset <- offset;
+      fail reader "unexpected JSON byte")
+  done;
+  reader.offset <- first + length;
   value
+
+let[@inline always] more_elements (reader @ local) =
+  let more =
+    match peek_nonspace reader with
+    | ']' -> false
+    | ',' -> true
+    | _ -> fail reader "expected array separator"
+  in
+  reader.offset <- reader.offset + 1;
+  more
 
 let rec read_value (reader @ local) ~max_depth depth =
   if depth > max_depth then raise Resource_exhausted;
@@ -258,19 +295,18 @@ let rec read_value (reader @ local) ~max_depth depth =
   | 't' -> literal reader "true" (Bool true)
   | 'f' -> literal reader "false" (Bool false)
   | '"' -> String (read_string reader)
-  | '-' | '0' .. '9' -> number reader
+  | ('-' | '0' .. '9') as initial -> number reader initial
   | '[' ->
       reader.offset <- reader.offset + 1;
+      (* Link two cells per tail call on long arrays. Each sibling still
+         spends its own node and checks its own separator. *)
       let[@tail_mod_cons] rec elements (reader @ local) =
-        let element = read_value reader ~max_depth (depth + 1) in
-        match peek_nonspace reader with
-        | ']' ->
-            reader.offset <- reader.offset + 1;
-            [ element ]
-        | ',' ->
-            reader.offset <- reader.offset + 1;
-            element :: elements reader
-        | _ -> (fail [@tailcall false]) reader "expected array separator"
+        let first = read_value reader ~max_depth (depth + 1) in
+        if not (more_elements reader) then [ first ]
+        else
+          let second = read_value reader ~max_depth (depth + 1) in
+          if more_elements reader then first :: second :: elements reader
+          else [ first; second ]
       in
       if peek_nonspace reader = ']' then (
         reader.offset <- reader.offset + 1;

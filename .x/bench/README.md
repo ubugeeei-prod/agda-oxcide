@@ -787,3 +787,10 @@ The trial includes the slower first version that changed only list construction.
 [CLI measurements](history/2026_12_12_record_emptiness/README.md) compare
 the last supported depth of nested record fields and a standard library
 control when reporting incomplete searches as resource exhaustion.
+
+## JSON scalar scanning and array traversal
+
+[Paired parser measurements](history/2026_12_12_json_numbers/README.md)
+revisit the numeric array and formatted object regressions. They include
+mixed integers, fractions, long numbers, Boolean arrays and synthetic
+language server messages, with elapsed time, CPU time and allocated bytes.
