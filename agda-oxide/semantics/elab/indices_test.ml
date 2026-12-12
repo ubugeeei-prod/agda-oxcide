@@ -4,6 +4,70 @@ open Source_cases
 
 let () =
   describe "indices" @@ fun it ->
+  it "should recover only fresh fields forced by a run-time constructor pattern"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      accepts ~options
+        {|
+next : ℕ → ℕ
+next = suc
+data D : ℕ → Set where
+  c : (@0 n : ℕ) → D (next n)
+pred : (n : ℕ) → D n → ℕ
+pred .(suc m) (c m) = m
+computed : pred 3 (c 2) ≡ 2
+computed = refl
+|};
+      rejects ~options
+        {|
+postulate f : ℕ → ℕ
+data D : ℕ → Set where
+  c : (@0 n : ℕ) → D (f n)
+bad : (n : ℕ) → D n → ℕ
+bad n (c m) = n
+|}
+        "cannot use f n as a run-time solution for n";
+      rejects ~options
+        "bad : (@0 n : ℕ) (m : ℕ) → suc n ≡ m → ℕ\nbad n m refl = m\n"
+        "cannot use suc n as a run-time solution for m");
+  it "should distinguish dependent and independent clashes inside a record"
+    (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      let record =
+        {|
+record Tagged : Set₁ where
+  constructor tag
+  field
+    A : Set
+    x : A
+    n : ℕ
+|}
+      in
+      accepts ~options (record ^ "ok : tag ℕ 0 0 ≡ tag ℕ 1 1 → ⊥\nok ()\n");
+      rejects ~options
+        (record ^ "bad : tag ℕ 0 0 ≡ tag ℕ 1 0 → ⊥\nbad ()\n")
+        "cannot eliminate the reflexive equation Nat = Nat without K");
+  it "should solve only variables at the equation type under size subtyping"
+    (fun () ->
+      let options = "{-# OPTIONS --sized-types #-}\n" in
+      let data = "open import Agda.Builtin.Size\ndata D : Size → Set where\n" in
+      accepts ~options
+        (data
+       ^ {|
+widen : ∀ {s} {i : Size< s} (x : D s) (y : D i) → _≡_ {A = D s} x y → ℕ
+widen x y refl = 0
+other : ∀ {s} {i : Size< s} (x : D i) (y : D s) → _≡_ {A = D s} x y → ℕ
+other x y refl = 0
+|}
+        );
+      rejects ~options
+        (data
+       ^ {|
+bad : ∀ {s} {i j : Size< s} (x : D i) (y : D j) → _≡_ {A = D s} x y → ℕ
+bad x y refl = 0
+|}
+        )
+        "cannot decide whether the constructor refl applies: y ≟ x");
   it "should preserve erasure when a split solves a run-time variable"
     (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in

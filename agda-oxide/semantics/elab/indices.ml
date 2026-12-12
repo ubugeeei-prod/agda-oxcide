@@ -149,8 +149,67 @@ let depends_through_types e (ctx : ctx) slot term =
       done;
       seen.(slot)
 
+(* A fresh constructor field may be bound by the pattern of a run-time
+   index instead of its erased declaration. Follow only ordinary, fully
+   applied constructors and their run-time argument positions. *)
+let bind_forced_fields e (ctx : ctx) fresh slot solution =
+  let rec erased_field count (binders : binder list) =
+    match binders with
+    | binder :: rest when count > 0 ->
+        binder.erased || erased_field (count - 1) rest
+    | _ -> false
+  in
+  if
+    slot >= fresh
+    || (not (Options.erasure e.options))
+    || e.compile_time > 0 || (slot_binder ctx slot).erased
+    || not (erased_field (ctx.level - fresh) ctx.binders)
+  then ctx
+  else
+    let forced = Array.make (ctx.level - fresh) false in
+    let changed = ref false in
+    let rec visit value =
+      Core.tick e.core;
+      match Core.force e.core value with
+      | VRigid (level, []) when level >= fresh && (slot_binder ctx level).erased
+        ->
+          forced.(level - fresh) <- true;
+          changed := true
+      | VCon (id, values) ->
+          let info = constructor_of e id in
+          if
+            List.length values = info.fields
+            && (not (Ids.mem e.session.higher_inductive info.datatype))
+            && (not (Ids.mem e.session.erased id))
+            && not (Core.datatype_info e.core info.datatype).record
+          then
+            fields info.parameters (Core.global e.core id).type_
+              (List.rev values)
+      | _ -> ()
+    and fields skip type_ values =
+      match (type_, values) with
+      | Pi (_, _, body), _ when skip > 0 -> fields (skip - 1) body values
+      | Pi (binder, _, body), value :: rest ->
+          if not (binder.erased || binder.irrelevant) then visit value;
+          fields 0 body rest
+      | _ -> ()
+    in
+    visit solution;
+    if not !changed then ctx
+    else
+      let binders =
+        List.mapi
+          (fun i (binder : binder) ->
+            let level = ctx.level - i - 1 in
+            if level >= fresh && forced.(level - fresh) then
+              { binder with erased = false }
+            else binder)
+          ctx.binders
+      in
+      { ctx with binders }
+
 (* First-order unification of datatype indices over the flexible slots. *)
-let rec unify_indices ~strict e ctx ~flexible equations =
+let rec unify_indices ?domain ?fresh ~strict e ctx ~flexible equations =
   match equations with
   | [] -> Unified ctx
   | (left, right) :: rest -> (
@@ -167,7 +226,23 @@ let rec unify_indices ~strict e ctx ~flexible equations =
         | Impossible -> Impossible
         | _ -> outcome
       in
+      let undecided () =
+        blocked
+        @@ Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
+      in
+      let fits slot =
+        match domain with
+        | None -> true
+        | Some expected when Options.sized_types e.options ->
+            Core.convertible e.core ctx.level (slot_type ctx slot) expected
+        | Some _ -> true
+      in
       let solve slot value =
+        let ctx =
+          match fresh with
+          | None -> ctx
+          | Some first -> bind_forced_fields e ctx first slot value
+        in
         let term = Core.quote e.core ctx.level value in
         if Core.free_in (ctx.level - 1 - slot) term then
           if occurs_strongly_rigid e slot value then Impossible
@@ -193,10 +268,6 @@ let rec unify_indices ~strict e ctx ~flexible equations =
           unify_indices ~strict e
             (refine e ctx ~flexible slot value)
             ~flexible rest
-      in
-      let undecided () =
-        blocked
-        @@ Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
       in
       let solve_field slot other field projection other_field other_projection
           replacement =
@@ -283,9 +354,12 @@ let rec unify_indices ~strict e ctx ~flexible equations =
             then (slot_binder ctx x).erased
             else x > y
           in
-          if solve_left then solve x right else solve y left
-      | VRigid (x, []), _ when x >= flexible -> solve x right
-      | _, VRigid (y, []) when y >= flexible -> solve y left
+          if solve_left && fits x then solve x right
+          else if fits y then solve y left
+          else if fits x then solve x right
+          else undecided ()
+      | VRigid (x, []), _ when x >= flexible && fits x -> solve x right
+      | _, VRigid (y, []) when y >= flexible && fits y -> solve y left
       | ( VRigid (x, [ EProj (field, projection) ]),
           VRigid (y, [ EProj (other_field, other_projection) ]) )
         when x <> y && max x y >= flexible ->
@@ -303,23 +377,44 @@ let rec unify_indices ~strict e ctx ~flexible equations =
             unify_indices ~strict e ctx ~flexible
               (List.rev_append (List.combine left_fields right_fields) rest)
           else
-            let equations =
-              constructor_equations e ctx left left_fields right_fields rest
-            in
             let info = constructor_of e left in
-            match datatype_of e info.datatype with
-            | Some { indices; _ }
+            match
+              ( datatype_of e info.datatype,
+                Option.map (Core.force e.core) domain )
+            with
+            | Some { record = true; _ }, Some (VDef (id, spine))
+              when id = info.datatype -> (
+                (* A later field can depend on an earlier blocked equation.
+                   Keep the constructor telescope when decomposing records. *)
+                let parameters =
+                  take info.parameters (arguments_of_spine spine)
+                in
+                let fields = List.rev (List.combine left_fields right_fields) in
+                match
+                  unify_telescope ~strict e ctx ~flexible left parameters fields
+                with
+                | Unified ctx -> unify_indices ~strict e ctx ~flexible rest
+                | Impossible -> Impossible
+                | (Stuck _ | Needs_generalization _) as outcome ->
+                    blocked outcome)
+            | Some { indices; _ }, _
               when indices > 0 && Option.is_none info.index_fields -> (
                 (* Field equations can expose a clash, but success alone
                    does not justify injectivity at a fixed index. Even a
                    nullary constructor such as [refl] needs its indices
                    checked in the dependent equation telescope. *)
+                let equations =
+                  constructor_equations e ctx left left_fields right_fields rest
+                in
                 match unify_indices ~strict e ctx ~flexible equations with
                 | Unified _ ->
                     Needs_generalization
                       "cannot apply constructor injectivity without K"
                 | outcome -> outcome)
-            | _ -> unify_indices ~strict e ctx ~flexible equations)
+            | _ ->
+                unify_indices ~strict e ctx ~flexible
+                  (constructor_equations e ctx left left_fields right_fields
+                     rest))
       | VLit left, VLit right -> (
           if
             (* A text literal can be a slice of a longer string, so equal
@@ -375,6 +470,84 @@ let rec unify_indices ~strict e ctx ~flexible equations =
             | None, Some right when infinity left ->
                 unify_indices ~strict e ctx ~flexible ((left, right) :: rest)
             | _ -> fallback ()))
+
+(* After a blocked equation, inspect later domains in the symbolic
+   telescope. Distinct constructors of [D i] clash even with [i]
+   unknown. At a variable type [B], neither endpoint determines the
+   datatype of the equation. *)
+and unify_telescope ?fresh ~strict e ctx ~flexible data parameters equations =
+  let rec comparable (ctx : ctx) index solved type_ pending = function
+    | [] -> List.rev pending
+    | ((left, _) as pair) :: rest -> (
+        Core.tick e.core;
+        match Core.force e.core type_ with
+        | VPi (_, domain, body) ->
+            let pending =
+              if index <= solved then pending
+              else
+                match Core.force e.core domain with
+                | VDef (id, _) when Option.is_some (datatype_of e id) ->
+                    pair :: pending
+                | _ -> pending
+            in
+            let value =
+              if index < solved then refresh e ctx left
+              else VRigid (ctx.level + index - solved, [])
+            in
+            comparable ctx (index + 1) solved
+              (Core.instantiate e.core body value)
+              pending rest
+        | _ -> raise (Internal "index telescope arity"))
+  in
+  let telescope () =
+    List.fold_left (instantiate_pi e) (Core.global e.core data).type_value
+      parameters
+  in
+  let rec loop ctx solved type_ = function
+    | [] -> Unified ctx
+    | [ _ ] as last when Option.is_none type_ ->
+        unify_indices ?fresh ~strict e ctx ~flexible last
+    | ((left, _) as pair) :: rest -> (
+        let domain =
+          Option.map
+            (fun type_ ->
+              match Core.force e.core type_ with
+              | VPi (_, domain, _) -> refresh e ctx domain
+              | _ -> raise (Internal "index telescope domain"))
+            type_
+        in
+        let outcome =
+          match pair with
+          | VDef (l, _), VDef (r, _) when l = Core.erased && r = Core.erased ->
+              Unified ctx
+          | _ -> unify_indices ?fresh ?domain ~strict e ctx ~flexible [ pair ]
+        in
+        match outcome with
+        | Unified ctx ->
+            let type_ =
+              Option.map (fun type_ -> instantiate_pi e type_ left) type_
+            in
+            loop ctx (solved + 1) type_ rest
+        | Impossible -> Impossible
+        | (Stuck _ | Needs_generalization _) as blocked when rest = [] ->
+            blocked
+        | (Stuck _ | Needs_generalization _) as blocked -> (
+            let later = comparable ctx 0 solved (telescope ()) [] equations in
+            match unify_indices ~strict e ctx ~flexible later with
+            | Impossible -> Impossible
+            | _ -> blocked))
+  in
+  (* Subtyping lets an endpoint inhabit a larger type than its own.
+     Only a variable at the equation's exact type can be instantiated. *)
+  let type_ =
+    if
+      equations <> []
+      && (Options.sized_types e.options
+         || ((not strict) && Options.without_k e.options))
+    then Some (telescope ())
+    else None
+  in
+  loop ctx 0 type_ equations
 
 let open_constructor e (outer : ctx) constructor parameters =
   let fields = (constructor_of e constructor).fields in
@@ -613,53 +786,6 @@ let datatype_sort_is e data matches =
   in
   sort 0 (Core.global e.core data).type_value
 
-(* After a blocked equation, inspect later domains in the symbolic
-   telescope. Distinct constructors of [D i] clash even with [i]
-   unknown. At a variable type [B], neither endpoint determines the
-   datatype of the equation. *)
-let unify_telescope ~strict e ctx ~flexible data parameters equations =
-  let rec comparable (ctx : ctx) index solved type_ pending = function
-    | [] -> List.rev pending
-    | ((left, _) as pair) :: rest -> (
-        Core.tick e.core;
-        match Core.force e.core type_ with
-        | VPi (_, domain, body) ->
-            let pending =
-              if index <= solved then pending
-              else
-                match Core.force e.core domain with
-                | VDef (id, _) when Option.is_some (datatype_of e id) ->
-                    pair :: pending
-                | _ -> pending
-            in
-            let value =
-              if index < solved then refresh e ctx left
-              else VRigid (ctx.level + index - solved, [])
-            in
-            comparable ctx (index + 1) solved
-              (Core.instantiate e.core body value)
-              pending rest
-        | _ -> raise (Internal "index telescope arity"))
-  in
-  let rec loop ctx solved = function
-    | [] -> Unified ctx
-    | [ _ ] as last -> unify_indices ~strict e ctx ~flexible last
-    | pair :: rest -> (
-        match unify_indices ~strict e ctx ~flexible [ pair ] with
-        | Unified ctx -> loop ctx (solved + 1) rest
-        | Impossible -> Impossible
-        | (Stuck _ | Needs_generalization _) as blocked -> (
-            let type_ =
-              List.fold_left (instantiate_pi e)
-                (Core.global e.core data).type_value parameters
-            in
-            let later = comparable ctx 0 solved type_ [] equations in
-            match unify_indices ~strict e ctx ~flexible later with
-            | Impossible -> Impossible
-            | _ -> blocked))
-  in
-  loop ctx 0 equations
-
 (* What a split of [variable] would give for each constructor of its
    datatype: [None] when its type is not a defined datatype. This only
    unifies indices; it has no effect on the state. *)
@@ -694,8 +820,8 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                   in
                   let equations = List.combine indices targets in
                   let outcome =
-                    unify_telescope ~strict e ctx ~flexible data parameters
-                      equations
+                    unify_telescope ~fresh:outer.level ~strict e ctx ~flexible
+                      data parameters equations
                   in
                   let outcome =
                     match outcome with

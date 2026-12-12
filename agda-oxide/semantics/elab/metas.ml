@@ -130,7 +130,22 @@ let solution_erasure ~check_variables e ctx position expected solution =
             None domain;
         let body = Core.instantiate core closure (VRigid (ctx.level, [])) in
         check (bind e ctx binder.name binder domain) ~position None body
-    | VFlex (meta, _) -> if not (Core.meta_frozen core meta) then wait ()
+    | VFlex (meta, spine) ->
+        (* A run-time hole already has a pending quantity check. Check
+           its actual arguments here and leave the solution to that
+           original obligation. A compile-time hole has no such guard. *)
+        if
+          check_variables
+          && List.exists
+               (fun obligation ->
+                 needs_erasure_check obligation
+                 &&
+                 match obligation.obligation_meta with
+                 | VFlex (id, _) -> id = meta
+                 | _ -> false)
+               e.obligations
+        then check_spine ctx ~position (VFlex (meta, [])) None (List.rev spine)
+        else if not (Core.meta_frozen core meta) then wait ()
     | VSort (VUniverse level | VProposition level | VStrict level) ->
         check ctx ~position None level
     | VLevel (_, atoms) ->

@@ -51,3 +51,11 @@ also provide no evidence for the intended rejection.
 After the initial survey, 17d434af corrected the irrelevant let-pattern
 split in Issue2989. The rejection inventory now pins the upstream code
 and the checker's location and message for that case.
+
+## Follow-up
+
+All twelve files now have pinned rejections. See [symbolic domains](0782_symbolic_index_domains.md),
+[partial constructors](0790_partial_constructor_indices.md),
+[cyclic dependencies](0791_index_dependencies.md),
+[quantity](0793_index_erasure.md), [closed aliases](0785_nonvariant_type_aliases.md)
+and [domain checks and forcing](0794_index_domains_and_forcing.md).

@@ -116,7 +116,7 @@ let rec normalize e (p : problem) bounds =
                    telescope still names the abstracted value, but the
                    variable's type does not. A field forced to an argument
                    keeps the type of its position. *)
-                let domain =
+                let domain, binder =
                   match Core.force e.core field with
                   | VRigid (variable, [])
                     when slot_bound !ctx variable
@@ -125,8 +125,10 @@ let rec normalize e (p : problem) bounds =
                                  (fun exposed ->
                                    exposed.exposed_slot = variable)
                                  p.exposed) ->
-                      slot_type !ctx variable
-                  | _ -> domain
+                      let bound = slot_binder !ctx variable in
+                      ( slot_type !ctx variable,
+                        { binder with erased = bound.erased } )
+                  | _ -> (domain, binder)
                 in
                 let binder =
                   if erased_slot then { binder with erased = true } else binder

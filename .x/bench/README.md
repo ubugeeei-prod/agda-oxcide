@@ -943,3 +943,15 @@ Haskell.Prim.Enum definitions with byte-identical output. On Darwin
 arm64, median fresh-process wall time went from 43.53 ms at `5056ebcc`
 to 43.64 ms (+0.25%) over ten alternating pairs after two warmups.
 [Raw times in milliseconds](history/2026_12_12_index_erasure/samples.csv).
+
+## Index domains and forcing
+
+[Decision 0794](../decisions/0794_index_domains_and_forcing.md)
+uses ten alternating fresh-process pairs after two warmups on Darwin
+arm64. Median wall times with the pinned OxCaml dev compiler from
+`6afcb764` to the revised checker were 412.73 to 408.55 ms for
+[Data.Nat.Properties](history/2026_12_12_index_domains/nat.csv)
+and 42.68 to 42.44 ms for
+[Haskell.Prim.Enum](history/2026_12_12_index_domains/enum.csv).
+Both builds printed identical output for 2,099 and 149 definitions
+respectively. These controls measure successful checks.

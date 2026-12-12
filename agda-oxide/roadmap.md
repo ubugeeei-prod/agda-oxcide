@@ -158,7 +158,10 @@ The [owned feature matrix](../.x/fixtures/owned/features/README.md#wrongly-accep
 tracks known wrong acceptances in its suite. Selected historical fixes have
 implementation and regression evidence.
 
-- [ ] Resolve the remaining [upstream rejection disagreements](../.x/decisions/0773_proof_rejection_oracle.md).
+- [x] Pin all twelve [upstream rejection disagreements](../.x/decisions/0773_proof_rejection_oracle.md)
+  and verify them with the Agda 2.8.0 oracle.
+- [ ] Resolve the [Functor instance inference disagreement](../.x/decisions/0794_index_domains_and_forcing.md#quantity)
+  in Haskell.Law.Functor.Def.
 
 - [x] Retain the shape of an inferred recursive argument when opening
   its solution closure. The [Issue2403 regression](../.x/decisions/0750_inferred_recursion.md)

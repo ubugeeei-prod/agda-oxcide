@@ -5,6 +5,8 @@
 # Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
+Issue2721.agda	UnsolvedConstraints	@16:4: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation Nat = Nat without K
+UnificationAndSubtyping.agda	SplitError.UnificationStuck	@31:12: typing: cannot decide whether the constructor refl applies: x ≟ x₀
 Issue4195.agda	SplitError.UnificationStuck	@8:7: typing: cannot decide whether the constructor refl applies: cannot use n + 0 as a run-time solution for m
 Issue4986b.agda	SplitError.UnificationStuck	@14:9: typing: cannot decide whether the constructor refl applies: cannot use λ x → λ y → f y x as a run-time solution for g
 Issue280.agda	SplitError.UnificationStuck	@8:19: typing: cannot decide whether the constructor model applies: M c depends on C through a variable type
