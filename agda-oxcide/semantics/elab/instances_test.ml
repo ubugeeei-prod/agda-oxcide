@@ -1323,16 +1323,33 @@ law : inside {{record { value = 4 }}} refl ≡ 4
 law = refl
 |}
         ));
-  it "should search a generalized instance field under module parameters"
-    (fun () ->
-      let source =
-        defaults
-        ^ {|
-
+  let package =
+    defaults
+    ^ {|
 record Package : Set₁ where
   field
     A : Set
     {{d}} : Default A
+|}
+  in
+  it "should reach a nested generalized instance only through eta records"
+    (fun () ->
+      let nested option =
+        package ^ "record Outer : Set₁ where\n" ^ option
+        ^ {|  field inner : Package
+
+variable o : Outer
+nestedLaw : Default.value (Package.d (Outer.inner o)) ≡ get
+nestedLaw = refl
+|}
+      in
+      accepts (nested "");
+      rejects (nested "  no-eta-equality\n") "No instance of type Default");
+  it "should search a generalized instance field under module parameters"
+    (fun () ->
+      let source =
+        package
+        ^ {|
 
 module M (k : ℕ) where
   variable p : Package

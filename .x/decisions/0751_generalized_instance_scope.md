@@ -16,7 +16,9 @@ field during generalization.
 The native instances and generalization suites passed 63 and 21 cases
 respectively, plus the generalization differential test. See the
 [paired measurements](../bench/history/2026_12_12_generalized_instances/README.md).
-The compatibility of nested generalized record fields remains open.
+For nested fields, both tools find the instance through an outer eta
+record and report a missing instance with `no-eta-equality` on that
+record. The native suite passed 65 cases with this additional pair.
 
 ## Implicit goals
 
