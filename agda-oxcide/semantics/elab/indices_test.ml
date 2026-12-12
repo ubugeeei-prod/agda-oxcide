@@ -293,6 +293,61 @@ bad : ∀ {n} → Dependent n → n ≡ 1 → ⊥
 bad () refl
 |}
         "not absurd");
+  it "should find an empty field after inhabited fields in nested eta records"
+    (fun () ->
+      let nested carrier =
+        "record R : Set where\n  field\n    n : ℕ\n    result : " ^ carrier
+        ^ "\nrecord Box : Set where\n  field\n    n : ℕ\n    r : R\n"
+        ^ "f : Box → ℕ\nf ()\n"
+      in
+      accepts (nested "⊥");
+      rejects (nested "ℕ") "not absurd");
+  it "should allow an absurd IsOne pattern only on the empty face" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let interval = "open import Agda.Primitive.Cubical\n" in
+      accepts ~options (interval ^ "f : IsOne i0 → ℕ\nf ()\n");
+      rejects ~options
+        (interval ^ "f : IsOne i1 → ℕ\nf ()\n")
+        "cannot match on a value of type IsOne i1";
+      rejects ~options
+        (interval ^ "f : {i : I} → IsOne i → ℕ\nf ()\n")
+        "cannot match on a value of type IsOne i:";
+      rejects ~options
+        (interval ^ "postulate T : I → Set\nf : T i0 → ℕ\nf ()\n")
+        "cannot match on a value of type T i0");
+  it "should refine a recursive path from a field to a point constructor"
+    (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let cone =
+        {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+data Cone : Set where
+  base : Cone
+  contract : (x : Cone) → x ≡p base
+copy : Cone → Cone
+copy base = base
+|}
+      in
+      accepts ~options (cone ^ "copy (contract x i) = contract (copy x) i\n");
+      rejects ~options cone "incomplete pattern matching";
+      rejects ~options
+        (cone ^ "copy (contract x i) = x\n")
+        "x != base at the endpoint i1");
+  it "should split a proof field only for a propositional result" (fun () ->
+      let options = "{-# OPTIONS --prop #-}\n" in
+      let proofs =
+        {|
+data P : Prop where
+  proof : P
+data Q : Prop where
+  pack : P → Q
+|}
+      in
+      accepts ~options (proofs ^ "unpack : Q → P\nunpack (pack proof) = proof\n");
+      rejects ~options
+        (proofs ^ "bad : Q → ℕ\nbad (pack proof) = 0\n")
+        "cannot split on a datatype in Prop");
   it "should ensure that solution instantiates a variable" (fun () ->
       accepts
         {|
