@@ -762,7 +762,7 @@ let activate_rewrite_rules st numbers =
 (* The rules of a head, newest first. Without rules this is one load and
    one comparison. *)
 let[@inline] rewrite_rules_for st id =
-  let { heads; rules } = st.rewriting in
+  let { heads; rules; _ } = st.rewriting in
   if Iarray.length heads = 0 then []
   else
     let rec find lower upper =
