@@ -965,6 +965,7 @@ let check_owned_oracle agda ~version =
     [
       "identity";
       "nat";
+      "natural_limit";
       "recursive_nat";
       "sort_shadow";
       "split_order_fields";

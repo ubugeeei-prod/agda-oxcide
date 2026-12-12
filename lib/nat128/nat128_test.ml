@@ -43,8 +43,16 @@ let () =
             f)
         [
           (fun () -> ignore (of_int (-1)));
+          (fun () -> ignore (of_word ~high:(-1) ~low:0));
+          (fun () -> ignore (of_word ~high:0 ~low:(-1)));
           (fun () -> ignore (of_word ~high:0x1_0000_0000 ~low:0));
+          (fun () -> ignore (of_word ~high:0 ~low:0x1_0000_0000));
         ]);
+  it "should retain the leading one at decimal powers of ten" (fun () ->
+      for exponent = 0 to 38 do
+        let digits = "1" ^ String.make exponent '0' in
+        assert_eq ~expected:digits (to_string (parse digits))
+      done);
   it "should propagate carries and borrows across all sixteen bytes" (fun () ->
       let largest = "340282366920938463463374607431768211455" in
       let top = parse largest and one = of_int 1 in
@@ -53,6 +61,9 @@ let () =
       assert_eq ~expected:None (add top one);
       assert_eq ~expected:None (mul top (of_int 2));
       assert_eq ~expected:None (mul base base);
+      let top_byte = parse "1329227995784915872903807060280344576" in
+      assert_eq ~expected:None (mul (of_int 256) top_byte);
+      assert_eq ~expected:None (mul top_byte (of_int 256));
       assert_eq ~expected:largest
         (decimal (mul (sub base one) (Option.get (add base one))));
       assert_eq ~expected:"0" (to_string (sub one base));

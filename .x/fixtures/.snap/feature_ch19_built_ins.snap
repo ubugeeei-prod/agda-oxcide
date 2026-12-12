@@ -11,7 +11,7 @@ ex10_reject_natural_wrong_shape	reject	rejected	ch19_built_ins/ex10_reject_natur
 ex11_reject_natural_rebinding	reject	rejected	ch19_built_ins/ex11_reject_natural_rebinding.agda:15:1: typing: duplicate binding for builtin NATURAL
 ex12_nat_functions	accept	accepted
 ex13_reject_wrong_natplus	reject	rejected	ch19_built_ins/ex13_reject_wrong_natplus.agda:17:1: typing: this function does not satisfy the defining equations of the builtin
-ex14_word64	accept	exhausted	ch19_built_ins/ex14_word64.agda:1:1: resource: literal is outside the supported range
+ex14_word64	accept	accepted
 ex15_integer_binding	accept	accepted
 ex16_reject_integer_nullary_pos	reject	rejected	ch19_built_ins/ex16_reject_integer_nullary_pos.agda:15:1: typing: INTEGER needs two constructors from NATURAL
 ex17_float_primitives	accept	unsupported	ch19_built_ins/ex17_float_primitives.agda:15:40: typing: unsupported: floating-point literals

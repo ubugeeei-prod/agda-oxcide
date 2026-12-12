@@ -28,3 +28,10 @@ Out-of-range results remain resource failures. Literal pattern expansion
 still stops at 256 and native scalar lowering still requires machine values.
 
 [Timed control](../bench/history/2026_12_12_wide_naturals/README.md)
+
+The first combined check flagged three outdated resource expectations.
+Agda and agx both check the Word64 feature, including wrap and borrow.
+Keep the three newly accepted agda2hs modules and the two next diagnostics
+as CLI controls. A separate file containing 2¹²⁸ passes upstream Agda and
+must stop agx with exit 3. This keeps the resource diagnostic under test
+independently of the two libraries' changing import graphs.

@@ -11,23 +11,40 @@ type expectation =
   | Lossless of string
 
 let cases =
+  let haskell =
+    [
+      ".x/fixtures/git/agda2hs/lib/base";
+      ".x/fixtures/git/agda2hs/lib/containers/agda";
+    ]
+  in
   [
+    ( ".x/fixtures/owned/natural_limit.agda",
+      [],
+      Exhausted
+        ".x/fixtures/owned/natural_limit.agda:1:1: resource: literal is \
+         outside the supported range\n" );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Word.agda",
+      haskell,
+      Check (Ok 13) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Int.agda",
+      haskell,
+      Check (Ok 29) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Int.agda",
+      haskell,
+      Check (Ok 1) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
-      [
-        ".x/fixtures/git/agda2hs/lib/base";
-        ".x/fixtures/git/agda2hs/lib/containers/agda";
-      ],
-      Exhausted
-        ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda:1:1: resource: \
-         literal is outside the supported range\n" );
+      haskell,
+      Check
+        (Error
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Double.agda:15:47: \
+            typing: unsupported: floating-point literals\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
-      [
-        ".x/fixtures/git/agda2hs/lib/base";
-        ".x/fixtures/git/agda2hs/lib/containers/agda";
-      ],
-      Exhausted
-        ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda:1:1: \
-         resource: literal is outside the supported range\n" );
+      haskell,
+      Check
+        (Error
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda:98:31: \
+            typing: No instance of type IsNonNegativeInt n was found in scope.\n")
+    );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";
