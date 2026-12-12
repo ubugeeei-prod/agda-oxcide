@@ -134,7 +134,12 @@ let () =
             (String.init 2 (fun index ->
                  Char.chr (if index = 0 then first else second)))
         done;
-        check ("é" ^ String.make 1 (Char.chr first) ^ "é")
+        let byte = String.make 1 (Char.chr first) in
+        check ("é" ^ byte ^ "é");
+        for lane = 0 to 7 do
+          check ("λ中😀" ^ String.make lane 'a' ^ byte ^ "λ中😀");
+          check ("\nλ中😀" ^ String.make lane 'b' ^ byte ^ "😀中λ")
+        done
       done);
   (* Escapes keep the bytes before and between them. *)
   it "should keep the bytes around escapes" (fun () ->
@@ -427,6 +432,35 @@ let () =
         (Option.get (Json.integer (Option.get (Json.member value "other"))));
       if Json.member value "missing" <> None then failf "invented member";
       resource (fun () -> ignore (Json.member ~max_fields:2 value "other")));
+  it "should charge both quotes and every escape before writing" (fun () ->
+      List.iter
+        (fun (text, escaped) ->
+          let expected = "{\"" ^ escaped ^ "\":\"" ^ escaped ^ "\"}" in
+          let value = Json.object_ [ (text, Json.string text) ] in
+          let length = String.length expected in
+          for max_bytes = 0 to length - 1 do
+            resource (fun () -> ignore (Json.render ~max_bytes value))
+          done;
+          equal_string ~expected (Json.render ~max_bytes:length value))
+        [
+          ("", "");
+          ("abc", "abc");
+          ("position", "position");
+          ("λ😀\t\"\\", "λ😀\\t\\\"\\\\");
+          ("\000\n\031", "\\u0000\\n\\u001f");
+        ]);
+  it "should copy short spans at every byte alignment between escapes"
+    (fun () ->
+      List.iter
+        (fun span ->
+          for lane = 0 to 7 do
+            let prefix = String.make lane 'x' in
+            let text = prefix ^ "\n" ^ span ^ "\t" in
+            let expected = "\"" ^ prefix ^ "\\n" ^ span ^ "\\t\"" in
+            equal_string ~expected (Json.render (Json.string text));
+            equal_string ~expected:text (decoded expected)
+          done)
+        [ "a"; "λ"; "xyz"; "😀"; "abcdefg"; "λ😀λ"; "abcdefghi" ]);
   it "should render mixed strings at the exact escaped byte limit" (fun () ->
       for size = 0 to 23 do
         let prefix = String.make size 'a' in

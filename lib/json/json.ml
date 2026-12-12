@@ -350,6 +350,35 @@ let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
   if reader.offset <> reader.length then fail reader "trailing JSON bytes";
   result
 
+(* Once UTF-8 has been validated, every byte with its high bit set can
+   pass through unchanged. Test for bytes below 32 by moving bits 5 and
+   7 into bit 6 of the same lane. Refine candidate words byte by byte. *)
+let[@zero_alloc strict] unescaped_end (text @ local) offset length =
+  let mutable position = offset in
+  while
+    position <= length - 8
+    &&
+    let open Int64 in
+    let word = load64 text position in
+    let printable =
+      logor word (logor (shift_left word 1) (shift_right_logical word 1))
+    in
+    logand printable 0x4040_4040_4040_4040L = 0x4040_4040_4040_4040L
+    && (not (contains_byte word 0x2222_2222_2222_2222L))
+    && not (contains_byte word 0x5c5c_5c5c_5c5c_5c5cL)
+  do
+    position <- position + 8
+  done;
+  while
+    position < length
+    &&
+    let byte = String.unsafe_get text position in
+    Char.code byte >= 32 && byte <> '"' && byte <> '\\'
+  do
+    position <- position + 1
+  done;
+  position
+
 let control_escapes =
   Iarray.init 32 (function
     | 8 -> "\\b"
@@ -373,19 +402,29 @@ let render_pass ~max_bytes ~max_nodes ~max_depth (output : bytes or_null) root =
     (match output with Null -> () | This bytes -> Bytes.set bytes !used c);
     incr used
   in
+  let copy text start bytes offset length =
+    (* A matching native-endian load and store preserves the bytes even
+       at unaligned positions inside a quoted string. *)
+    match length with
+    | 1 -> Bytes.set bytes offset text.[start]
+    | 2 -> Bytes.set_uint16_ne bytes offset (String.get_uint16_ne text start)
+    | 4 -> Bytes.set_int32_ne bytes offset (String.get_int32_ne text start)
+    | 8 -> Bytes.set_int64_ne bytes offset (String.get_int64_ne text start)
+    | _ -> Bytes.blit_string text start bytes offset length
+  in
   let slice text start length =
     if length > max_bytes - !used then raise Resource_exhausted;
     (match output with
     | Null -> ()
-    | This bytes -> Bytes.blit_string text start bytes !used length);
+    | This bytes -> copy text start bytes !used length);
     used := !used + length
   in
   let append text = slice text 0 (String.length text) in
-  let quoted text =
-    let length = String.length text in
-    let prefix = plain_end text 0 length in
+  let escaped text prefix length =
+    (* The size pass validates the entire string before the opening quote.
+       The write pass sees the same immutable bytes. *)
     (match output with
-    | Null when prefix < length && not (Utf8.valid text) ->
+    | Null when not (Utf8.valid text) ->
         raise (Error { offset = 0; message = "invalid UTF-8 string" })
     | _ -> ());
     byte '"';
@@ -401,15 +440,24 @@ let render_pass ~max_bytes ~max_nodes ~max_depth (output : bytes or_null) root =
         | _ -> append (Iarray.get control_escapes (Char.code c)));
         offset <- offset + 1;
         segment <- offset)
-      else if Char.code c < 128 then
-        offset <- plain_end text (offset + 1) length
-      else
-        (* Validation has established the width of every non-ASCII scalar. *)
-        offset <-
-          (offset + if c < '\xe0' then 2 else if c < '\xf0' then 3 else 4)
+      else offset <- unescaped_end text (offset + 1) length
     done;
     if segment < length then slice text segment (length - segment);
     byte '"'
+  in
+  let quoted text =
+    let length = String.length text in
+    let prefix = plain_end text 0 length in
+    if prefix < length then escaped text prefix length
+    else (
+      if length > max_bytes - !used - 2 then raise Resource_exhausted;
+      (match output with
+      | Null -> ()
+      | This bytes ->
+          Bytes.set bytes !used '"';
+          copy text 0 bytes (!used + 1) length;
+          Bytes.set bytes (!used + length + 1) '"');
+      used := !used + length + 2)
   in
   let rec emit depth value =
     if depth > max_depth then raise Resource_exhausted;
