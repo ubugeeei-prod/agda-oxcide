@@ -623,7 +623,7 @@ two = Set
           | Some { form = Parse.Lambda ([ _; _ ], _); _ } -> ()
           | _ -> fail "hidden binder was not a binder");
           (match (clause g).rhs with
-          | Some { form = Parse.Ext_lambda [ _; _ ]; _ } -> ()
+          | Some { form = Parse.Ext_lambda (None, [ _; _ ]); _ } -> ()
           | _ -> fail "clause block was not an extended lambda");
           match (clause h).rhs with
           | Some { form = Parse.Absurd_lambda Parse.Explicit; _ } -> ()

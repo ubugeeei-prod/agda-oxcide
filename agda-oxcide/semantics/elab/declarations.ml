@@ -101,7 +101,7 @@ let face_systems e (clauses : (int * Parse.clause) list) =
               {
                 first = (List.hd faces).first;
                 last = clause.lhs.last;
-                form = Parse.Ext_lambda body;
+                form = Parse.Ext_lambda (None, body);
               }
             in
             let merged =
@@ -219,7 +219,7 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
                       (Copatterns.projected clause
                       ||
                       match source.rhs with
-                      | Some { form = Parse.Ext_lambda clauses; _ } ->
+                      | Some { form = Parse.Ext_lambda (_, clauses); _ } ->
                           List.for_all Expression.face_clause clauses
                       | _ -> false)
                       &&
@@ -1543,7 +1543,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
       clause.patterns
   in
   match expr.form with
-  | Parse.Ext_lambda clauses when List.exists projects clauses ->
+  | Parse.Ext_lambda (_, clauses) when List.exists projects clauses ->
       (* Clauses that project the result define a record value by
          copatterns, as the clauses of a function do. *)
       let mine =
@@ -1606,7 +1606,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
                 ]
                 None;
             ]
-        | Parse.Ext_lambda clauses ->
+        | Parse.Ext_lambda (_, clauses) ->
             List.map
               (fun (clause : Parse.lam_clause) ->
                 node

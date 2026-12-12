@@ -109,13 +109,18 @@ let rec check e ctx (expr : Parse.expr) expected =
       postpone_lambda e ctx expr expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
-  | Parse.Ext_lambda clauses when List.for_all face_clause clauses ->
+  | Parse.Ext_lambda (Some _, _) when e.compile_time = 0 ->
+      fail e expr.first
+        "[LambdaIsErased] Erased pattern-matching lambdas may only be used in \
+         erased contexts"
+  | Parse.Ext_lambda (_, clauses) when List.for_all face_clause clauses ->
       check_system e ctx expr.first clauses expected
-  | Parse.Ext_lambda clauses when leading_variable e clauses <> None -> (
+  | Parse.Ext_lambda (_, clauses) when leading_variable e clauses <> None -> (
       match Core.force e.core expected with
       | VFlex _ -> postpone_lambda e ctx expr expected
       | _ -> check_variable_then_system e ctx expr clauses expected)
-  | Parse.Ext_lambda clauses when waits_for_domain e ctx clauses expected ->
+  | Parse.Ext_lambda (_, clauses) when waits_for_domain e ctx clauses expected
+    ->
       postpone_lambda e ctx expr expected
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
       (* Compile written hidden patterns before inserting any omitted ones. *)
@@ -507,7 +512,7 @@ and check_variable_then_system e ctx (expr : Parse.expr) clauses expected =
       in
       let body =
         check e inner
-          { expr with form = Parse.Ext_lambda rest }
+          { expr with form = Parse.Ext_lambda (None, rest) }
           (Core.instantiate e.core closure (VRigid (ctx.level, [])))
       in
       Lam (binder, body)
@@ -1203,7 +1208,7 @@ and do_step e ctx (origin : Parse.expr) statements result =
         clauses
     in
     let lambda : Parse.expr =
-      { first = pattern.first; last; form = Ext_lambda clauses }
+      { first = pattern.first; last; form = Ext_lambda (None, clauses) }
     in
     explicit lambda None
   in
@@ -2179,7 +2184,9 @@ let rec resolve_lambda ~force e obligation =
       } -> (
       let ctx = obligation.constructor_ctx in
       let clauses =
-        match lambda.form with Parse.Ext_lambda clauses -> clauses | _ -> []
+        match lambda.form with
+        | Parse.Ext_lambda (_, clauses) -> clauses
+        | _ -> []
       in
       let scope, fixities, notations, erasing, compile_time =
         (e.scope, e.fixities, e.field_notations, e.erasing, e.compile_time)

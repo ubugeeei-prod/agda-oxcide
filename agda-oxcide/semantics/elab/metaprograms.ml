@@ -466,7 +466,8 @@ and absurd_lambda r ctx clauses spine expected =
                 {
                   absurd with
                   form =
-                    Parse.Ext_lambda [ { patterns = [ pattern ]; body = None } ];
+                    Parse.Ext_lambda
+                      (None, [ { patterns = [ pattern ]; body = None } ]);
                 }
                 expected
           | _ -> unsupported e r.token "unquoting a pattern-matching lambda")
@@ -504,7 +505,7 @@ and argument r value =
 and stand_in r item =
   match view r item with
   | VCon (id, _) when id = Lazy.force r.pattern_lambda ->
-      { (placeholder r.token) with form = Parse.Ext_lambda [] }
+      { (placeholder r.token) with form = Parse.Ext_lambda (None, []) }
   | _ -> placeholder r.token
 
 and apply r ctx term type_ spine expected =

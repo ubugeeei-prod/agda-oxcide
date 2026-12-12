@@ -140,15 +140,17 @@ let () =
           assert_eq ~expected:Concrete.Explicit plain.visibility
       | _ -> fail "binders");
       (match (expression "λ { (c x) → x ; d → e }").form with
-      | Concrete.Ext_lambda [ first; second ] ->
+      | Concrete.Ext_lambda (None, [ first; second ]) ->
           require (first.body <> None && second.body <> None) "clause bodies"
       | _ -> fail "clauses");
       (match (expression "λ { () }").form with
-      | Concrete.Ext_lambda [ { body = None; _ } ] -> ()
+      | Concrete.Ext_lambda (None, [ { body = None; _ } ]) -> ()
       | _ -> fail "an absurd clause");
       (match (expression "λ { (_ , () , _) }").form with
       | Concrete.Ext_lambda
-          [ { patterns = [ { form = Concrete.Paren _; _ } ]; body = None } ] ->
+          ( None,
+            [ { patterns = [ { form = Concrete.Paren _; _ } ]; body = None } ]
+          ) ->
           ()
       | _ -> fail "an absurd clause with a nested pattern");
       (match (expression "λ {f : A → B} → f").form with
@@ -160,6 +162,14 @@ let () =
       match (expression "λ ()").form with
       | Concrete.Absurd_lambda Concrete.Explicit -> ()
       | _ -> fail "an absurd lambda");
+  it "should preserve the erasure of a pattern-matching lambda" (fun () ->
+      List.iter
+        (fun source ->
+          match (expression source).form with
+          | Concrete.Ext_lambda (Some _, [ { body = Some _; _ } ]) -> ()
+          | _ -> fail "erased clauses")
+        [ "λ @0 { n → n }"; "λ @erased where\n  n → n" ];
+      rejects "λ @0 n → n" "an erased pattern-matching lambda needs clauses");
   it "should name a lambda argument that a pattern takes apart" (fun () ->
       match (expression "λ p@(a , b) q → p").form with
       | Concrete.Lambda
@@ -198,32 +208,33 @@ let () =
       let text = Concrete.name_text cursor.tokens in
       (match (Grammar.expression cursor).form with
       | Concrete.Ext_lambda
-          [
-            {
-              patterns =
-                [
-                  {
-                    form =
-                      Concrete.Paren
-                        ({ form = Concrete.Equal (left, right); _ } as face);
-                    _;
-                  };
-                ];
-              _;
-            };
-            {
-              patterns =
-                [
-                  {
-                    form =
-                      Concrete.Paren
-                        { form = Concrete.Equal (disjunction, endpoint); _ };
-                    _;
-                  };
-                ];
-              _;
-            };
-          ] ->
+          ( None,
+            [
+              {
+                patterns =
+                  [
+                    {
+                      form =
+                        Concrete.Paren
+                          ({ form = Concrete.Equal (left, right); _ } as face);
+                      _;
+                    };
+                  ];
+                _;
+              };
+              {
+                patterns =
+                  [
+                    {
+                      form =
+                        Concrete.Paren
+                          { form = Concrete.Equal (disjunction, endpoint); _ };
+                      _;
+                    };
+                  ];
+                _;
+              };
+            ] ) ->
           equal_string ~expected:"i = i0" (text face);
           equal_string ~expected:"i" (text left);
           equal_string ~expected:"i0" (text right);
@@ -299,7 +310,10 @@ let () =
             {
               form =
                 Concrete.Paren
-                  { form = Concrete.Ext_lambda [ { body = None; _ } ]; _ };
+                  {
+                    form = Concrete.Ext_lambda (None, [ { body = None; _ } ]);
+                    _;
+                  };
               _;
             };
             _;
@@ -308,7 +322,9 @@ let () =
       | _ -> fail "a parenthesized absurd where clause");
       (match (expression "record { f = λ where {i = ()} }").form with
       | Concrete.Record_expr
-          [ (_, { form = Concrete.Ext_lambda [ { body = None; _ } ]; _ }) ] ->
+          [
+            (_, { form = Concrete.Ext_lambda (None, [ { body = None; _ } ]); _ });
+          ] ->
           ()
       | _ -> fail "a braced absurd where clause");
       rejects "λ { () ) }" "expected a lambda clause arrow");

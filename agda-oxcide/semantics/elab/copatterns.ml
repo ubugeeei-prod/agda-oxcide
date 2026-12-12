@@ -111,7 +111,11 @@ let mixed_branches e ctx clauses =
           collect name args [ field args clause ids at after ] rest
         in
         let rhs =
-          { Parse.first = at; last = at; form = Parse.Ext_lambda fields }
+          {
+            Parse.first = at;
+            last = at;
+            form = Parse.Ext_lambda (None, fields);
+          }
         in
         group ((token, { clause with rhs = Some rhs }, root) :: acc) rest
     | (token, _, Lhs_field _) :: _ ->

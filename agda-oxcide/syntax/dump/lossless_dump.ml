@@ -236,8 +236,9 @@ let rec expression output depth role (value : Parse.expr) =
       nested "value" body
   | Lambda (bindings, body) -> binder "lambda" bindings body
   | Absurd_lambda kind -> node ("absurd_lambda " ^ visibility kind)
-  | Ext_lambda clauses ->
+  | Ext_lambda (quantity, clauses) ->
       node "ext_lambda";
+      Option.iter (erasure output (depth + 1)) quantity;
       lambda_clauses output (depth + 1) "lambda_clause" clauses
   | Pi (bindings, body) -> binder "pi" bindings body
   | Arrow (left, right) ->

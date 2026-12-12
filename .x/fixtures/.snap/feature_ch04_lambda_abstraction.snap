@@ -17,7 +17,7 @@ ex16_matching_lambda_copatterns	accept	accepted
 ex17_reject_incomplete_matching_lambda	reject	rejected	ch04_lambda_abstraction/ex17_reject_incomplete_matching_lambda.agda:12:13: typing: incomplete pattern matching: no clause covers (false)
 ex18_reject_matching_lambda_local_block	reject	rejected	ch04_lambda_abstraction/ex18_reject_matching_lambda_local_block.agda:11:24: syntax: expected right_brace
 ex19_reject_matching_lambda_withabstraction	reject	rejected	ch04_lambda_abstraction/ex19_reject_matching_lambda_withabstraction.agda:11:14: syntax: expected a lambda clause arrow
-ex20_erased_matching_lambda	accept	rejected	ch04_lambda_abstraction/ex20_erased_matching_lambda.agda:12:7: syntax: a lambda needs a binder
+ex20_erased_matching_lambda	accept	accepted
 ex21_reject_matching_lambdas_generative	reject	rejected	ch04_lambda_abstraction/ex21_reject_matching_lambdas_generative.agda:17:13: typing: λ-1 ≡ λ-1 !=< λ-1 ≡ λ-2
 ex22_absurd_lambda	accept	accepted
 ex23_absurd_lambda_braces_and_block	accept	accepted

@@ -44,6 +44,18 @@ same n p = 0
         "[DefinitionIsErased]";
       rejects ~options "k : @0 ℕ → ℕ\nk zero = 0\nk (suc n) = 1\n"
         "[SplitError.ErasedDatatype");
+  it "should check erased pattern lambdas only in erased contexts" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let definition = "f : @0 ℕ → ℕ\nf = λ @0 { n → n }\n" in
+      accepts ~options ("@0 " ^ definition);
+      accepts ~options "@0 f : ℕ → ℕ\nf = λ @erased where\n  n → n\n";
+      accepts ~options
+        "use : @0 (ℕ → ℕ) → ℕ\nuse _ = 0\nx : ℕ\nx = use (λ @0 { n → n })\n";
+      rejects ~options definition "[LambdaIsErased]";
+      rejects ~options "f : ℕ → ℕ\nf = λ @erased where\n  n → 0\n"
+        "[LambdaIsErased]";
+      rejects ~options "@0 f : ℕ → ℕ\nf = λ @0 { n → true }\n" "Bool !=< Nat";
+      rejects "f : ℕ → ℕ\nf = λ @0 { n → n }\n" "[AttributeKindNotEnabled]");
   it "should check erased domains and binder types in compile-time mode"
     (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in

@@ -424,3 +424,9 @@ and 382.05 ms with clause annotations, a 0.3% decrease.
 The 2,099-definition control took a median 393.93 ms at e7c949ed
 and 394.41 ms with row-local erasure, a 0.1% increase.
 [Raw milliseconds](dead_ms.csv)
+
+## Erased pattern lambdas
+
+The 2,099-definition control took a median 388.86 ms at 0b07bd61
+and 392.39 ms with pattern lambda quantities, a 0.9% increase.
+[Raw milliseconds](lamerase_ms.csv)

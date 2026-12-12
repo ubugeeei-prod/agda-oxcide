@@ -523,7 +523,7 @@ and expression e ~where (expr : Parse.expr) =
   | Equal (domain, codomain) ->
       expression domain;
       expression codomain
-  | Ext_lambda clauses ->
+  | Ext_lambda (_, clauses) ->
       List.iter
         (fun (clause : Parse.lam_clause) ->
           List.iter expression clause.patterns;

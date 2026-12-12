@@ -15,7 +15,7 @@ and form =
   | Named of int * expr
   | Lambda of binding list * expr
   | Absurd_lambda of visibility
-  | Ext_lambda of lam_clause list
+  | Ext_lambda of erasure option * lam_clause list
   | Pi of binding list * expr
   | Arrow of expr * expr
   | Erased_arrow of erasure * expr * expr

@@ -651,6 +651,7 @@ and lambda_clause cursor ~closing =
 
 and lambda cursor =
   let first = take cursor in
+  let erasure = optional_erasure cursor in
   if kind cursor = Lex.Left_brace && extended_lambda_follows cursor then (
     ignore (take cursor);
     let clauses = ref [ lambda_clause cursor ~closing:Lex.Right_brace ] in
@@ -658,11 +659,13 @@ and lambda cursor =
       clauses := lambda_clause cursor ~closing:Lex.Right_brace :: !clauses
     done;
     expect cursor Lex.Right_brace;
-    node cursor first (Ext_lambda (List.rev !clauses)))
+    node cursor first (Ext_lambda (erasure, List.rev !clauses)))
   else if accept_keyword cursor "where" then (
     let clauses = block cursor (lambda_clause ~closing:Lex.End) in
     if clauses = [] then fail cursor "expected lambda clauses";
-    node cursor first (Ext_lambda clauses))
+    node cursor first (Ext_lambda (erasure, clauses)))
+  else if erasure <> None then
+    fail cursor "an erased pattern-matching lambda needs clauses"
   else if
     kind cursor = Lex.Left_paren
     && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
