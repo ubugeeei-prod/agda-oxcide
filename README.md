@@ -66,8 +66,17 @@ There are 95 unsupported cases, 1 exhausted, 2 other mismatches,
 
 ### Native test coverage
 
-The native test run at `9eb63e93` reached 96.48% of lines and 91.19% of
-branch outcomes across 109 implementations. [Run](.x/bench/history/2026_12_12_branch_coverage_9eb63e93/README.md)
+The [instrumented test run at `8a1857c4`](.x/bench/history/2026_12_12_branch_coverage_8a1857c4/README.md)
+covered 113 implementations with zero skipped instrumentation points.
+
+| Metric | Reached | Coverage |
+| --- | ---: | ---: |
+| Lines | 34,775 / 36,128 | 96.25% |
+| Branch outcomes | 17,277 / 19,067 | 90.61% |
+
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48955139489)
+ran 3,920 named tests. All 134 audited modules have tests and safe Agda
+specifications. Refinement of the native implementation remains open.
 
 ### Performance
 
