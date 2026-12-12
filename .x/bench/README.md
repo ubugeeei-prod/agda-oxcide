@@ -778,3 +778,9 @@ fuel for three standard library checks.
 [Paired parse times and allocations](history/2026_12_12_text_optimization/README.md)
 cover document changes, diagnostic batches, wide containers and whitespace.
 The trial includes the slower first version that changed only list construction.
+
+## Record emptiness
+
+[CLI measurements](history/2026_12_12_record_emptiness/README.md) compare
+the last supported depth of nested record fields and a standard library
+control when reporting incomplete searches as resource exhaustion.
