@@ -103,6 +103,61 @@ fromSynonym = T.Alias.patternZero
              bad = Again.code\n",
             "Again.code" );
         ]);
+  it "should keep syntax erased through a second module alias" (fun () ->
+      let declarations =
+        {|
+module M where
+  suc′ : ℕ → ℕ
+  suc′ x = suc x
+  syntax suc′ m = ⟪ m ⟫
+module @0 N = M
+module P = N
+|}
+      in
+      let use = "test : ℕ\ntest = P.⟪ 3 ⟫\n" in
+      accepts ~options (declarations ^ "@0 " ^ use);
+      rejects ~options (declarations ^ use) "[DefinitionIsErased]");
+  it "should keep an erased alias erased after either kind of application"
+    (fun () ->
+      let declarations =
+        {|
+module M (n : ℕ) where
+  f : ℕ
+  f = n
+module @0 Hidden = M
+module Applied = Hidden 2
+module Inst = Hidden {{...}}
+instance
+  two : ℕ
+  two = 2
+|}
+      in
+      accepts ~options
+        (declarations ^ "@0 test : ℕ\ntest = Applied.f + Inst.f\n");
+      List.iter
+        (fun name ->
+          rejects ~options
+            (declarations ^ "test : ℕ\ntest = " ^ name ^ "\n")
+            "[DefinitionIsErased]")
+        [ "Applied.f"; "Inst.f" ]);
+  it "should keep an irrelevant module member in irrelevant positions"
+    (fun () ->
+      let declarations =
+        {|
+module M (n : ℕ) where
+  .hidden : ℕ
+  hidden = n
+module Applied = M 2
+read : .ℕ → ℕ
+read _ = 3
+ok : read Applied.hidden ≡ 3
+ok = refl
+|}
+      in
+      accepts declarations;
+      rejects
+        (declarations ^ "bad : ℕ\nbad = Applied.hidden\n")
+        "is declared irrelevant");
   it "should preserve erasure when applying a parameterized module" (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in
       let declarations =
