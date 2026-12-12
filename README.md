@@ -70,22 +70,23 @@ All 18 previously accepted modules that timed out passed a
 
 ### Native test coverage
 
-The [instrumented test run at `28b77d01`](.x/bench/history/2026_12_12_branch_coverage_28b77d01/README.md)
+The [instrumented test run at `931f3514`](.x/bench/history/2026_12_12_branch_coverage_931f3514/README.md)
 covered 113 implementations with zero skipped instrumentation points.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
-| Lines | 34,918 / 36,201 | 96.46% |
-| Branch outcomes | 17,395 / 19,128 | 90.94% |
+| Lines | 34,991 / 36,262 | 96.49% |
+| Branch outcomes | 17,437 / 19,158 | 91.02% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48957826729)
-ran 4,047 named tests. All 134 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48959878355)
+ran 4,130 named tests. All 135 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [index splitting suite](.x/decisions/0749_health_record_emptiness.md)
-detected **149 of 236 mutations (63.14%)** at `28b77d01`. Adding the record
-depth test caught eight more mutations. Of the remaining 87, none timed out
-or failed to compile.
+The [index splitting suite](.x/bench/history/2026_12_12_branch_coverage_931f3514/README.md#index-splitting)
+detected **172 of 255 mutations (67.45%)** at `931f3514`. There were 83
+survivors, no exclusions and no timeouts. On an earlier, fixed implementation,
+[additional tests](.x/decisions/0752_index_mutation_controls.md) increased
+detection from 149 to 159 of the same 236 mutations.
 
 ### Performance
 
