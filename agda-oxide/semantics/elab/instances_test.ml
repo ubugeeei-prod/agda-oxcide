@@ -17,6 +17,46 @@ let () =
         "an erased instance";
       rejects ~options
         (class_ ^ "instance\n  postulate @0 c : C\ng : ℕ\ng = val\n")
+        "an erased instance";
+      rejects ~options
+        (class_ ^ "postulate\n  instance @0 c : C\ng : ℕ\ng = val\n")
+        "an erased instance");
+  it
+    "should check an erased where helper inside an instance at its own quantity"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let source =
+        {|
+record Box : Set where
+  field value : ℕ
+open Box ⦃...⦄
+make : (@0 n : ℕ) → Box
+make _ = record { value = 1 }
+instance
+  one : Box
+|}
+      in
+      let helper = "    where\n      @0 helper : ℕ\n      helper = 2\n" in
+      accepts ~options
+        (source ^ "  one = make helper\n" ^ helper
+       ^ "proof : value ≡ 1\nproof = refl\n");
+      rejects ~options
+        (source ^ "  one = record { value = helper }\n" ^ helper)
+        "[DefinitionIsErased]";
+      rejects ~options
+        (source
+       ^ {|
+  one = record { value = k }
+    where
+      get : ⦃ ℕ ⦄ → ℕ
+      get ⦃ n ⦄ = n
+      instance
+        @0 helper : ℕ
+        helper = 2
+      k : ℕ
+      k = get
+|}
+        )
         "an erased instance");
   it "should search for a trailing erased instance in compile-time mode"
     (fun () ->

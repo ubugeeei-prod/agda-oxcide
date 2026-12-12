@@ -869,6 +869,11 @@ measure registration of both postulates and definitions in source order.
 [Paired CLI checks](history/2026_12_12_instance_pattern_arguments/README.md)
 measure an omitted instance followed by a two-clause pattern lambda.
 
+## Erased instance helpers
+
+[Paired CLI checks](history/2026_12_12_erased_instance_helpers/README.md)
+measure a where helper passed to an erased parameter in an instance.
+
 ## JSON rendering
 
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)

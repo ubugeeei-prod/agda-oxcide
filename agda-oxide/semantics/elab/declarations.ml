@@ -398,22 +398,29 @@ and declare_one ?(postulate_mode = `Ordinary) ?before_final_clauses e ctx
       refuse_tactic e tactic;
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
+      (* A where helper has a deeper nesting than the enclosing instance.
+         A local instance block registers its own signatures at block exit. *)
+      let global_instance =
+        match e.instance_block with
+        | Some nesting -> nesting = e.nesting
+        | None -> false
+      in
+      let instance = global_instance || postulate_mode = `Instance_block in
       let declared id =
         (match e.macro_block with
         | Some nesting when nesting = e.nesting ->
             check_macro_type e token id;
             Ids.replace e.session.macros id ()
         | _ -> ());
-        match e.instance_block with
-        | Some nesting when nesting = e.nesting ->
-            e.instance_declared <- id :: e.instance_declared;
-            Instances.register ~prefix:ctx.level e token id
-        | _ -> ()
+        if global_instance then (
+          e.instance_declared <- id :: e.instance_declared;
+          Instances.register ~prefix:ctx.level e token id)
       in
       List.iter
         (fun name ->
-          declare_signature ~irrelevant ~erased:(Option.is_some erasure)
-            ~declared e ctx ~postulate:false name type_)
+          declare_signature ~instance ~irrelevant
+            ~erased:(Option.is_some erasure) ~declared e ctx ~postulate:false
+            name type_)
         names
   | Parse.Block (kind, inner) -> (
       match kind with
@@ -873,8 +880,9 @@ and postulates e ctx mode (inner : Parse.declaration list) =
           in
           List.iter
             (fun name ->
-              declare_signature ~irrelevant ~erased:(Option.is_some erasure)
-                ~declared e ctx ~postulate:true name type_)
+              declare_signature ~instance:(mode <> `Ordinary) ~irrelevant
+                ~erased:(Option.is_some erasure) ~declared e ctx ~postulate:true
+                name type_)
             names
       | Parse.Block (Parse.Instance_block, children) ->
           postulates e ctx

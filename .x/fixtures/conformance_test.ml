@@ -50,6 +50,9 @@ let cases =
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       haskell,
       Check (Ok 2) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Extra/Dec.agda",
+      haskell,
+      Check (Ok 16) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
       haskell,
       Check (Ok 30) );
