@@ -510,6 +510,50 @@ let clause_inverse st id =
           else Some (List.rev !clauses))
   | _ -> None
 
+(* Roll back assignments, new metavariables, and delayed constraints unless
+   a caller commits a successful run. [run] raises [Mismatch] for a definite
+   failure. The work spent stays in the step budget. *)
+type trial = Fits | Different | Waits
+
+let trial ~commit st run =
+  (* A trial may run inside another; what an inner trial commits is undone
+     with the outer one. *)
+  let outer = st.solution_trail in
+  let count = st.meta_count and solved = st.solved in
+  let postponed = st.postponed and depth = st.depth and origin = st.origin in
+  let rollback () =
+    List.iter
+      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
+      (Option.get st.solution_trail);
+    if st.meta_count > count then
+      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
+    st.meta_count <- count;
+    st.solved <- solved;
+    st.postponed <- postponed;
+    st.depth <- depth;
+    st.origin <- origin;
+    st.solution_trail <- outer
+  in
+  st.solution_trail <- Some [];
+  match run () with
+  | () when st.postponed == postponed ->
+      if commit then
+        match outer with
+        | None -> st.solution_trail <- None
+        | Some earlier ->
+            st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
+      else rollback ();
+      Fits
+  | () ->
+      rollback ();
+      Waits
+  | exception Mismatch ->
+      rollback ();
+      Different
+  | exception error ->
+      rollback ();
+      raise error
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -658,6 +702,11 @@ and unify st solving level left right =
         then ()
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
+    | VBlocked (id, blocked, _), (VDef (other, _) as rhs)
+    | (VDef (other, _) as rhs), VBlocked (id, blocked, _)
+      when solving && id = other && path_application st id
+           && assign_path st level blocked rhs ->
+        ()
     | VBlocked (id, spine, blocker), other when settled st blocker <> rigid ->
         if
           not
@@ -799,6 +848,41 @@ and substitute_faces st names level map value =
 and path_application st id =
   match (global st id).definition with
   | Primitive Path_apply -> true
+  | _ -> false
+
+(* Solve [?p @ i = q @ r] by abstracting the right side over a fresh
+   interval variable. Keep its path eliminator so both endpoints compute.
+   The ordinary assignment checks scope and occurrence. *)
+and assign_path st level blocked rhs =
+  match blocked with
+  | [ EApp i; EApp path; EApp right; EApp left; _; _ ] -> (
+      let names = st.faces.endpoints in
+      match (force st i, force st path) with
+      | (VRigid (x, []) as point), VFlex (meta, args)
+        when x = level - 1
+             && names.zero >= 0 && names.one >= 0
+             && List.for_all
+                  (function
+                    | EApp v -> (
+                        match force st v with
+                        | VRigid (k, []) -> k < x
+                        | _ -> false)
+                    | _ -> false)
+                  args ->
+          (* A failed comparison can be retried at a known type. Do not
+             expose a candidate to that retry until both ends agree. *)
+          trial ~commit:true st (fun () ->
+              if not (assign st level meta (EApp point :: args) rhs) then
+                raise Mismatch;
+              let solution = force st path in
+              unify st true level
+                (apply st solution (VDef (names.zero, [])))
+                left;
+              unify st true level
+                (apply st solution (VDef (names.one, [])))
+                right)
+          = Fits
+      | _ -> false)
   | _ -> false
 
 (* A neutral path application against something else. Eta for paths
@@ -1943,50 +2027,6 @@ let singleton_term st level type_ =
       | _ -> raise (Internal "record field telescope"))
   in
   if eta_unit_type st level type_ then Some (construct level type_) else None
-
-(* Roll back assignments, new metavariables, and delayed constraints unless
-   a caller commits a successful run. [run] raises [Mismatch] for a definite
-   failure. The work spent stays in the step budget. *)
-type trial = Fits | Different | Waits
-
-let trial ~commit st run =
-  (* A trial may run inside another; what an inner trial commits is undone
-     with the outer one. *)
-  let outer = st.solution_trail in
-  let count = st.meta_count and solved = st.solved in
-  let postponed = st.postponed and depth = st.depth and origin = st.origin in
-  let rollback () =
-    List.iter
-      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
-      (Option.get st.solution_trail);
-    if st.meta_count > count then
-      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
-    st.meta_count <- count;
-    st.solved <- solved;
-    st.postponed <- postponed;
-    st.depth <- depth;
-    st.origin <- origin;
-    st.solution_trail <- outer
-  in
-  st.solution_trail <- Some [];
-  match run () with
-  | () when st.postponed == postponed ->
-      if commit then
-        match outer with
-        | None -> st.solution_trail <- None
-        | Some earlier ->
-            st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
-      else rollback ();
-      Fits
-  | () ->
-      rollback ();
-      Waits
-  | exception Mismatch ->
-      rollback ();
-      Different
-  | exception error ->
-      rollback ();
-      raise error
 
 (* [left = right] waits until [left] is no longer a metavariable, and is
    then checked as any postponed equation. *)

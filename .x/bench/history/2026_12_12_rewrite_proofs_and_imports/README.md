@@ -49,3 +49,10 @@ The rewrite change added `Data.Nat.Bounded.Base`. The import change added
 `Codata.Musical.Colist`, `Conversion`, `Covec` and `Stream` under the
 same namespace, for 1,079 accepted at `d5068795`. File-by-file outcome
 comparison found no lost acceptances.
+
+## Path inference
+
+With the same two warm-up pairs and ten alternating measured pairs,
+checking 2,099 definitions took a median 389.26 ms at `c2b54f2a` and
+390.16 ms with decision 0676 (+0.23%). This controls for ordinary
+unification. The ranges overlap. [Raw milliseconds](path_ms.csv)

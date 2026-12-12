@@ -620,6 +620,20 @@ let () =
     standing_in ~name:"Agda.Primitive.Cubical"
       ("{-# BUILTIN INTERVAL I #-}\n" ^ body)
   in
+  it "should infer a path from its line only when both endpoints agree"
+    (fun () ->
+      let example boundary =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           postulate\n\
+          \  F : (I → Set) → Set\n\
+          \  pick : {X Y : Set} {P : X ≡p " ^ boundary
+        ^ "} → F (λ i → P i) → X ≡p Y\n\
+           infer : (X Y : Set) (P : X ≡p Y) → F (λ i → P i) → X ≡p Y\n\
+           infer X Y P p = pick p\n"
+      in
+      accepts ~options:cubical (example "Y");
+      rejects ~options:cubical (example "X") "unsolved metavariable");
   it "should check path lambdas, applications, and interval clauses" (fun () ->
       let path =
         interval

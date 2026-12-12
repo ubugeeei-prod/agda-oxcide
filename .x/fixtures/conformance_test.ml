@@ -10,6 +10,14 @@ type expectation =
   | Lossless of string
 
 let cases =
+  let prelude =
+    Check
+      (Error
+         ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:493:17: \
+          typing: isContrSingl-snd cannot be defined by projections: its \
+          result type PathP A.ℓ (λ i → Σ A.ℓ A.ℓ A (λ x → PathP A.ℓ (λ _ → A) \
+          a x)) (a , refl A.ℓ A a) y is not a record type\n")
+  in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       [
@@ -95,18 +103,10 @@ let cases =
       Check (Ok 11) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      Check
-        (Error
-           ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:246:80: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+      prelude );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      Check
-        (Error
-           ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:246:80: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+      prelude );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
