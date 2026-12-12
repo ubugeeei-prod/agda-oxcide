@@ -149,6 +149,7 @@ NeedOptionUniversePolymorphism.agda	NeedOptionUniversePolymorphism	typing: Unive
 OpaqueSibling.agda	UnequalTerms	typing: suc (suc (suc h)) ≡ suc (suc (suc h)) !=< suc (suc (suc h)) ≡ 6
 UnequalTerms.agda	UnequalTerms	typing: One !=< Zero
 UnsolvedMetas.agda	UnsolvedMetaVariables	typing: unsolved goal
+Issue7669Unify.agda	UnsolvedMetaVariables	@20:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 
 # Missing constructor and projection clauses
 Issue1236.agda	CoverageIssue	@8:1: typing: incomplete pattern matching: no clause covers (Zero)
