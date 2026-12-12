@@ -4,15 +4,18 @@
  */
 export function connectInspectorTabs(
   body: HTMLElement,
-  tabs: readonly { tab: HTMLButtonElement; section: HTMLElement }[],
+  tabs: readonly { tab: HTMLButtonElement; section: HTMLElement; onSelect?: () => void }[],
 ) {
   function select(index: number, focus: boolean) {
-    tabs.forEach(({ tab, section }, i) => {
+    tabs.forEach(({ tab, section, onSelect }, i) => {
       const selected = i === index;
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
       section.hidden = !selected;
-      if (selected) body.setAttribute("aria-labelledby", tab.id);
+      if (selected) {
+        body.setAttribute("aria-labelledby", tab.id);
+        onSelect?.();
+      }
     });
     if (focus) tabs[index]?.tab.focus();
   }

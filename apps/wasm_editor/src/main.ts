@@ -6,6 +6,7 @@ import { examples, type Example } from "./examples";
 import { connectExamplesMenu } from "./examples_menu";
 import { renderInputReference } from "./input_method_view";
 import { connectInspectorTabs } from "./inspector_tabs";
+import { createOutline } from "./outline_view";
 import { createStatusReadout } from "./status_readout";
 
 function element<T extends HTMLElement>(selector: string) {
@@ -47,9 +48,21 @@ editor.onCursor((line, column) => {
   cursor.textContent = `Ln ${line}, Col ${column}`;
 });
 
+const outlinePanel = element("#outline-panel");
+const outline = createOutline(
+  outlinePanel,
+  element<HTMLUListElement>("#outline"),
+  element("#outline-note"),
+  editor.reveal,
+);
 connectInspectorTabs(element("#inspector-body"), [
   { tab: element<HTMLButtonElement>("#tab-diagnostics"), section: element("#diagnostics-panel") },
   { tab: element<HTMLButtonElement>("#tab-input"), section: element("#input-panel") },
+  {
+    tab: element<HTMLButtonElement>("#tab-outline"),
+    section: outlinePanel,
+    onSelect: outline.show,
+  },
 ]);
 renderInputReference(element<HTMLDListElement>("#abbreviations"));
 element("#show-diagnostics").addEventListener("click", () => {
@@ -90,6 +103,7 @@ narrow.addEventListener("change", placeReadout);
 const workerUrl = new URL("backend/worker.js", document.baseURI);
 const documentChanged = connectChecker(new Worker(workerUrl), model, (state) => {
   readout(state);
+  outline.update(state);
   if (state.kind !== "checking") {
     editor.showMarkers(state.kind === "checked" ? state.diagnostics : []);
     editor.updateOutline(state.kind === "checked" ? state.symbols : []);

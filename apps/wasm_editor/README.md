@@ -50,8 +50,9 @@ worker has no project filesystem.
 
 Hover and Go to Definition look up unqualified names in the current
 document's parsed declaration outline. Completion suggests matching
-declarations from that outline. The inspector and editor share the current
-check revision. On narrow screens the editor wraps source lines and puts
+declarations from that outline. The inspector's Outline tab jumps to
+declarations, including mixfix names, in the current revision. On narrow
+screens the editor wraps source lines and puts
 the check status, a diagnostics shortcut, Agda symbol keys, and navigation
 actions immediately above the source. Monaco popups can extend past the
 stone frame.

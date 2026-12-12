@@ -123,6 +123,16 @@
             >
               Input method
             </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-outline"
+              aria-selected="false"
+              aria-controls="inspector-body"
+              tabindex="-1"
+            >
+              Outline
+            </button>
           </div>
           <div id="inspector-body" role="tabpanel" aria-labelledby="tab-diagnostics" tabindex="0">
             <div id="diagnostics-panel">
@@ -136,6 +146,10 @@
                 <kbd>F8</kbd> moves to the next diagnostic.
               </p>
               <dl id="abbreviations" class="abbreviations"></dl>
+            </div>
+            <div id="outline-panel" hidden>
+              <ul id="outline" class="outline" aria-label="Declarations" hidden></ul>
+              <p id="outline-note" class="empty-state">Waiting for the first check.</p>
             </div>
           </div>
         </section>

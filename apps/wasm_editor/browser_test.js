@@ -81,6 +81,20 @@ test.describe("phone editing", () => {
     await expect(page.locator(".view-lines")).toContainText("item : Widget");
     await expect(page.getByRole("status")).toHaveText("Checked");
   });
+
+  test("opens an operator declaration from the current outline", async ({ page }) => {
+    await page.goto("playground/");
+    await expect(page.getByRole("status")).toHaveText("1 error");
+    const tab = page.getByRole("tab", { name: "Outline" });
+    await tab.tap();
+    const declarations = page.getByRole("list", { name: "Declarations" });
+    await declarations.getByRole("button", { name: "_++_", exact: true }).tap();
+    await expect(page.getByRole("textbox", { name: "Agda source" })).toBeInViewport();
+    await expect(page.locator("#cursor-position")).toHaveText("Ln 14, Col 5");
+    await chooseExample(page, "Blank module");
+    await expect(page.getByRole("status")).toHaveText("Checked");
+    await expect(declarations.getByRole("button", { name: "_++_", exact: true })).toHaveCount(0);
+  });
 });
 
 test("shows the example's mistake on first load and checks its correction", async ({ page }) => {
