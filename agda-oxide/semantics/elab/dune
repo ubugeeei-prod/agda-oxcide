@@ -965,6 +965,9 @@
   (sandbox always)
   kernel.agda
   datatypes.agda
+  context.agda
+  patterns.agda
+  records.agda
   applied_modules.agda)
  (libraries
   agx-semantics.core
