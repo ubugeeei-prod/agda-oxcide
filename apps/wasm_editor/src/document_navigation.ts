@@ -38,11 +38,15 @@ export function connectDocumentNavigation(model: monaco.editor.ITextModel) {
     if (symbol) return { symbol, word };
   }
 
+  function definitionAt(position: monaco.Position) {
+    const declaration = declarationAt(position);
+    if (declaration) return rangeOf(declaration.symbol);
+  }
+
   monaco.languages.registerDefinitionProvider("agda", {
     provideDefinition(document, position) {
-      const declaration = document === model && declarationAt(position);
-      if (!declaration) return;
-      return { uri: model.uri, range: rangeOf(declaration.symbol) };
+      const range = document === model && definitionAt(position);
+      if (range) return { uri: model.uri, range };
     },
   });
 
@@ -95,7 +99,7 @@ export function connectDocumentNavigation(model: monaco.editor.ITextModel) {
     },
   });
 
-  return update;
+  return { update, definitionAt };
 }
 
 function rangeOf({

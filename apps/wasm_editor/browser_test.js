@@ -110,6 +110,10 @@ test.describe("phone editing", () => {
     await editor.press("Escape");
     await page.getByRole("button", { name: "Jump", exact: true }).tap();
     await expect(page.locator("#cursor-position")).toContainText("Ln 14,");
+    const back = page.getByRole("button", { name: "Back to previous location" });
+    await back.tap();
+    await expect(page.locator("#cursor-position")).toHaveText("Ln 15, Col 11");
+    await expect(back).toBeDisabled();
   });
 });
 

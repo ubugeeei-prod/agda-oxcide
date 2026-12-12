@@ -16,7 +16,15 @@ function element<T extends HTMLElement>(selector: string) {
 }
 
 const [initial] = examples;
-const editor = createAgdaEditor(element("#editor"), element("#editor-overlays"), initial.source);
+const goBack = element<HTMLButtonElement>("#jump-back");
+const editor = createAgdaEditor(
+  element("#editor"),
+  element("#editor-overlays"),
+  initial.source,
+  (canGoBack) => {
+    goBack.disabled = !canGoBack;
+  },
+);
 const { model } = editor;
 
 const title = element("#current-title");
@@ -74,12 +82,16 @@ element("#show-diagnostics").addEventListener("click", () => {
 for (const button of element("#symbol-keys").querySelectorAll("button")) {
   button.addEventListener("click", () => editor.insertSymbol(button.textContent.trim()));
 }
-for (const button of element("#editor-actions").querySelectorAll("button")) {
+for (const button of element("#editor-actions").querySelectorAll<HTMLButtonElement>(
+  "button[data-action]",
+)) {
   button.addEventListener("click", () => {
     const action = button.dataset.action;
     if (action) editor.runAction(action);
   });
 }
+element("#jump-to-declaration").addEventListener("click", editor.jumpToDeclaration);
+goBack.addEventListener("click", editor.goBack);
 
 const panel = {
   panel: element("#diagnostics-panel"),

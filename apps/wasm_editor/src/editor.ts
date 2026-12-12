@@ -23,7 +23,12 @@ const severities = [
 // symbols, at 16/27 without ligatures. The faces load from the design CSS.
 const fontFamily = '"IBM Plex Mono", JuliaMono, "DejaVu Sans Mono", monospace';
 
-export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, source: string) {
+export function createAgdaEditor(
+  container: HTMLElement,
+  overlays: HTMLElement,
+  source: string,
+  onBackStateChange: (canGoBack: boolean) => void,
+) {
   globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
   registerAgda(monaco);
   defineTheme(monaco);
@@ -31,7 +36,7 @@ export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const narrow = window.matchMedia("(max-width: 820px)");
   const model = monaco.editor.createModel(source, "agda", monaco.Uri.parse("file:///Example.agda"));
-  const updateOutline = connectDocumentNavigation(model);
+  const navigation = connectDocumentNavigation(model);
   const editor = monaco.editor.create(container, {
     model,
     ariaLabel: "Agda source",
@@ -80,6 +85,33 @@ export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, 
   });
   bindInputMethod(editor, model);
 
+  let previous: monaco.Selection | null = null;
+
+  function setPrevious(selection: monaco.Selection | null) {
+    previous = selection;
+    onBackStateChange(selection !== null);
+  }
+
+  function show(selection: monaco.Selection) {
+    editor.setSelection(selection);
+    editor.revealRangeInCenterIfOutsideViewport(
+      selection,
+      reducedMotion ? monaco.editor.ScrollType.Immediate : monaco.editor.ScrollType.Smooth,
+    );
+    editor.focus();
+    if (narrow.matches) container.scrollIntoView({ block: "nearest" });
+  }
+
+  function jump(selection: monaco.Selection) {
+    const from = editor.getSelection();
+    if (from && !from.equalsSelection(selection)) setPrevious(from);
+    show(selection);
+  }
+
+  model.onDidChangeContent(() => {
+    if (previous) setPrevious(null);
+  });
+
   // Monaco measures glyphs once; measure again after the web font arrives.
   void Promise.all([
     document.fonts.load('16px "IBM Plex Mono"'),
@@ -88,10 +120,22 @@ export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, 
 
   return {
     model,
-    updateOutline,
+    updateOutline: navigation.update,
     runAction: (action: string) => {
       editor.focus();
       editor.trigger("toolbar", action, undefined);
+    },
+    jumpToDeclaration: () => {
+      const position = editor.getPosition();
+      const range = position && navigation.definitionAt(position);
+      if (range) jump(monaco.Selection.fromRange(range, monaco.SelectionDirection.LTR));
+      else editor.focus();
+    },
+    goBack: () => {
+      const selection = previous;
+      if (!selection) return;
+      setPrevious(null);
+      show(selection);
     },
     onCursor: (report: (line: number, column: number) => void) =>
       editor.onDidChangeCursorPosition(({ position }) =>
@@ -123,13 +167,7 @@ export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, 
         end.line + 1,
         end.character + 1,
       );
-      editor.setSelection(selection);
-      editor.revealRangeInCenterIfOutsideViewport(
-        selection,
-        reducedMotion ? monaco.editor.ScrollType.Immediate : monaco.editor.ScrollType.Smooth,
-      );
-      editor.focus();
-      if (narrow.matches) container.scrollIntoView({ block: "nearest" });
+      jump(selection);
     },
     showMarkers: (diagnostics: readonly Diagnostic[]) => {
       monaco.editor.setModelMarkers(

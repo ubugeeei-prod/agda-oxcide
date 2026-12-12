@@ -95,7 +95,10 @@
               aria-label="Editor actions"
             >
               <button type="button" data-action="editor.action.showHover">Info</button>
-              <button type="button" data-action="editor.action.revealDefinition">Jump</button>
+              <button type="button" id="jump-to-declaration">Jump</button>
+              <button type="button" id="jump-back" aria-label="Back to previous location" disabled>
+                Back
+              </button>
               <button type="button" data-action="editor.action.triggerSuggest">Suggest</button>
             </div>
           </div>
