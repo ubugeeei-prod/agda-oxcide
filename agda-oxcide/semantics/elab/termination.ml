@@ -1004,11 +1004,23 @@ let check e group =
     | App _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
-        | Var _ | Con _ ->
-            List.fold_left
-              (fun fn argument -> Core.apply core fn (shape env argument))
-              (shape env head) arguments
-        | Meta _ -> Core.eval core env term
+        | Var _ | Con _ -> apply_shapes env (shape env head) arguments
+        | Meta _ -> (
+            match (Core.eval core [] head, arguments) with
+            | VLam (_, closure), first :: rest ->
+                (* Substitution must preserve the solution's syntax. In
+                   particular [pred (suc n)] gives no descent even when
+                   inferred for an omitted argument. *)
+                let depth = Core.depth core in
+                Core.enter core;
+                let result =
+                  solution_shape env
+                    (shape env first :: closure.env)
+                    closure.body rest
+                in
+                Core.restore_depth core depth;
+                result
+            | _ -> Core.eval core env term)
         | Def id when id = sizes.successor && List.length arguments = 1 ->
             Core.apply core (Core.eval core [] head)
               (shape env (List.hd arguments))
@@ -1031,6 +1043,17 @@ let check e group =
         | Lam _ -> opaque
         | contracted -> shape env contracted)
     | Def _ | Pi _ | Sort _ -> opaque
+  and solution_shape env bound body arguments =
+    Core.tick core;
+    match (body, arguments) with
+    | Lam (_, body), arg :: rest ->
+        solution_shape env (shape env arg :: bound) body rest
+    | _, [] -> shape bound body
+    | _ -> apply_shapes env (shape bound body) arguments
+  and apply_shapes env fn arguments =
+    List.fold_left
+      (fun fn argument -> Core.apply core fn (shape env argument))
+      fn arguments
   (* An argument is compared through the functions looked through as
      INLINE, as their calls are. *)
   and look_through env term =

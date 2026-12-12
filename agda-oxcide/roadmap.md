@@ -155,9 +155,9 @@ The [owned feature matrix](../.x/fixtures/owned/features/README.md#wrongly-accep
 tracks known wrong acceptances in its suite. Selected historical fixes have
 implementation and regression evidence.
 
-- [ ] Retain the shape of a computed argument inferred through a hole
-  during termination checking. [Agda Issue2403](../.x/decisions/0750_inferred_recursion.md)
-  is accepted by agx and rejected by the pinned checker.
+- [x] Retain the shape of an inferred recursive argument when opening
+  its solution closure. The [Issue2403 regression](../.x/decisions/0750_inferred_recursion.md)
+  covers a predecessor inferred from the type of a proof.
 - [x] Check [indexed constructor injectivity without K](../.x/decisions/0743_indexed_injectivity.md),
   including [closed constructor patterns](../.x/decisions/0748_empty_linear_index_patterns.md).
 - [x] Check [positive occurrences in path endpoints](../.x/decisions/0745_cubical_positivity.md)

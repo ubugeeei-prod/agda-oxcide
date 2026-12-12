@@ -639,6 +639,35 @@ count : ∀ {A} {n} → Vec A n → ℕ
 count [] = 0
 count (x ∷ᵛ xs) = suc (count xs)
 |});
+  it "should keep the shape of a recursive argument inferred from a proof"
+    (fun () ->
+      let declarations =
+        {|
+pred : ℕ → ℕ
+pred zero = zero
+pred (suc n) = n
+postulate
+  P : ℕ → Set
+  down : ∀ {n} → P n → P (pred n)
+  step : ∀ {n} → P (suc n) → P n
+
+|}
+      in
+      let explicit =
+        declarations
+        ^ "go : (n : ℕ) → P n → ℕ\ngo zero p = zero\ngo (suc n) p = go "
+      and implicit =
+        declarations
+        ^ "go : {n : ℕ} → P n → ℕ\ngo {zero} p = zero\ngo {suc n} p = go "
+      in
+      accepts (explicit ^ "n (down p)\n");
+      accepts (explicit ^ "_ (step p)\n");
+      accepts (implicit ^ "(step p)\n");
+      rejects (implicit ^ "(down p)\n") "termination checking failed";
+      rejects (explicit ^ "_ (down p)\n") "termination checking failed";
+      rejects
+        (explicit ^ "(pred (suc n)) (down p)\n")
+        "termination checking failed");
   it "should compare a local definition's calls where it is used" (fun () ->
       let tree =
         {|

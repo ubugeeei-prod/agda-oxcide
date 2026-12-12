@@ -531,3 +531,29 @@ The 2,099-definition control took a median 411.74 ms before and
 407.91 ms after distinguishing empty certificates from missing ones.
 Both executables include the dotted higher constructor check. Concurrent
 corpus work adds noise. [Raw milliseconds](closedidx_ms.csv)
+
+## Inferred recursive arguments
+
+On the same M2 Max, compare the development checker at 28b77d01 with
+the solution-closure change on the same production sources. Each pair
+alternates order and asserts exact output, including the definition count.
+
+| Source | Definitions | First pair of medians (ms) | Repeat (ms) |
+| --- | ---: | ---: | ---: |
+| Inferred predecessor | 514 | [32.65 → 34.73](solsteps_ms.csv) | [34.22 → 33.18](solsteps_repeat_ms.csv) |
+| Data.Nat.Properties | 2,099 | [568.12 → 563.91](soltimer_ms.csv) | [411.91 → 416.85](soltimer_repeat_ms.csv) |
+
+The first source imports Agda.Builtin.Nat and postulates
+`P : Nat → Set` and `step : ∀ {n} → P (suc n) → P n`. It repeats the
+following definition 512 times under distinct names.
+
+```agda
+count : ∀ {n} → P n → Nat
+count {zero} p = zero
+count {suc n} p = count (step p)
+```
+
+The first source used five warm-up pairs and twenty measured pairs.
+The library used two and ten. The initial measurements overlapped with
+corpus checks and native builds. The modest slowdown on each workload
+in one run reversed in the other. These runs do not establish a speedup.
