@@ -912,9 +912,14 @@ and introduce e p (first : row) =
       in
       match path_type e other with
       | Some (_, family, x, y) -> path_slot e p token family x y
-      | None ->
-          fail e token
-            ("too many arguments: the remaining type is " ^ show e p.ctx other))
+      | None -> (
+          match first.rest with
+          | { visibility = Implicit | Instance; argument = Some _; _ } :: _ ->
+              fail e token "unexpected hidden argument pattern"
+          | _ ->
+              fail e token
+                ("too many arguments: the remaining type is "
+               ^ show e p.ctx other)))
 
 (* A clause pattern beyond the arguments of a path type binds an interval
    variable, as upstream's interval patterns do. Every clause must bind it,

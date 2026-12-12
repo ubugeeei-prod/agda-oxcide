@@ -1,6 +1,6 @@
-ex01_hidden_argument_puns	accept	unsupported	ch16_syntactic_sugar/ex01_hidden_argument_puns.agda:1:1: typing: unsupported: option --hidden-argument-puns
-ex02_parenthesised_hidden_is_positional	accept	unsupported	ch16_syntactic_sugar/ex02_parenthesised_hidden_is_positional.agda:1:1: typing: unsupported: option --hidden-argument-puns
-ex03_reject_pun_on_constructorname	reject	unsupported	ch16_syntactic_sugar/ex03_reject_pun_on_constructorname.agda:1:1: typing: unsupported: option --hidden-argument-puns
+ex01_hidden_argument_puns	accept	accepted
+ex02_parenthesised_hidden_is_positional	accept	accepted
+ex03_reject_pun_on_constructorname	reject	rejected	ch16_syntactic_sugar/ex03_reject_pun_on_constructorname.agda:13:9: typing: A pun must not use the constructor zero
 ex04_doblock	accept	accepted
 ex05_ascii_arrows_and_then	accept	accepted
 ex06_doblock_without_binds	accept	accepted
@@ -21,3 +21,6 @@ ex20_idiom_choice_association	accept	accepted
 ex21_reject_idiom_single_without_ap	reject	rejected	ch16_syntactic_sugar/ex21_reject_idiom_single_without_ap.agda:15:10: typing: _<*>_ needs to be in scope to use idiom brackets
 ex22_exhaustive_bind	accept	accepted
 ex23_reject_inhabited_absurd_bind	reject	rejected	ch16_syntactic_sugar/ex23_reject_inhabited_absurd_bind.agda:16:3: typing: this pattern is not absurd: the constructor zero applies
+ex24_pun_contexts	accept	accepted
+ex25_reject_pun_synonym	reject	rejected	ch16_syntactic_sugar/ex25_reject_pun_synonym.agda:15:6: typing: A pun must not use the pattern synonym empty
+ex26_reject_pun_unknown_label	reject	rejected	ch16_syntactic_sugar/ex26_reject_pun_unknown_label.agda:13:6: typing: unexpected hidden argument pattern

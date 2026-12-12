@@ -60,6 +60,10 @@ val import_sorts : t -> bool
 val cubical_compatible : t -> bool
 val sized_types : t -> bool
 val postfix_projections : t -> bool
+
+val hidden_argument_puns : t -> bool
+(** Whether bare unqualified hidden patterns select their argument by name. *)
+
 val prop : t -> bool
 
 (** Whether [Prop ℓ] and [Propω] can be formed, [--prop]. *)

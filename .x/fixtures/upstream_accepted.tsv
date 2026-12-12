@@ -185,6 +185,7 @@ Issue3115.agda		HiddenGeneralize@2:11
 Issue3306.agda		HiddenGeneralize@6:4
 Issue3361.agda		EmptyGeneralize@5:1
 Issue3803.agda		EmptyField@2:3,EmptyField@8:3,EmptyField@11:3,EmptyField@19:3
+Issue6325-4.agda		PatternShadowsConstructor@12:4
 Issue759.agda	Common/Level.agda	OpenImportAbstract@9:3
 Issue760.agda		OpenImportAbstract@11:3,OpenImportPrivate@27:10
 UnknownWarning.agda		WarningProblem@3:1

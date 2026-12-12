@@ -193,13 +193,31 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       fail e origin.first "an operator section is not a pattern"
 
 and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
-  let hidden visibility (inner : Parse.expr) =
+  let hidden ~pun visibility (inner : Parse.expr) =
     match inner.form with
     | Parse.Named (name, value) ->
         {
           visibility;
           argument = Some (text e name);
           pattern = pattern_of e ctx value;
+          origin = inner.first;
+        }
+    | Parse.Ident
+      when pun && inner.first = inner.last
+           && Options.hidden_argument_puns e.options ->
+        let name = text e inner.first in
+        (if lookup ctx name < 0 then
+           match pattern_entity e inner.first (find_entity e inner) with
+           | Some (Constructors _) ->
+               fail e inner.first ("A pun must not use the constructor " ^ name)
+           | Some (Synonym _) ->
+               fail e inner.first
+                 ("A pun must not use the pattern synonym " ^ name)
+           | _ -> ());
+        {
+          visibility;
+          argument = Some name;
+          pattern = P_var (name, inner.first);
           origin = inner.first;
         }
     | _ ->
@@ -210,14 +228,17 @@ and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
           origin = inner.first;
         }
   in
-  (* [n@{suc m}] names a hidden argument and matches it. *)
+  (* [whole@{n}] puts the as-pattern inside the hidden argument. Its
+     contents are a pattern, not a bare name eligible for expansion. *)
   let named_hidden name visibility inner =
-    let argument = hidden visibility inner in
+    let argument = hidden ~pun:false visibility inner in
     { argument with pattern = P_as (text e name, name, argument.pattern) }
   in
   match tree with
-  | Mixfix.Leaf { form = Parse.Braces inner; _ } -> hidden Implicit inner
-  | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> hidden Instance inner
+  | Mixfix.Leaf { form = Parse.Braces inner; _ } ->
+      hidden ~pun:true Implicit inner
+  | Mixfix.Leaf { form = Parse.Double_braces inner; _ } ->
+      hidden ~pun:true Instance inner
   | Mixfix.Leaf { form = Parse.As (name, { form = Parse.Braces inner; _ }); _ }
     ->
       named_hidden name Implicit inner
