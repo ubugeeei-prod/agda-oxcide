@@ -48,9 +48,17 @@ It checks one editable module and shows the server's versioned UTF-16
 diagnostics. The checker can read its embedded Agda builtin modules. The
 worker has no project filesystem.
 
+Hover and Go to Definition look up unqualified names in the current
+document's parsed declaration outline. Completion suggests matching
+declarations from that outline. The inspector and editor share the current
+check revision. On narrow screens the editor wraps source lines and puts
+the check status, a diagnostics shortcut, Agda symbol keys, and navigation
+actions immediately above the source. Monaco popups can extend past the
+stone frame.
+
 The page opens on a module about length-indexed vectors with one deliberate
 index mistake, so the first check shows a diagnostic. The examples menu holds
-that module and three correct ones. Every example is checked by agx in the
+that module, three complete examples, and a blank module. Each is checked by agx in the
 browser test and by the pinned upstream Agda.
 
 The page loads the handoff's `styles.css` and `playground-refinement.css`,
@@ -66,6 +74,8 @@ The TypeScript entrypoint `src/main.ts` composes the page.
   document version.
 - `src/editor.ts` owns the Monaco configuration, markers, and the input
   method binding. `src/agda_language.ts` holds the lexical grammar.
+- `src/document_navigation.ts` connects Monaco navigation and completion
+  to the current document outline.
 - `src/input_method.ts` translates `\abbreviation` to its symbol with a
   subset of Agda's Emacs input method. Space keeps the space and Tab is
   consumed. Undo restores the abbreviation.
@@ -109,7 +119,8 @@ verifies the downloaded Wasm. It expects the opening module's diagnostic and err
 and expects a clean check. It checks every other example from the menu, edits
 a Word64 proof from a false equality to a checked one, types input method
 abbreviations, switches the inspector's tabs, and follows the cursor. It
-checks the page at 320 pixels. The build embeds the current commit from
+checks the page at 320 pixels and exercises the phone toolbar with an
+emulated touchscreen. The build embeds the current commit from
 `GITHUB_SHA` or Git in the status line.
 
 The Wasm build uses the pinned OxCaml fork of Wasm_of_ocaml. Its

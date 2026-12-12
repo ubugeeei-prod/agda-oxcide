@@ -15,7 +15,7 @@ function element<T extends HTMLElement>(selector: string) {
 }
 
 const [initial] = examples;
-const editor = createAgdaEditor(element("#editor"), initial.source);
+const editor = createAgdaEditor(element("#editor"), element("#editor-overlays"), initial.source);
 const { model } = editor;
 
 const title = element("#current-title");
@@ -30,6 +30,7 @@ const markCurrent = connectExamplesMenu(
   examples,
   (example) => {
     show(example);
+    editor.updateOutline([]);
     editor.replaceSource(example.source);
   },
 );
@@ -51,6 +52,21 @@ connectInspectorTabs(element("#inspector-body"), [
   { tab: element<HTMLButtonElement>("#tab-input"), section: element("#input-panel") },
 ]);
 renderInputReference(element<HTMLDListElement>("#abbreviations"));
+element("#show-diagnostics").addEventListener("click", () => {
+  const tab = element<HTMLButtonElement>("#tab-diagnostics");
+  tab.click();
+  tab.focus();
+  tab.scrollIntoView({ block: "nearest" });
+});
+for (const button of element("#symbol-keys").querySelectorAll("button")) {
+  button.addEventListener("click", () => editor.insertSymbol(button.textContent.trim()));
+}
+for (const button of element("#editor-actions").querySelectorAll("button")) {
+  button.addEventListener("click", () => {
+    const action = button.dataset.action;
+    if (action) editor.runAction(action);
+  });
+}
 
 const panel = {
   panel: element("#diagnostics-panel"),
@@ -59,11 +75,16 @@ const panel = {
   count: element("#diagnostics-count"),
 };
 const source = { lineAt: (line: number) => model.getLineContent(line + 1) };
-const readout = createStatusReadout(
-  element(".readout"),
-  element("#status-text"),
-  element("#elapsed"),
-);
+const readoutElement = element(".readout");
+const readout = createStatusReadout(readoutElement, element("#status-text"), element("#elapsed"));
+const narrow = window.matchMedia("(max-width: 820px)");
+const mobileControls = element("#mobile-check-tools");
+const statusbar = element("#statusbar");
+function placeReadout() {
+  (narrow.matches ? mobileControls : statusbar).prepend(readoutElement);
+}
+placeReadout();
+narrow.addEventListener("change", placeReadout);
 
 // The worker and its Wasm assets sit beside the playground page.
 const workerUrl = new URL("backend/worker.js", document.baseURI);
@@ -71,6 +92,7 @@ const documentChanged = connectChecker(new Worker(workerUrl), model, (state) => 
   readout(state);
   if (state.kind !== "checking") {
     editor.showMarkers(state.kind === "checked" ? state.diagnostics : []);
+    editor.updateOutline(state.kind === "checked" ? state.symbols : []);
   }
   renderDiagnostics(panel, state, source, ({ range }) => editor.reveal(range));
 });

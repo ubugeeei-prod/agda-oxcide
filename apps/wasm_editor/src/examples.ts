@@ -256,4 +256,10 @@ folds : eval (fold (lit 20 ⊕ lit 22)) ≡ 42
 folds = refl
 `,
   },
+  {
+    id: "blank",
+    title: "Blank module",
+    description: "Start with an empty Agda module.",
+    source: "module Example where\n",
+  },
 ];

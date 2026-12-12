@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { examples } from "./src/examples.ts";
 
 const [, ...correct] = examples;
@@ -8,6 +8,80 @@ async function replaceSource(page, text) {
   await editor.press("ControlOrMeta+A");
   await page.keyboard.insertText(text);
 }
+
+test.describe("phone editing", () => {
+  const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"];
+  test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
+
+  test("checks edits from the symbol keys and opens diagnostics from the editor", async ({
+    page,
+  }) => {
+    await page.goto("playground/");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("1 error");
+    await expect(status).toBeInViewport();
+    await page.getByRole("button", { name: "Diagnostics", exact: true }).tap();
+    const diagnostics = page.getByRole("list", { name: "Diagnostics" });
+    await expect(diagnostics).toBeInViewport();
+    await diagnostics.getByRole("button").tap();
+
+    const editor = page.getByRole("textbox", { name: "Agda source" });
+    await expect(editor).toBeFocused();
+    await chooseExample(page, "Blank module");
+    await expect(status).toHaveText("Checked");
+    await editor.press("ArrowDown");
+    await page.keyboard.insertText("postulate\n  A : Set");
+    await editor.press("Enter");
+    await page.keyboard.insertText("arrow : A  A");
+    await editor.press("Enter");
+    await editor.press("ArrowUp");
+    await expect(status).toContainText("1 error");
+    await editor.press("End");
+    await editor.press("ArrowLeft");
+    await editor.press("ArrowLeft");
+    await page.getByRole("button", { name: "Insert →" }).tap();
+    await expect(page.locator(".view-lines")).toContainText("arrow : A → A");
+    await expect(status).toHaveText("Checked");
+  });
+
+  test("shows a declaration, jumps to it, and completes its name", async ({ page }) => {
+    await page.goto("playground/");
+    await expect(page.getByRole("status")).toHaveText("1 error");
+    await chooseExample(page, "Blank module");
+    await expect(page.getByRole("status")).toHaveText("Checked");
+    const editor = page.getByRole("textbox", { name: "Agda source" });
+    await editor.press("ArrowDown");
+    await page.keyboard.insertText("postulate\n  Widget : Set");
+    await editor.press("Enter");
+    await page.keyboard.insertText("item : Widget");
+    await editor.press("Enter");
+    await editor.press("Shift+Home");
+    await editor.press("Backspace");
+    await editor.press("ArrowUp");
+    await expect(page.locator(".view-lines")).toContainText("item : Widget");
+    await expect(page.getByRole("status")).toHaveText("Checked");
+    await editor.press("End");
+    await editor.press("ArrowLeft");
+    await page.getByRole("button", { name: "Info", exact: true }).tap();
+    const hover = page.locator("#editor-overlays .monaco-hover");
+    await expect(hover).toBeVisible();
+    await expect(hover).toContainText("Widget : Set");
+    await editor.press("Escape");
+    await page.getByRole("button", { name: "Jump", exact: true }).tap();
+    await expect(page.locator("#cursor-position")).toContainText("Ln 3,");
+
+    await editor.press("ArrowDown");
+    await editor.press("End");
+    for (let i = 0; i < 3; i++) await editor.press("Backspace");
+    await page.getByRole("button", { name: "Suggest", exact: true }).tap();
+    const suggestions = page.locator("#editor-overlays .suggest-widget");
+    await expect(suggestions).toBeVisible();
+    await expect(suggestions).toContainText("Widget");
+    await editor.press("Enter");
+    await expect(page.locator(".view-lines")).toContainText("item : Widget");
+    await expect(page.getByRole("status")).toHaveText("Checked");
+  });
+});
 
 test("shows the example's mistake on first load and checks its correction", async ({ page }) => {
   const wasm = page.waitForResponse(

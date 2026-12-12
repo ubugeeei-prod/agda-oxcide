@@ -1,7 +1,12 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import "monaco-editor/editor/contrib/gotoSymbol/browser/goToCommands.js";
+import "monaco-editor/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js";
+import "monaco-editor/editor/contrib/hover/browser/hoverContribution.js";
+import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { registerAgda } from "./agda_language";
 import type { Diagnostic } from "./checker";
+import { connectDocumentNavigation } from "./document_navigation";
 import { translate } from "./input_method";
 import { defineTheme, editorTheme } from "./themes";
 
@@ -18,38 +23,41 @@ const severities = [
 // symbols, at 16/27 without ligatures. The faces load from the design CSS.
 const fontFamily = '"IBM Plex Mono", JuliaMono, "DejaVu Sans Mono", monospace';
 
-export function createAgdaEditor(container: HTMLElement, source: string) {
+export function createAgdaEditor(container: HTMLElement, overlays: HTMLElement, source: string) {
   globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
   registerAgda(monaco);
   defineTheme(monaco);
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const narrow = window.matchMedia("(max-width: 520px)").matches;
+  const narrow = window.matchMedia("(max-width: 820px)");
   const model = monaco.editor.createModel(source, "agda", monaco.Uri.parse("file:///Example.agda"));
+  const updateOutline = connectDocumentNavigation(model);
   const editor = monaco.editor.create(container, {
     model,
     ariaLabel: "Agda source",
     automaticLayout: true,
     bracketPairColorization: { enabled: false },
     cursorBlinking: reducedMotion ? "solid" : "blink",
+    editContext: !window.matchMedia("(pointer: coarse)").matches,
     folding: false,
+    fixedOverflowWidgets: true,
+    overflowWidgetsDomNode: overlays,
     fontFamily,
     fontLigatures: false,
-    fontSize: narrow ? 14 : 16,
+    fontSize: 16,
     guides: { indentation: false },
     hideCursorInOverviewRuler: true,
     letterSpacing: 0,
     // With the pane's inset, the numbers end 44px in and the code starts at
     // 64px, the left edge of the heading above.
-    lineDecorationsWidth: narrow ? 12 : 20,
-    lineHeight: narrow ? 24 : 27,
-    lineNumbersMinChars: narrow ? 2 : 4,
+    lineDecorationsWidth: narrow.matches ? 12 : 20,
+    lineHeight: narrow.matches ? 24 : 27,
+    lineNumbersMinChars: narrow.matches ? 2 : 4,
     minimap: { enabled: false },
     overviewRulerBorder: false,
     overviewRulerLanes: 0,
     padding: { top: 14, bottom: 42 },
-    // Word completion would guess from text; the checker offers none yet.
-    quickSuggestions: false,
+    quickSuggestions: { other: true, comments: false, strings: false },
     wordBasedSuggestions: "off",
     // The current line shows in its number, not as a band over the stone.
     renderLineHighlight: "none",
@@ -60,8 +68,15 @@ export function createAgdaEditor(container: HTMLElement, source: string) {
     stickyScroll: { enabled: false },
     // Agda source is meant to contain these characters.
     unicodeHighlight: { ambiguousCharacters: false, nonBasicASCII: false },
-    // Long lines scroll inside the editor; the folio keeps its width.
-    wordWrap: "off",
+    wordWrap: narrow.matches ? "on" : "off",
+  });
+  narrow.addEventListener("change", ({ matches }) => {
+    editor.updateOptions({
+      lineDecorationsWidth: matches ? 12 : 20,
+      lineHeight: matches ? 24 : 27,
+      lineNumbersMinChars: matches ? 2 : 4,
+      wordWrap: matches ? "on" : "off",
+    });
   });
   bindInputMethod(editor, model);
 
@@ -73,6 +88,11 @@ export function createAgdaEditor(container: HTMLElement, source: string) {
 
   return {
     model,
+    updateOutline,
+    runAction: (action: string) => {
+      editor.focus();
+      editor.trigger("toolbar", action, undefined);
+    },
     onCursor: (report: (line: number, column: number) => void) =>
       editor.onDidChangeCursorPosition(({ position }) =>
         report(position.lineNumber, position.column),
@@ -84,6 +104,17 @@ export function createAgdaEditor(container: HTMLElement, source: string) {
       ]);
       editor.pushUndoStop();
       editor.setScrollTop(0);
+    },
+    insertSymbol: (text: string) => {
+      const selection = editor.getSelection();
+      if (!selection) return;
+      const { lineNumber, column } = selection.getStartPosition();
+      editor.pushUndoStop();
+      editor.executeEdits("symbol-key", [{ range: selection, text }], () => [
+        new monaco.Selection(lineNumber, column + text.length, lineNumber, column + text.length),
+      ]);
+      editor.pushUndoStop();
+      editor.focus();
     },
     reveal: ({ start, end }: Range) => {
       const selection = new monaco.Selection(
@@ -98,6 +129,7 @@ export function createAgdaEditor(container: HTMLElement, source: string) {
         reducedMotion ? monaco.editor.ScrollType.Immediate : monaco.editor.ScrollType.Smooth,
       );
       editor.focus();
+      if (narrow.matches) container.scrollIntoView({ block: "nearest" });
     },
     showMarkers: (diagnostics: readonly Diagnostic[]) => {
       monaco.editor.setModelMarkers(

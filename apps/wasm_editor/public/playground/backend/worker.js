@@ -6,6 +6,15 @@ function rpc(method, params, id) {
   return JSON.parse(receive(JSON.stringify({ jsonrpc: "2.0", id, method, params })));
 }
 
+function documentSymbols() {
+  try {
+    const [reply] = rpc("textDocument/documentSymbol", { textDocument: { uri } }, 2);
+    return Array.isArray(reply?.result) ? reply.result : [];
+  } catch {
+    return [];
+  }
+}
+
 Object.defineProperty(self, "agxReceive", {
   set(handler) {
     receive = handler;
@@ -39,7 +48,12 @@ self.addEventListener("message", ({ data: { version, text } }) => {
       throw new Error(failure?.params.message ?? "agx did not check this revision");
     }
     opened = true;
-    self.postMessage({ kind: "checked", version, diagnostics: publication.params.diagnostics });
+    self.postMessage({
+      kind: "checked",
+      version,
+      diagnostics: publication.params.diagnostics,
+      symbols: documentSymbols(),
+    });
   } catch (error) {
     opened = false;
     // A rejected newer LSP revision must be closed before the next open.

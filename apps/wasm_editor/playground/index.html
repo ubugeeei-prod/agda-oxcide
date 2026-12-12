@@ -76,6 +76,29 @@
 
       <div class="workspace">
         <section class="source-pane" aria-label="Source editor">
+          <div id="mobile-editor-tools" class="mobile-editor-tools">
+            <div id="mobile-check-tools" class="mobile-check-tools">
+              <button type="button" id="show-diagnostics" aria-controls="inspector-body">
+                Diagnostics
+              </button>
+            </div>
+            <div id="symbol-keys" class="symbol-keys" role="group" aria-label="Agda symbols">
+              <button type="button" aria-label="Insert →">→</button>
+              <button type="button" aria-label="Insert λ">λ</button>
+              <button type="button" aria-label="Insert ∀">∀</button>
+              <button type="button" aria-label="Insert ≡">≡</button>
+            </div>
+            <div
+              id="editor-actions"
+              class="editor-actions"
+              role="group"
+              aria-label="Editor actions"
+            >
+              <button type="button" data-action="editor.action.showHover">Info</button>
+              <button type="button" data-action="editor.action.revealDefinition">Jump</button>
+              <button type="button" data-action="editor.action.triggerSuggest">Suggest</button>
+            </div>
+          </div>
           <div id="editor"></div>
         </section>
         <div id="splitter" aria-hidden="true"></div>
@@ -118,7 +141,7 @@
         </section>
       </div>
 
-      <footer class="statusbar">
+      <footer id="statusbar" class="statusbar">
         <div class="status-left readout" data-state="loading">
           <span id="status-text" role="status">Loading the checker…</span>
           <span id="elapsed" class="elapsed"></span>
@@ -130,6 +153,7 @@
         </div>
       </footer>
     </main>
+    <div id="editor-overlays" class="monaco-editor"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

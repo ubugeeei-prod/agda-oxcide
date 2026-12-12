@@ -7,14 +7,20 @@ export type Diagnostic = {
   };
 };
 
+export type DocumentSymbol = {
+  name: string;
+  kind: number;
+  location: { uri: string; range: Diagnostic["range"] };
+};
+
 export type CheckState =
   | { kind: "checking" }
-  | { kind: "checked"; diagnostics: readonly Diagnostic[] }
+  | { kind: "checked"; diagnostics: readonly Diagnostic[]; symbols: readonly DocumentSymbol[] }
   | { kind: "failed"; message: string };
 
 type WorkerReply =
   | { kind: "ready" }
-  | { kind: "checked"; version: number; diagnostics: Diagnostic[] }
+  | { kind: "checked"; version: number; diagnostics: Diagnostic[]; symbols: DocumentSymbol[] }
   | { kind: "rejected"; version: number; message: string }
   | { kind: "unavailable"; message: string };
 
@@ -68,7 +74,7 @@ export function connectChecker(
     if (data.version === source.getVersionId()) {
       render(
         data.kind === "checked"
-          ? { kind: "checked", diagnostics: data.diagnostics }
+          ? { kind: "checked", diagnostics: data.diagnostics, symbols: data.symbols }
           : { kind: "failed", message: data.message },
       );
     }
