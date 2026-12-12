@@ -438,6 +438,15 @@ let () =
          \  r : (p : ℕ) → h p ≡ h (h zero)\n\
           {-# REWRITE r #-}\n\
           postulate s : c ≡ suc (h zero)\n")
+        "budget exhausted";
+      rejects ~options:rewriting
+        (relation
+       ^ "data Tag : Set where\n\
+         \  here there : Tag\n\
+          postulate self : here ≡ here\n\
+          {-# REWRITE self #-}\n\
+          blocked : there ≡ here\n\
+          blocked = refl\n")
         "budget exhausted");
   it "should fire a rule once a metavariable it waits for is solved" (fun () ->
       accepts ~options:rewriting
@@ -726,6 +735,13 @@ let () =
          postulate at-zero : d zero ≡ d 1\n\
          {-# REWRITE at-zero #-}\n"
         "a rewrite rule with a constructor head and a non-variable pattern";
+      refused
+        "record R : Set where\n\
+        \  constructor make\n\
+        \  field value : ℕ\n\
+         postulate r : (x : ℕ) → make x ≡ make zero\n\
+         {-# REWRITE r #-}\n"
+        "a rewrite rule for this constructor";
       refused
         "postulate\n  f : (ℕ → ℕ) → ℕ\n  f-s : f suc ≡ 0\n{-# REWRITE f-s #-}\n"
         "a rewrite rule that matches a function";

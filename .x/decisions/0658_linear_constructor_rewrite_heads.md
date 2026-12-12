@@ -28,3 +28,7 @@ substitution to prove that the matched reduct preserves its sort.
 The [rule-free benchmark](../bench/history/2026_12_12_constructor_rewrite_dispatch/README.md)
 checks six standard library modules with identical output. The nine-pair
 wall medians were 2,857.53 ms before and 2,858.25 ms with the new guard.
+
+The regression tests force a self-rewriting constructor and expect a
+resource error. They also exercise the distinct refusal for rewrite
+rules headed by record constructors.
