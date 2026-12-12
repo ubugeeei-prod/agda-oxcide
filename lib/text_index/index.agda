@@ -637,6 +637,36 @@ nothing-from size i above inside = ⊥-elim (<-irrefl (≤-trans inside above))
 true≢false : true ≡ false → ⊥
 true≢false ()
 
+-- The lower bound never decreases, even if none of the probes succeeds.
+search-from : ∀ holds fuel low high → low ≤ search holds fuel low high
+search-from holds zero low high = ≤-refl low
+search-from holds (suc fuel) low high with low <ᵇ high in range
+... | false = ≤-refl low
+... | true with middle-inside low high (<ᵇ-true low high range)
+...   | from-low , below-high with holds (middle low high)
+...     | true =
+  ≤-trans (≤-step from-low) (search-from holds fuel (suc (middle low high)) high)
+...     | false = search-from holds fuel low (middle low high)
+
+first-block : ∀ holds size result → holds 0 ≡ true → 0 < size →
+  From holds result size → 0 < result
+first-block holds size zero first nonempty from =
+  ⊥-elim (true≢false (trans (sym first) (from 0 z≤n nonempty)))
+first-block holds size (suc result) first nonempty from = s≤s z≤n
+
+-- The first line starts at checkpoint zero, whose column is zero. When the
+-- columns are nondecreasing and the requested column is a natural number,
+-- the search on the first line always has a predecessor in the array.
+first-line-checkpoint : ∀ columns column size → Nondecreasing columns →
+  columns 0 ≡ 0 → 0 < size → 0 < search (started columns column) size 0 size
+first-line-checkpoint columns column size sorted first nonempty
+  with search-end (started columns column) (started-prefix columns column sorted)
+         size size 0 size (≤-refl size) z≤n (≤-refl size)
+         nothing-before (nothing-from size)
+... | before , from =
+  first-block (started columns column) size (search (started columns column) size 0 size)
+    (≤-started (≤-trans (≡-≤ first) z≤n)) nonempty from
+
 holding-line : ∀ starts offset size result → starts 0 ≤ offset → 0 < size →
   result ≤ size → Before (started starts offset) result →
   From (started starts offset) result size → Holding starts offset size result

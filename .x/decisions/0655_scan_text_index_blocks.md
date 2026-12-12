@@ -8,8 +8,11 @@ an interior checkpoint at the previous scalar or line ending boundary.
 Queries and storage retain their existing contracts.
 
 The colocated safe specifications prove that a block free of both
-delimiters is skipped and that both coordinates advance by the length of
-a printable run. Executable tests check lanes, budgets, malformed bytes,
+delimiters is skipped, the block search returns the earlier delimiter, and
+both coordinates advance by the length of a printable run. The checkpoint
+search preserves a positive lower bound on later lines. For the first
+line, block zero is always in range and its zero column matches, so the
+result has a predecessor. Executable tests check lanes, budgets, malformed bytes,
 surrogate pairs, and mixed line endings. Machine-word and implementation
 refinement are separate.
 

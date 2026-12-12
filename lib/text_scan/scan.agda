@@ -101,6 +101,18 @@ find-either-skip n m (b ∷ pre) rest () absent-m | true | _
 find-either-skip n m (b ∷ pre) rest absent-n () | false | true
 ... | false | false rewrite find-either-skip n m pre rest absent-n absent-m = refl
 
+min : ℕ → ℕ → ℕ
+min zero _ = 0
+min (suc a) zero = 0
+min (suc a) (suc b) = suc (min a b)
+
+find-either-min : ∀ n m bs → find-either n m bs ≡ min (find n bs) (find m bs)
+find-either-min n m [] = refl
+find-either-min n m (b ∷ bs) with b == n | b == m
+... | true | _ = refl
+... | false | true = refl
+... | false | false rewrite find-either-min n m bs = refl
+
 ------------------------------------------------------------------------
 -- Searching a block at a time
 
@@ -140,6 +152,27 @@ blockwise-find test sound n (block ∷ blocks) tail
 ... | false
   rewrite find-skip n block (concat blocks ++ tail) (sound n block cleared)
         | blockwise-find test sound n blocks tail = refl
+
+blockwise-either : (ℕ → List ℕ → Bool) → ℕ → ℕ → List (List ℕ) → List ℕ → ℕ
+blockwise-either test n m [] tail = find-either n m tail
+blockwise-either test n m (block ∷ blocks) tail with test n block | test m block
+... | true | _ = find-either n m (block ++ (concat blocks ++ tail))
+... | false | true = find-either n m (block ++ (concat blocks ++ tail))
+... | false | false = length block + blockwise-either test n m blocks tail
+
+-- Both word tests must clear a block before it can be skipped.
+blockwise-either-find : ∀ test → Sound test → ∀ n m blocks tail →
+  blockwise-either test n m blocks tail ≡ find-either n m (concat blocks ++ tail)
+blockwise-either-find test sound n m [] tail = refl
+blockwise-either-find test sound n m (block ∷ blocks) tail
+  rewrite ++-assoc block (concat blocks) tail
+  with test n block in first | test m block in second
+... | true | _ = refl
+... | false | true = refl
+... | false | false
+  rewrite find-either-skip n m block (concat blocks ++ tail)
+            (sound n block first) (sound m block second)
+        | blockwise-either-find test sound n m blocks tail = refl
 
 -- The test that always reports a candidate is sound, and with it the
 -- blockwise search is the scalar one.
