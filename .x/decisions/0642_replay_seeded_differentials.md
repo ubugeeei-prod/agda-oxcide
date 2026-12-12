@@ -32,9 +32,13 @@ pinned Agda, and lists the cases whose verdicts differ.
   `.tools/replay/NAME_SEED/`. That gives the input for `git bisect run`
   directly.
 
-The rewriting generator printed agx's diagnostic after a tab, and a
-multi-line message split that case's verdict line. It now prints the
-diagnostic on one line.
+The rewriting generator prints `A` for every successful check, including
+checks with warnings, and `R` followed by a single-line diagnostic for a
+rejection. Its pinned tests still compare warning masks. Previously the dump
+printed those masks too, so replay discarded numeric verdicts and treated an
+unclassified warning as rejection. Seed `492107` with 80 cases exposed the
+failure after only 49 verdicts were read. The command's executable tests
+check the dump of an accepted case with warnings and of a rejected case.
 
 ## Evidence
 

@@ -132,6 +132,30 @@ let () =
       in
       Test.assert_eq ~expected:(List.sort compare dumped)
         (List.sort compare listed));
+  it "should read accepted rewrite cases that produce warnings" (fun () ->
+      Exec.with_directory (fun out ->
+          let rewriting =
+            Exec.absolute "../../agda-oxcide/semantics/elab/rewriting_test.exe"
+          in
+          let result =
+            Exec.in_directory (Filename.dirname rewriting) (fun () ->
+                Exec.run
+                  ~environment:
+                    (Exec.environment_with
+                       [
+                         ("AGX_REWRITING_DUMP", Some out);
+                         ("AGX_REWRITING_SEED", Some "492107");
+                         ("AGX_REWRITING_COUNT", Some "3");
+                       ])
+                  ~timeout:30. [ rewriting ])
+          in
+          Test.assert_eq ~expected:(Exec.Exited 0) result.status;
+          require
+            (contains result.stdout "R2 A\n")
+            "the accepted case has a replay verdict";
+          require
+            (contains result.stdout "R1 R\t")
+            "the rejected case includes its diagnostic"));
   it "should list wrong acceptances, refusals, and undecided cases" (fun () ->
       Exec.with_directory (fun out ->
           let result =

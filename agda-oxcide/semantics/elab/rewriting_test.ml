@@ -997,11 +997,13 @@ let () =
        k zero = zero\n\
        k (suc n) = suc (suc (k n))\n" ^ body
   in
+  let check text =
+    Check.run ~load:(fun _ -> Check.Missing) (Source.of_string text)
+  in
   (* [R]ejected, refused as [U]nsupported, or accepted with the warnings
      that the digit sums, as in [agda] below. Another warning is [W]. *)
   let verdict name body =
-    let load _ = Check.Missing in
-    match Check.run ~load (Source.of_string (source name body)) with
+    match check (source name body) with
     | Ok checked ->
         let mask =
           List.fold_left
@@ -1136,24 +1138,19 @@ let () =
           let count = int_of_string (Sys.getenv "AGX_REWRITING_COUNT") in
           List.iter
             (fun (name, body) ->
-              let channel =
-                open_out_bin (Filename.concat directory (name ^ ".agda"))
-              in
-              output_string channel (source name body);
-              close_out channel;
-              let reason =
-                match
-                  Check.run
-                    ~load:(fun _ -> Check.Missing)
-                    (Source.of_string (source name body))
-                with
-                | Error d ->
-                    (* One line per case: the replay reads them. *)
-                    "\t"
-                    ^ String.map (function '\n' -> ' ' | c -> c) d.message
-                | Ok _ -> ""
-              in
-              Printf.printf "%s %c%s\n" name (verdict name body) reason)
+              let text = source name body in
+              Out_channel.with_open_bin
+                (Filename.concat directory (name ^ ".agda"))
+                (fun channel -> output_string channel text);
+              match check text with
+              | Ok _ -> Printf.printf "%s A\n" name
+              | Error d ->
+                  let reason =
+                    String.map
+                      (function '\n' | '\r' -> ' ' | c -> c)
+                      d.message
+                  in
+                  Printf.printf "%s R\t%s\n" name reason)
             (cases seed count))
   | None ->
       it "should decide generated rules and uses as pinned Agda does" (fun () ->
