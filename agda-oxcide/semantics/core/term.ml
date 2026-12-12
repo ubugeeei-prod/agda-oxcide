@@ -101,6 +101,10 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | Nat _, _ | Text _, Character _ -> -1
   | _, Nat _ | Character _, Text _ -> 1
 
+(* Closed Set levels of a Pi's domain and codomain for cubical transport.
+   They survive substitution and quotation without introducing free variables. *)
+type transport_levels = Unknown_levels | Closed_levels of int * int
+
 (* [erased] marks quantity 0, written [@0] or [@erased]: the argument is not
    available at run time. [tactic] is the metaprogram of a function type's
    [@(tactic t)] domain, of type [Term → TC ⊤], scoped like the domain. In a
@@ -112,6 +116,7 @@ type binder = {
   irrelevant : bool;
   erased : bool;
   tactic : term option;
+  transport_levels : transport_levels;
 }
 
 and term =
@@ -607,6 +612,7 @@ let explicit name =
     irrelevant = false;
     erased = false;
     tactic = None;
+    transport_levels = Unknown_levels;
   }
 
 (* The binder with [f] applied to its tactic, sharing it when there is none. *)

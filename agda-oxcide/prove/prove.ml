@@ -51,6 +51,7 @@ let rec synthesize remaining goal =
                     irrelevant = false;
                     erased = false;
                     tactic = None;
+                    transport_levels = Core.Unknown_levels;
                   },
                   body ))
             (synthesize remaining (Elab.goal_enter goal name)))

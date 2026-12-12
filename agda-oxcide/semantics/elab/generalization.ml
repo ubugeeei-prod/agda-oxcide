@@ -630,6 +630,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
                 irrelevant = false;
                 erased = List.mem meta g.erased_variables;
                 tactic = None;
+                transport_levels = Unknown_levels;
               },
               abstract_metas ~arity (List.rev earlier) (quote e ctx type_) )
             :: binders (meta :: earlier) rest

@@ -1311,8 +1311,9 @@ and transport st id names level family face base rest arguments =
               match rest with
               | argument :: rest ->
                   apply_all st
-                    (transport_function st id names size level face base domain
-                       codomain argument)
+                    (transport_function st id names size level
+                       binder.transport_levels face base domain codomain
+                       argument)
                     rest
               | [] ->
                   (* Upstream keeps the transport of a function unreduced
@@ -1500,16 +1501,17 @@ and transport_line st names size line =
       match domain with
       | VDef (head, []) when head = names.interval ->
           `Function (binder, `Interval, codomain)
-      | _ when type_in_universe st (size + 1) domain ->
+      | _
+        when binder.transport_levels <> Unknown_levels
+             || type_in_universe st (size + 1) domain ->
           `Function (binder, `Fibrant domain, codomain)
       | _ -> `Stuck)
   | _ -> `Stuck
 
 (* Whether the type [value] is known to live in [Set ℓ] for some [ℓ].
    Upstream transports a function's argument only along such a domain or
-   along the interval. agx cannot see the sort of a variable, so a type that
-   is a variable or a stuck application counts as unknown, and the
-   transport stays stuck. [level] is a fresh level for the codomain of a
+   along the interval. Without checked levels a variable or a stuck
+   application counts as unknown. [level] is a fresh level for the codomain of a
    function type. *)
 and type_in_universe st level value =
   tick st;
@@ -1564,14 +1566,22 @@ and type_in_universe st level value =
      transp (λ i → (x : A i) → B i x) φ f u
        = transp (λ i → B i (v i)) φ (f (v i0))
      where v i = transp (λ j → A (i ∨ ~ j)) (φ ∨ i) u.
-   Along the interval, [v i] is [u]. The new transports take [ℓ], the
-   level of the whole function type, at the same points: agx does not know
-   the level of the domain or codomain alone. *)
-and transport_function st id names size level face base domain codomain argument
-    =
+   Along the interval, [v i] is [u]. Use the two checked Set levels when
+   closed, retaining the whole level line for the structural fallback. *)
+and transport_function st id names size level levels face base domain codomain
+    argument =
   let outer = List.init size (fun index -> VRigid (size - 1 - index, [])) in
   let { zero; max; _ } = names.endpoints in
   let binder = Term.explicit in
+  let domain_level, codomain_level =
+    match levels with
+    | Unknown_levels -> (level, level)
+    | Closed_levels (d, c) ->
+        let constant n =
+          VLam (binder "i", { env = [ VLevel (n, []) ]; body = Var 1 })
+        in
+        (constant d, constant c)
+  in
   let applied fn arguments =
     List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
   in
@@ -1595,7 +1605,7 @@ and transport_function st id names size level face base domain codomain argument
           (VLam
              ( binder "i",
                {
-                 env = outer @ [ line; face; argument; level ];
+                 env = outer @ [ line; face; argument; domain_level ];
                  body =
                    applied (Def id)
                      [
@@ -1628,7 +1638,7 @@ and transport_function st id names size level face base domain codomain argument
               } ),
           apply st filler (VDef (zero, [])) )
   in
-  apply_global st id [ level; line; face; apply st base start ]
+  apply_global st id [ codomain_level; line; face; apply st base start ]
 
 (* One more than the largest level of a rigid variable in [value], or 0. *)
 and rigid_bound st value =

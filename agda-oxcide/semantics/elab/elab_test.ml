@@ -1559,8 +1559,20 @@ test f b p a i j = p a i
          applied n = reflp\n\
          two : transp (λ _ → ℕ → ℕ → ℕ) i0 _+_ 1 2 ≡p 3\n\
          two = reflp\n";
-      (* Upstream keeps these stuck: a line of a variable type, a domain
-         whose sort is unknown, a record with fields, and an abstract type. *)
+      let high_domain =
+        {|module _ (A : I → Set₁) (B : Set) (f : A i0 → B) (u : A i1) where
+  pi : transp (λ i → (x : A i) → B) i0 f u
+     ≡p |}
+      in
+      accepts_reduced
+        (high_domain
+       ^ "transp (λ _ → B) i0 (f (transp (λ j → A (~ j)) i0 u))\n  pi = reflp\n"
+        );
+      rejects_reduced
+        (high_domain ^ "f (transp (λ j → A (~ j)) i0 u)\n  pi = reflp\n")
+        "!=";
+      (* Transport along a variable type remains stuck, including the
+         backward transport inserted at a function argument. *)
       rejects_reduced
         "stuck : {A : Set} (a : A) → transp (λ _ → A) i0 a ≡p a\n\
          stuck a = reflp\n"

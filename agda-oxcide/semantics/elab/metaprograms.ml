@@ -375,6 +375,7 @@ let rec unreflect r ctx value expected =
               irrelevant = false;
               erased = false;
               tactic = None;
+              transport_levels = Unknown_levels;
             }
           in
           let domain, domain_sort = type_of r ctx domain in

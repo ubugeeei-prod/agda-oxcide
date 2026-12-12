@@ -286,6 +286,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                               irrelevant;
                               erased = Option.is_some erasure;
                               tactic;
+                              transport_levels = Unknown_levels;
                             }
                           in
                           Metas.refuse_tactic_binder e field_name binder;

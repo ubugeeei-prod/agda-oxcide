@@ -265,6 +265,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                 irrelevant = false;
                 erased = false;
                 tactic = None;
+                transport_levels = Unknown_levels;
               }
               flexible
           with
@@ -842,6 +843,15 @@ and postpone_lambda e ctx (expr : Parse.expr) expected =
    [{{A}} → B] one whose argument is an instance of
    [A], and [@0 A → B] one whose argument is erased: its domain is checked
    in compile-time mode. *)
+and function_binder e binder domain_sort codomain_sort =
+  match (domain_sort, codomain_sort) with
+  | VUniverse d, VUniverse c when Options.cubical e.options <> `None -> (
+      match (Core.force e.core d, Core.force e.core c) with
+      | VLevel (d, []), VLevel (c, []) ->
+          { binder with transport_levels = Closed_levels (d, c) }
+      | _ -> binder)
+  | _ -> binder
+
 and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
     =
   let domain, irrelevant =
@@ -866,7 +876,7 @@ and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
   let irrelevant =
     irrelevant || proposition_domain e ctx domain_sort domain_value
   in
-  let binder = { name = "_"; visibility; irrelevant; erased; tactic = None } in
+  let binder = { (Core.explicit "_") with visibility; irrelevant; erased } in
   (* An unnamed argument cannot be used in the codomain, not even by
      instance search: Agda checks a non-dependent function type without
      its domain in the context. *)
@@ -874,6 +884,7 @@ and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
     Context.bind ~accessible:false e.core ctx "" binder domain_value
   in
   let codomain_term, codomain_sort = check_type e inner codomain in
+  let binder = function_binder e binder domain_sort codomain_sort in
   ( Pi (binder, domain_term, codomain_term),
     function_sort e ctx expr.first domain_sort codomain_sort )
 
@@ -995,7 +1006,9 @@ and pi_type ?(shared = None) e ctx names body =
         | Some { Parse.form = Parse.Named (label, _); _ } -> (text e label, None)
         | _ -> (spelling, pattern)
       in
-      let binder = { name = label; visibility; irrelevant; erased; tactic } in
+      let binder =
+        { (Core.explicit label) with visibility; irrelevant; erased; tactic }
+      in
       refuse_tactic_binder e name binder;
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
@@ -1019,6 +1032,7 @@ and pi_type ?(shared = None) e ctx names body =
                 expect_meta_type ~binder:true e ctx name domain (VSort sort);
                 sort)
       in
+      let binder = function_binder e binder domain_sort codomain_sort in
       ( Pi (binder, domain_term, codomain_term),
         function_sort e ctx name domain_sort codomain_sort )
 
@@ -1272,7 +1286,7 @@ and infer_lambda ?(shared = None) e ctx token names body =
       in
       Sizes.require_inhabited_domain e ctx token domain;
       let binder =
-        { name = spelling; visibility; irrelevant; erased; tactic = None }
+        { (Core.explicit spelling) with visibility; irrelevant; erased }
       in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain

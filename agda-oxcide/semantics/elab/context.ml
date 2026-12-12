@@ -58,18 +58,17 @@ let with_names ctx names =
     in
     { ctx with names; name_indices }
 
-(* A context keeps no tactic: a binder's tactic is scoped by the function type
-   it came from, not by the context, and Agda runs tactics only for omitted
-   arguments of applications. *)
-let without_tactic (binder : binder) =
-  match binder.tactic with
-  | None -> binder
-  | Some _ -> { binder with tactic = None }
+(* Reclosing the context can change the codomain. Drop its level and the
+   tactic, which only runs for omitted arguments of the original Pi. *)
+let context_binder (binder : binder) =
+  match (binder.tactic, binder.transport_levels) with
+  | None, Unknown_levels -> binder
+  | _ -> { binder with tactic = None; transport_levels = Unknown_levels }
 
 (* A variable: the new slot evaluates to itself. An inaccessible slot keeps
    its de Bruijn position but is excluded from the scope of new metavariables. *)
 let bind ?(accessible = true) core ctx name binder type_ =
-  let binder = without_tactic binder in
+  let binder = context_binder binder in
   {
     level = ctx.level + 1;
     env = VRigid (ctx.level, []) :: ctx.env;
@@ -83,7 +82,7 @@ let bind ?(accessible = true) core ctx name binder type_ =
 
 (* A definition: the new slot evaluates to [value]. *)
 let define core ctx name binder type_ value =
-  let binder = without_tactic binder in
+  let binder = context_binder binder in
   {
     level = ctx.level + 1;
     env = value :: ctx.env;

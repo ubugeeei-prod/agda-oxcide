@@ -64,6 +64,7 @@ let rec bind_generalized e ctx bound index =
               irrelevant = false;
               erased = false;
               tactic = None;
+              transport_levels = Unknown_levels;
             }
             (VDef (Core.level_type, [])))
         ctx own
@@ -101,6 +102,7 @@ let rec bind_generalized e ctx bound index =
         irrelevant = false;
         erased = false;
         tactic = None;
+        transport_levels = Unknown_levels;
       }
     in
     let bind_variable ctx type_ =
@@ -180,6 +182,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
               irrelevant = binding.irrelevant;
               erased = Option.is_some binding.erasure;
               tactic = None;
+              transport_levels = Unknown_levels;
             }
             type_
         in

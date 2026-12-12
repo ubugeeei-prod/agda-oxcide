@@ -472,3 +472,9 @@ decrease. [Raw milliseconds](eta2_ms.csv)
 The 2,099-definition control took a median 394.03 ms at e26ac7bd
 and 393.74 ms with unnamed variable dependencies, a 0.1% decrease.
 [Raw milliseconds](gvars_ms.csv)
+
+## Closed function transport levels
+
+The 195-definition Cubical HLevels control took a median 230.33 ms
+at 69e58a00 and 231.87 ms with closed component levels on Pi binders,
+a 0.7% increase. [Raw milliseconds](pilevel_ms.csv)
