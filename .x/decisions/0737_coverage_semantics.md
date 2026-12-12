@@ -32,3 +32,11 @@ Check the error reported for an absent rule, global or field, and for a
 global of the wrong kind. Extend the comparison matrices for literals,
 special sorts, erased binders and tactic-only references. The native term
 suite passed all 25 cases.
+
+## Postponed family equations
+
+Give a metavariable both a record and a variable repeated in that record.
+Check that inversion can still use an independent parameter, cannot use the
+duplicated variable, and restores the depth budget in both cases. Also
+exercise overlapping and out-of-range projections inside the record. The
+native unification suite passed all 120 cases.

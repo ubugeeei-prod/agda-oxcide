@@ -414,10 +414,10 @@ let () =
   it "should choose the explicit field for a postponed result family" (fun () ->
       let record = variable 0 in
       let field = VRigid (0, [ EProj (0, 100) ]) in
-      let run domain =
+      let run ?(extra = []) domain =
         let st = create () in
         let meta = fresh_meta st in
-        let left = VFlex (meta, [ EApp field; EApp record ]) in
+        let left = VFlex (meta, (EApp field :: extra) @ [ EApp record ]) in
         let right =
           VPi
             ( explicit "_",
@@ -438,7 +438,31 @@ let () =
       assert_eq ~expected:true (Unify.convertible st 1 left right);
       let st, meta, _, _ = run record in
       assert_eq ~expected:false (Unify.try_stuck_family st);
+      assert_eq ~expected:false (meta_solved st meta);
+      let st, meta, _, _ = run ~extra:[ EApp set_value ] field in
+      assert_eq ~expected:false (Unify.try_stuck_family st);
       assert_eq ~expected:false (meta_solved st meta));
+  it "should exclude duplicated record fields from a postponed family solution"
+    (fun () ->
+      (* In ?F x z (x , y), only z has a unique parameter outside the pair. *)
+      let x = variable 0 and y = variable 1 and z = variable 2 in
+      let check argument expected =
+        let st = create () in
+        let constructor, _, _ = pair st ~irrelevant:false in
+        let carrier = datatype_family st in
+        let meta = fresh_meta st in
+        let record = VCon (constructor, [ y; x ]) in
+        let family = VFlex (meta, [ EApp record; EApp z; EApp x ]) in
+        let result = VDef (carrier, [ EApp z; EApp argument ]) in
+        Unify.equate st 3 family result;
+        assert_eq ~expected:false (meta_solved st meta);
+        assert_eq ~expected (Unify.try_stuck_family st);
+        assert_eq ~expected (meta_solved st meta);
+        assert_eq ~expected (Unify.convertible st 3 family result);
+        assert_eq ~expected:0 (depth st)
+      in
+      check z true;
+      check x false);
   it "should invert an eta record constructor of variables in a family"
     (fun () ->
       (* Agda 2.8.0's [inverseSubst] maps the fields of [?F (x , y) z] to
@@ -496,6 +520,15 @@ let () =
       and nested = VRigid (0, [ EProj (1, 101); EProj (0, 100) ]) in
       assert_eq ~expected:(false, false) (solve [ first; first ] first);
       assert_eq ~expected:(false, false) (solve [ nested; nested ] nested);
+      assert_eq ~expected:(false, false) (solve [ nested; first ] nested);
+      List.iter
+        (fun field ->
+          assert_eq ~expected:(false, false) (solve [ field; variable 1 ] field))
+        [
+          VRigid (0, [ EProj (4096, 100) ]);
+          VRigid (0, [ EProj (4096, 101); EProj (0, 100) ]);
+          VRigid (0, [ EProj (0, 101); EProj (4096, 100) ]);
+        ];
       (* A field index must fit the code of its position. *)
       assert_eq ~expected:(false, false)
         (solve
