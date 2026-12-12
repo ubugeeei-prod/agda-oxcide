@@ -19,6 +19,20 @@ let () =
     |> List.filter (fun line -> line <> "")
     |> List.map (fun line -> Array.of_list (String.split_on_char ',' line))
   in
+  it "should record checked family reductions and native confirmations"
+    (fun () ->
+      match rows (invoke [ "jit-trial"; "native"; "2" ]) with
+      | [ row ] ->
+          equal_int ~expected:7 (Array.length row);
+          equal_string ~expected:"native" row.(0);
+          equal_int ~expected:2 (int_of_string row.(1));
+          require
+            (int_of_string row.(5) >= 512
+            && int_of_string row.(6)
+               > 0
+               = Option.is_some (Word_select.compile ~if_false:0 ~if_true:1))
+            "missing type-family evidence"
+      | _ -> fail "expected one trial row");
   let number row column = float_of_string row.(column) in
   let integer row column = int_of_string row.(column) in
   let samples text ~iterations ~runs ~workloads inspect =

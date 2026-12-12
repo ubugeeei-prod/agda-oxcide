@@ -7,6 +7,7 @@ let agda_suite () = agda_workloads () @ Solve.workloads ()
 let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
    [OPTIONS]\n\
+  \       performance jit-trial WORKLOAD ITERATIONS\n\
   \       performance dashboard VERIFICATION COMPATIBILITY SERIAL OUTPUT\n\
   \       performance bench-lsp AGX [WORKLOAD] [OPTIONS]\n\
   \       performance corpus AGX [OPTIONS]"
@@ -128,10 +129,210 @@ let parse_and_run mode =
   | Profile ->
       run_profile ~iterations:!iterations ~sampling_rate:!sampling_rate !name
 
+(* The compared runs share source, encoded outputs and step budgets. *)
+let jit_trial workload iterations =
+  let header =
+    "module trial where\n\
+     open import Agda.Builtin.Bool\n\
+     open import Agda.Builtin.Nat\n"
+  in
+  let family =
+    "F : Bool → Set\n\
+     F false = Nat\n\
+     F true = Bool\n\
+     main : (b : Bool) → F b\n\
+     main false = 42\n\
+     main true = false\n"
+  in
+  let uses =
+    String.concat ""
+      (List.init 512 (fun i ->
+           Printf.sprintf "v%d : F %s\nv%d = %s\n" i
+             (if i mod 2 = 0 then "false" else "true")
+             i
+             (if i mod 2 = 0 then "42" else "true")))
+  in
+  let source body = Source.of_string (header ^ body) in
+  let check mode source =
+    match Check.run ~path:"trial.agda" ~eval_mode:mode source with
+    | Ok c -> c
+    | Error d -> failwith d.message
+  in
+  let entry checked = Check.Hir.global_count checked - 1 in
+  let expected = function true -> Jit.Bool false | false -> Jit.Nat 42 in
+  let measured_hits = ref (0, 0) in
+  let latest = ref None in
+  let operation =
+    match workload with
+    | "multiply" | "selector" | "chain" ->
+        let body, expected =
+          match workload with
+          | "multiply" -> ("main : Nat\nmain = 6 * 7\n", Jit.Nat 42)
+          | "selector" ->
+              ( "f : Bool → Bool → Bool\n\
+                 f false x = x\n\
+                 f true x = false\n\
+                 main : Bool\n\
+                 main = f false true\n",
+                Jit.Bool true )
+          | _ ->
+              ( "a0 : Nat\na0 = 1\n"
+                ^ String.concat ""
+                    (List.init 254 (fun i ->
+                         Printf.sprintf "a%d : Nat\na%d = a%d\n" (i + 1) (i + 1)
+                           i))
+                ^ "main : Nat\nmain = a254\n",
+                Jit.Nat 1 )
+        in
+        let checked = check Core.Reference (source body) in
+        let entry = entry checked in
+        fun _ ->
+          if Jit.run (Sys.opaque_identity checked) ~entry <> Ok expected then
+            failwith "closed result"
+    | "prepare" | "reuse" | "interpret" | "lookup" | "known" ->
+        let checked = check Core.Reference (source family) in
+        let entry = entry checked in
+        let prepare session = Result.get_ok (Jit.prepare session ~entry) in
+        let session = Jit.session checked in
+        let code = prepare session in
+        let residual =
+          Result.get_ok (Jit.specialize checked ~entry ~argument:None)
+        in
+        let run =
+          match workload with
+          | "prepare" -> fun b -> Jit.call (prepare (Jit.session checked)) b
+          | "lookup" -> fun b -> Jit.call (prepare session) b
+          | "known" ->
+              fun b ->
+                Jit.interpret
+                  (Result.get_ok
+                     (Jit.specialize checked ~entry ~argument:(Some b)))
+                  b
+          | "interpret" -> Jit.interpret residual
+          | _ -> Jit.call code
+        in
+        fun i ->
+          let b = i land 1 = 1 in
+          if run b <> expected b then failwith "indexed result"
+    | "vector-prepare" | "vector-reuse" | "vector-tail" ->
+        let body =
+          {|data Vec (A : Set) : Nat → Set where
+  nil : Vec A zero
+  cons : {n : Nat} → A → Vec A n → Vec A (suc n)
+main : {n : Nat} → Bool → Vec Nat (suc n) → Nat
+main false _ = zero
+main true (cons x _) = x
+|}
+        in
+        let checked = check Core.Reference (source body) in
+        let entry = entry checked in
+        let vector = Option.get (Jit.nonempty_vector [: 7 :]) in
+        let long =
+          Option.get (Jit.nonempty_vector (Iarray.init 4096 (fun _ -> 7)))
+        in
+        let session = Jit.session checked in
+        let prepare session vector =
+          Result.get_ok (Jit.prepare ~vector session ~entry)
+        in
+        let code = prepare session vector in
+        fun i ->
+          let b = i land 1 = 1 in
+          let program =
+            match workload with
+            | "vector-prepare" -> prepare (Jit.session checked) vector
+            | "vector-tail" -> prepare session (if b then long else vector)
+            | _ -> code
+          in
+          if Jit.call program b <> Jit.Nat (if b then 7 else 0) then
+            failwith "vector projection"
+    | "head-reference" | "head-cached" | "head-native" -> (
+        let mode =
+          match workload with
+          | "head-native" -> Core.Native
+          | "head-cached" -> Core.Cached
+          | _ -> Core.Reference
+        in
+        let session = Elab.session ~eval_mode:mode () in
+        let core = session.core in
+        let syntax =
+          Result.get_ok (Result.bind (Check.scan (source family)) Check.parse)
+        in
+        let load name =
+          match Library.find name with
+          | None -> Elab.Missing
+          | Some bytes ->
+              Elab.Loaded
+                ("<builtin>/" ^ name, Source.of_string bytes, Elab.No_library)
+        in
+        ignore (Elab.check session ~path:"trial.agda" ~load syntax);
+        let global name =
+          let rec find i =
+            if i < 0 then failwith name
+            else if core.globals.(i).name = name then i
+            else find (i - 1)
+          in
+          find (core.global_count - 1)
+        in
+        let fn = Core.Def (global "trial.F") in
+        let no = Core.App (fn, Core.Con core.bool_false)
+        and yes = Core.App (fn, Core.Con core.bool_true) in
+        let nat = global "Agda.Builtin.Nat.Nat"
+        and bool = global "Agda.Builtin.Bool.Bool" in
+        fun i ->
+          let term, expected =
+            if i land 1 = 0 then (no, nat) else (yes, bool)
+          in
+          match Core.eval core [] term with
+          | Core.VDef (id, []) when id = expected -> ()
+          | _ -> failwith "type head")
+    | "reference" | "cached" | "native" ->
+        let mode =
+          match workload with
+          | "native" -> Core.Native
+          | "cached" -> Core.Cached
+          | _ -> Core.Reference
+        in
+        let original = source (family ^ uses) in
+        let edited = source (family ^ uses ^ "edit : F true\nedit = false\n") in
+        let expected s =
+          let c = check Core.Reference s in
+          (Check.declarations c, Check.remaining_steps c)
+        in
+        let original_counts = expected original
+        and edited_counts = expected edited in
+        fun i ->
+          let s, counts =
+            if i land 1 = 0 then (original, original_counts)
+            else (edited, edited_counts)
+          in
+          let c = check mode s in
+          latest := Some c;
+          if counts <> (Check.declarations c, Check.remaining_steps c) then
+            failwith "checking result";
+          measured_hits := Check.eval_hits c
+    | _ -> raise (Arg.Bad "unknown JIT trial")
+  in
+  operation 0;
+  Gc.full_major ();
+  let measured =
+    Bench.measure ~iterations (fun count ->
+        for i = 1 to count do
+          operation i
+        done)
+  in
+  Gc.full_major ();
+  let live_words = (Gc.stat ()).live_words in
+  ignore (Sys.opaque_identity (operation, latest));
+  let hits, native = !measured_hits in
+  Printf.printf "%s,%d,%Ld,%.0f,%d,%d,%d\n" workload iterations measured.wall_ns
+    measured.allocated_bytes live_words hits native
+
 let () =
   try
     match Array.to_list Sys.argv with
     | [ _; "--help" ] -> print_endline usage
+    | [ _; "jit-trial"; workload; iterations ] ->
+        jit_trial workload (positive "iterations" (int_of_string iterations))
     | [ _; "list" ] ->
         List.iter
           (fun workload -> print_endline workload.Workloads.name)

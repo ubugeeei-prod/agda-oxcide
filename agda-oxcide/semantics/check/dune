@@ -17,7 +17,7 @@
 (test
  (name check_test)
  (modules check_test)
- (libraries agx-semantics.check agx-semantics.core agx-test)
+ (libraries agx-semantics.check agx-semantics.core agx-word-select agx-test)
  (deps
   ../../../.x/fixtures/owned/abstracted_fields.agda
   ../../../.x/fixtures/owned/builtin_modules.agda

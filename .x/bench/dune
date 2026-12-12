@@ -94,6 +94,13 @@
   agx-dev.stages
   agx-dev.measure
   agx-dev.solve
+  agx-bench
+  agx-jit
+  agx-semantics.check
+  agx-semantics.core
+  agx-semantics.elab
+  agx-semantics.library
+  agx-text-source
   agx-dev.dashboard
   agx-dev.corpus
   agx-dev.lsp_io
@@ -134,7 +141,7 @@
 (test
  (name bench_test)
  (modules bench_test)
- (libraries agx-exec agx-test)
+ (libraries agx-exec agx-test agx-word-select)
  (action
   (run %{test} ./%{exe:bench.exe})))
 

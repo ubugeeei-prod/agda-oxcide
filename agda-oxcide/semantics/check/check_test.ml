@@ -36,7 +36,9 @@ let () =
           let hits, native = Check.eval_hits checked in
           require (hits >= 32) "family reductions did not reach the cache";
           require
-            (native > 0 = (mode = Core.Native))
+            (native > 0
+            = (mode = Core.Native
+              && Option.is_some (Word_select.compile ~if_false:0 ~if_true:1)))
             "unexpected native reduction count";
           Test.assert_eq
             ~expected:
