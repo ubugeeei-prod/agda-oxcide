@@ -436,3 +436,9 @@ and 392.39 ms with pattern lambda quantities, a 0.9% increase.
 The 2,099-definition control took a median 394.30 ms at 49e70f83
 and 393.86 ms with the slot guard, a 0.1% decrease.
 [Raw milliseconds](qfix_ms.csv)
+
+## Ignored lambda attributes
+
+The 2,099-definition control took a median 395.71 ms at 2b718d76
+and 394.85 ms with ignored attribute diagnostics, a 0.2% decrease.
+[Raw milliseconds](attrs_ms.csv)

@@ -19,6 +19,16 @@ let () =
     | Error diagnostic -> Error diagnostic.message
   in
 
+  it "should warn once for repeated quantities on a pattern lambda" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      assert_eq ~expected:(Ok [ "[MultipleAttributes]" ])
+        (warnings ~options "@0 f : Set → Set\nf = λ @0 @erased @0 { A → A }\n"));
+  it "should ignore each quantity on an explicit absurd lambda" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let body = "data E : Set where\nf : E → E\nf = λ @0 @0 ()\n" in
+      assert_eq
+        ~expected:(Ok [ "[UnsupportedAttribute]"; "[UnsupportedAttribute]" ])
+        (warnings ~options body));
   it "should report empty blocks and where blocks" (fun () ->
       assert_eq
         ~expected:

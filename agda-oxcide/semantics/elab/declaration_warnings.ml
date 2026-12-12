@@ -562,6 +562,14 @@ and expression e ~where (expr : Parse.expr) =
       ()
 
 let check e (file : Parse.t) =
+  List.iter
+    (function
+      | Parse.Repeated_erasure token ->
+          warn e token MultipleAttributes
+            "Multiple erasure attributes (ignored)."
+      | Parse.Absurd_attribute token ->
+          warn e token UnsupportedAttribute "Attributes are not supported here.")
+    file.ignored_attributes;
   let where = { block = `None; opaque = false } in
   Option.iter
     (fun (_, params) ->

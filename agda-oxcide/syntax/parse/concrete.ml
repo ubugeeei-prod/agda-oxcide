@@ -232,6 +232,8 @@ and rename_fixity = {
   token : int;
 }
 
+type ignored_attribute = Repeated_erasure of int | Absurd_attribute of int
+
 type t = {
   tokens : Lex.t;
   preamble : declaration list;
@@ -239,6 +241,7 @@ type t = {
   declarations : declaration list;
   has_imports_or_pragmas : bool;
   first_erasure : int option;
+  ignored_attributes : ignored_attribute list;
 }
 
 type diagnostic = { token : int; message : string }

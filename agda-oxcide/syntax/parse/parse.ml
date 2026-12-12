@@ -668,6 +668,7 @@ let parse ?max_depth ?max_nodes tokens =
         declarations = body;
         has_imports_or_pragmas = cursor.has_imports_or_pragmas;
         first_erasure = cursor.first_erasure;
+        ignored_attributes = List.rev cursor.ignored_attributes;
       })
     else
       let body =
@@ -680,6 +681,7 @@ let parse ?max_depth ?max_nodes tokens =
         declarations = leading @ body;
         has_imports_or_pragmas = cursor.has_imports_or_pragmas;
         first_erasure = cursor.first_erasure;
+        ignored_attributes = List.rev cursor.ignored_attributes;
       }
   in
   if cursor.position < cursor.count then

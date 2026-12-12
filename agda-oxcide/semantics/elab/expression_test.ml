@@ -52,6 +52,8 @@ same n p = 0
       accepts ~options
         "use : @0 (ℕ → ℕ) → ℕ\nuse _ = 0\nx : ℕ\nx = use (λ @0 { n → n })\n";
       rejects ~options definition "[LambdaIsErased]";
+      rejects ~options "f : ℕ → ℕ\nf = λ @0 @0 { n → n }\n" "[LambdaIsErased]";
+      rejects "f : ⊥ → ℕ\nf = λ @0 ()\n" "[AttributeKindNotEnabled]";
       rejects ~options "f : ℕ → ℕ\nf = λ @erased where\n  n → 0\n"
         "[LambdaIsErased]";
       rejects ~options "@0 f : ℕ → ℕ\nf = λ @0 { n → true }\n" "Bool !=< Nat";

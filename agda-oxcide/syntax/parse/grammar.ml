@@ -652,7 +652,23 @@ and lambda_clause cursor ~closing =
 and lambda cursor =
   let first = take cursor in
   let erasure = optional_erasure cursor in
+  (* On an absurd lambda every attribute is ignored. A lambda with
+     clauses keeps the first one and warns once for the rest. *)
+  let rec more reversed =
+    match optional_erasure cursor with
+    | Some quantity -> more (quantity.at :: reversed)
+    | None -> List.rev reversed
+  in
+  let extras = if erasure = None then [] else more [] in
+  let repeated () =
+    match extras with
+    | [] -> ()
+    | token :: _ ->
+        cursor.ignored_attributes <-
+          Repeated_erasure token :: cursor.ignored_attributes
+  in
   if kind cursor = Lex.Left_brace && extended_lambda_follows cursor then (
+    repeated ();
     ignore (take cursor);
     let clauses = ref [ lambda_clause cursor ~closing:Lex.Right_brace ] in
     while accept cursor Lex.Semicolon do
@@ -661,18 +677,27 @@ and lambda cursor =
     expect cursor Lex.Right_brace;
     node cursor first (Ext_lambda (erasure, List.rev !clauses)))
   else if accept_keyword cursor "where" then (
+    repeated ();
     let clauses = block cursor (lambda_clause ~closing:Lex.End) in
     if clauses = [] then fail cursor "expected lambda clauses";
     node cursor first (Ext_lambda (erasure, clauses)))
-  else if erasure <> None then
-    fail cursor "an erased pattern-matching lambda needs clauses"
   else if
     kind cursor = Lex.Left_paren
     && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
   then (
+    Option.iter
+      (fun quantity ->
+        List.iter
+          (fun token ->
+            cursor.ignored_attributes <-
+              Absurd_attribute token :: cursor.ignored_attributes)
+          (quantity.at :: extras))
+      erasure;
     ignore (take cursor);
     ignore (take cursor);
     node cursor first (Absurd_lambda Explicit))
+  else if erasure <> None then
+    fail cursor "an erased pattern-matching lambda needs clauses"
   else if
     kind cursor = Lex.Left_brace
     && raw_kind cursor (cursor.position + 1) = Lex.Right_brace

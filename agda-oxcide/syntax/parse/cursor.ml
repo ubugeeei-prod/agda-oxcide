@@ -46,6 +46,7 @@ type cursor = {
   mutable depth : int;
   mutable has_imports_or_pragmas : bool;
   mutable first_erasure : int option;
+  mutable ignored_attributes : Concrete.ignored_attribute list;
   max_nodes : int;
   max_depth : int;
   mutable declaration : cursor -> Concrete.declaration;
@@ -241,6 +242,7 @@ let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
     depth = 0;
     has_imports_or_pragmas = false;
     first_erasure = None;
+    ignored_attributes = [];
     max_nodes;
     max_depth;
     declaration = (fun _ -> raise Concrete.Resource_exhausted);
