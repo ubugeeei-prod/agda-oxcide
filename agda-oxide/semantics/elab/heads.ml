@@ -954,6 +954,10 @@ let check_application ~check ~apply e ctx token term type_
     | Mixfix.Leaf atom -> written_function atom || clauses atom
     | _ -> false
   in
+  let has_clauses = function
+    | { arg_tree = Mixfix.Leaf atom; arg_checker = None; _ } -> clauses atom
+    | _ -> false
+  in
   let function_result =
     match expected with
     | VPi ({ visibility = Explicit; _ }, _, _) -> true
@@ -1125,13 +1129,29 @@ let check_application ~check ~apply e ctx token term type_
     | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Instance
            && binder.irrelevant
-           && match arguments with [] -> true | _ -> absurd_later arguments ->
+           &&
+           match arguments with
+           | [] -> true
+           | argument :: _ -> has_clauses argument || absurd_later arguments ->
         let evidence = Instances.irrelevant_evidence e ctx token in
         plan term applied_family defer_functions
           (Core.instantiate e.core closure
              (eval e ctx (App (Def Core.erased, evidence))))
           arguments
           (Erased_instance (token, binder, domain, evidence) :: operands)
+    | ( VPi (binder, domain, closure),
+        ({ arg_visibility = Explicit; _ } as argument) :: _ )
+      when binder.visibility = Instance
+           && (not binder.irrelevant) && has_clauses argument ->
+        (* The result can determine the family matched by a later lambda
+           pattern. Keep planning after inserting the instance, so the
+           lambda sees that family before it splits on a constructor. *)
+        let term, next =
+          insert_instance e ctx
+            (tree_token e argument.arg_tree)
+            (build term operands) binder domain closure
+        in
+        plan term applied_family defer_functions next arguments []
     | ((VPi _ | VFlex _) as result), [] ->
         (* A metavariable can become a function with hidden arguments when
            its inputs are checked, as with [proj₁ p] for a pair of

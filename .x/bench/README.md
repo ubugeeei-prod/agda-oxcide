@@ -822,6 +822,11 @@ measure record construction from a module applied to a copattern lambda.
 [Paired CLI checks](history/2026_12_12_instance_block_opens/README.md)
 measure registration of both postulates and definitions in source order.
 
+## Pattern lambdas following omitted instances
+
+[Paired CLI checks](history/2026_12_12_instance_pattern_arguments/README.md)
+measure an omitted instance followed by a two-clause pattern lambda.
+
 ## JSON rendering
 
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)

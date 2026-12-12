@@ -747,6 +747,53 @@ postulate
       rejects
         (tree ^ "postulate bad : (u : Tree _) → Any (λ{ (wrap x) → x ≡ x }) u\n")
         "unsolved");
+  it "should infer a later pattern domain through an omitted instance"
+    (fun () ->
+      let source =
+        {|
+data Option (A : Set) : Set where
+  none : Option A
+  some : A → Option A
+record Walk (T : Set → Set) : Set₁ where
+  field run : {A : Set} → (A → ℕ) → T A → ℕ
+record Class (T : Set → Set) : Set where
+  field value : ℕ
+|}
+      in
+      let evidence =
+        "instance\n  c : Class Option\n  c = record { value = 0 }\n"
+      in
+      let build binder =
+        "build : {T : Set → Set} → " ^ binder
+        ^ " → ({A : Set} → (A → ℕ) → T A → ℕ) → Walk T\n\
+           build walk = record { run = walk }\n"
+      in
+      let example =
+        {|
+example : Walk Option
+example = build λ where
+  f none → 0
+  f (some x) → f x
+proof : Walk.run example suc (some 1) ≡ 2
+proof = refl
+|}
+      in
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      List.iter
+        (fun binder ->
+          accepts ~options (source ^ evidence ^ build binder ^ example);
+          rejects ~options
+            (source ^ build binder ^ example)
+            "No instance of type Class Option")
+        [ "⦃ Class T ⦄"; ".⦃ Class T ⦄"; "⦃ @0 d : Class T ⦄" ];
+      let prefix = source ^ evidence ^ build "⦃ Class T ⦄" in
+      rejects
+        (prefix ^ "bad : Walk Option\nbad = build λ where\n  f none → 0\n")
+        "incomplete pattern matching";
+      rejects
+        (prefix ^ "instance\n  d : Class Option\n  d = record { value = 1 }\n"
+       ^ example)
+        "Resolve instance argument of type Class Option");
   it "should postpone a pattern lambda until its argument type is known"
     (fun () ->
       let any =
