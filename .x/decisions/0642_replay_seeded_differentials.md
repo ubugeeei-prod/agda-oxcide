@@ -57,3 +57,11 @@ deadline compared 1,680 cases across 21 generators. The checkers agreed
 on 1,676 cases, with zero wrong acceptances. The three refusals were one
 unreachable clause and two constructor-headed rewrite rules. Agda timed
 out on the remaining rewrite case while agx exhausted its checking budget.
+
+At `001eb535`, a fresh run of coverage and rewriting used seeds `492107`
+and `492109`, 80 cases per generator per seed, with a 12-second oracle
+deadline. All 160 coverage cases agreed, including the earlier unreachable
+clause refusal. Of the 160 rewriting cases, 152 agreed, six constructor
+rewrite rules were refused by agx and accepted by Agda, and two comparisons
+were undecided because Agda timed out while agx exhausted its work budget.
+There were zero wrong acceptances in this sample.

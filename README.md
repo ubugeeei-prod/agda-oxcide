@@ -54,8 +54,8 @@ agda2hs.
 [Run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
 
-Native test coverage at `42bd609`: 96.11% of lines and 90.53% of branch
-outcomes. [Run](.x/bench/history/2026_12_12_branch_coverage_42bd6091/README.md)
+The native test run at `2eac6610` reached 96.46% of lines and 91.14% of
+branch outcomes. [Run](.x/bench/history/2026_12_12_branch_coverage_2eac6610/README.md)
 
 Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 
@@ -70,6 +70,10 @@ Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 Release builds at `dd5fbe1` retire 23–33% fewer instructions than at `4cb7856`
 on six checks with equal outcomes, but a serial 12-module check peaks 63% higher.
 [Comparison](.x/bench/history/2026_12_11_session_performance_dd5fbe1/README.md)
+
+For a 265 KB document with a long ASCII comment, the median LSP full edit
+and outline request fell from 3.19 ms to 1.55 ms with identical replies.
+[Comparison](.x/bench/history/2026_12_12_text_index_construction/README.md)
 
 Conditions, samples, and more workloads are in the
 [benchmark history](.x/bench/README.md).
