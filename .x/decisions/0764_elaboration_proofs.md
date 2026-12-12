@@ -17,3 +17,21 @@ booleans at the same payload.
 Agda 2.8.0 and agx check these results under `--safe --without-K`. They
 concern the equality rule. Finding a witness during elaboration remains
 a separate obligation.
+
+## Field positions
+
+[0759](0759_irrelevant_field_positions.md) places an erased field next
+to a payload and a forced index. `FieldPositions` in `elab/indices.agda`
+numbers the slots in solver input order. A pair of erased operands takes
+one slot. A convertible pair is kept unless its slot is certified.
+Other pairs stay pending even at a certified slot.
+
+`preserved` and `complete` prove that old equations and every required
+slot survive. `source` accounts for every output slot by one of those
+origins. `order` proves that the selected slots are prepended in reverse
+order with the previous suffix intact. `MixedFields` checks both the
+convertible and unresolved index at the offset from 0759.
+
+Agda 2.8.0 and agx check arbitrary masks and starting positions. The
+classification of operand pairs, mask certification and conversion
+are inputs to these proofs.
