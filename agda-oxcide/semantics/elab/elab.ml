@@ -69,9 +69,9 @@ let primitive_module () =
     (global_entity Core.level_max 0 0)
     { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
-let session ?max_steps ?max_depth ?(safe = false) () =
+let session ?eval_mode ?max_steps ?max_depth ?(safe = false) () =
   {
-    core = Core.create ?max_steps ?max_depth ();
+    core = Core.create ?eval_mode ?max_steps ?max_depth ();
     default_options = (if safe then Options.safe_defaults else Options.default);
     primitives = primitive_module ();
     modules = Hashtbl.create 64;
@@ -268,7 +268,20 @@ end = struct
       with Failure _ | Invalid_argument _ | Out_of_memory | Stack_overflow ->
         None
 
-  let encode state limit finish =
+  let encode (state : session) limit finish =
+    let state =
+      match state.core.families with
+      | None -> state
+      | Some _ ->
+          {
+            state with
+            core =
+              {
+                state.core with
+                families = Core.fresh_families state.core.families;
+              };
+          }
+    in
     let buffer = Bytes.create limit in
     (* Images stay in this process. Preserve sharing, with suspended
        computations refused by the closure-free encoder. *)

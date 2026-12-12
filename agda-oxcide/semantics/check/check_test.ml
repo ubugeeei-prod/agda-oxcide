@@ -5,6 +5,82 @@ let () =
   describe "check" @@ fun it ->
   let check text = Check.run (Source.of_string text) in
 
+  it
+    "should confirm native type-family reductions with reference fuel and \
+     diagnostics" (fun () ->
+      let header =
+        "open import Agda.Builtin.Bool\n\
+         open import Agda.Builtin.Nat\n\
+         F : Bool → Set\n\
+         F false = Nat\n\
+         F true = Bool\n"
+      in
+      let uses =
+        String.concat ""
+          (List.init 32 (fun i ->
+               Printf.sprintf "v%d : F %s\nv%d = %s\n" i
+                 (if i mod 2 = 0 then "false" else "true")
+                 i
+                 (if i mod 2 = 0 then "42" else "true")))
+      in
+      let run mode ?max_steps tail =
+        Check.run ~eval_mode:mode ?max_steps
+          (Source.of_string (header ^ uses ^ tail))
+      in
+      let reference = Result.get_ok (run Core.Reference "") in
+      let fuel = Check.remaining_steps reference in
+      List.iter
+        (fun mode ->
+          let checked = Result.get_ok (run mode "") in
+          equal_int ~expected:fuel (Check.remaining_steps checked);
+          let hits, native = Check.eval_hits checked in
+          require (hits >= 32) "family reductions did not reach the cache";
+          require
+            (native > 0 = (mode = Core.Native))
+            "unexpected native reduction count";
+          Test.assert_eq
+            ~expected:
+              (Result.get_error (run Core.Reference "bad : F true\nbad = 42\n"))
+            (Result.get_error (run mode "bad : F true\nbad = 42\n"));
+          let steps = 100_000_000 - fuel - 1 in
+          Test.assert_eq
+            ~expected:
+              (Result.get_error (run Core.Reference ~max_steps:steps ""))
+            (Result.get_error (run mode ~max_steps:steps "")))
+        [ Core.Cached; Core.Native ]);
+  it "should preserve open and opaque heads after earlier concrete reductions"
+    (fun () ->
+      let prefix =
+        "open import Agda.Builtin.Bool\n\
+         open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Equality\n\
+         F : Bool → Set\n\
+         F false = Nat\n\
+         F true = Bool\n"
+      in
+      let warm =
+        String.concat ""
+          (List.init 12 (fun i -> Printf.sprintf "a%d : F false\na%d = 3\n" i i))
+      in
+      List.iter
+        (fun tail ->
+          let source = Source.of_string (prefix ^ warm ^ tail) in
+          let error mode =
+            Result.get_error (Check.run ~eval_mode:mode source)
+          in
+          let reference = error Core.Reference in
+          List.iter
+            (fun mode -> Test.assert_eq ~expected:reference (error mode))
+            [ Core.Cached; Core.Native ])
+        [
+          "bad : (b : Bool) → F b ≡ Nat\nbad b = refl\n";
+          "opaque\n\
+          \  G : Bool → Set\n\
+          \  G false = Nat\n\
+          \  G true = Bool\n\
+           bad : G false ≡ Nat\n\
+           bad = refl\n";
+        ]);
   let fixture name =
     In_channel.with_open_bin
       ("../../../.x/fixtures/owned/" ^ name)

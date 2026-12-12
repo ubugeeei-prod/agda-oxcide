@@ -287,6 +287,66 @@ let path_constructor st = function
       Some (constructor, fields, point, x, y)
   | _ -> None
 
+(* Recognize the reduction of a closed Boolean constructor to a global type.
+   A cached leaf id is a one-step reduction witness. Check native candidates
+   against it before looking up the current global in this kernel state. *)
+let family_plan st cache id tree =
+  let slot = id land 15 in
+  match cache.slots.(slot) with
+  | Some plan when plan.tree == tree -> Some plan
+  | Some _ -> None
+  | None -> (
+      match (tree, st.globals.(id).type_) with
+      | ( Bind
+            (Split
+              {
+                slot = 0;
+                data;
+                branches =
+                  [: Some (0, Body (Def no)); Some (0, Body (Def yes)) :];
+                _;
+              }),
+          Pi (_, Def domain, Sort (Universe _)) )
+        when data = domain ->
+          let plan =
+            { tree; datatype = data; no; yes; calls = 0; native = None }
+          in
+          let saved = Some plan in
+          cache.slots.(slot) <- saved;
+          saved
+      | _ -> None)
+
+let family_target st cache id tree = function
+  | [ VCon (constructor, []) ]
+    when (not st.rewriting.constructor_heads)
+         && (constructor = st.bool_false || constructor = st.bool_true) -> (
+      match family_plan st cache id tree with
+      | Some plan -> (
+          let info = constructor_info st constructor in
+          if
+            info.datatype <> plan.datatype
+            || (info.ordinal <> 0 && info.ordinal <> 1)
+          then -1
+          else
+            let high = info.ordinal = 1 in
+            let target = if high then plan.yes else plan.no in
+            cache.hits <- cache.hits + 1;
+            if cache.mode = Native && plan.calls < 8 then (
+              plan.calls <- plan.calls + 1;
+              if plan.calls = 8 then
+                plan.native <-
+                  Word_select.compile ~if_false:plan.no ~if_true:plan.yes);
+            match plan.native with
+            | None -> target
+            | Some code ->
+                let proposed = Word_select.call code high in
+                if proposed = target then (
+                  cache.native_hits <- cache.native_hits + 1;
+                  proposed)
+                else -1)
+      | None -> -1)
+  | _ -> -1
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -386,7 +446,16 @@ and apply_definition st id definition arguments =
           | This value -> value
           | Null ->
               enter st;
-              let value = run st id tree [] 0 arguments arguments in
+              let value =
+                match st.families with
+                | None -> run st id tree [] 0 arguments arguments
+                | Some cache ->
+                    let target = family_target st cache id tree arguments in
+                    if target < 0 then run st id tree [] 0 arguments arguments
+                    else (
+                      tick st;
+                      global_value st target)
+              in
               st.depth <- st.depth - 1;
               value))
   | Primitive primitive -> (

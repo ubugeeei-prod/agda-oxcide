@@ -5,7 +5,7 @@
  (name term)
  (public_name agx-semantics.term)
  (modules term)
- (libraries agx-text-source)
+ (libraries agx-text-source agx-word-select)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -13,7 +13,12 @@
  (name eval)
  (public_name agx-semantics.eval)
  (modules eval)
- (libraries agx-semantics.term agx-text.unicode agx-text-utf8 agx-text-scan)
+ (libraries
+  agx-word-select
+  agx-semantics.term
+  agx-text.unicode
+  agx-text-utf8
+  agx-text-scan)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

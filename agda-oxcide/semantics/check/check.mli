@@ -57,6 +57,7 @@ type diagnostic = {
 }
 
 val run :
+  ?eval_mode:Core.eval_mode ->
   ?library:library ->
   ?max_bytes:int ->
   ?max_steps:int ->
@@ -72,6 +73,7 @@ val run :
     refused import reads produce [Import_error]. *)
 
 val from_syntax :
+  ?eval_mode:Core.eval_mode ->
   ?library:library ->
   ?max_steps:int ->
   ?safe:bool ->
@@ -84,7 +86,8 @@ val from_syntax :
 
 type import_cache : value mod contended portable
 
-val import_cache : ?safe:bool -> unit -> import_cache
+val import_cache :
+  ?eval_mode:Core.eval_mode -> ?safe:bool -> unit -> import_cache
 (** A bounded registry for one batch of source checks, with room for eight
     names. At capacity, a new name replaces the oldest one checked only once. *)
 
@@ -106,7 +109,8 @@ val from_syntax_cached :
 
 type serial_import_cache
 
-val serial_import_cache : ?safe:bool -> unit -> serial_import_cache
+val serial_import_cache :
+  ?eval_mode:Core.eval_mode -> ?safe:bool -> unit -> serial_import_cache
 (** An owned cache for one sequential batch, with room for eight keys and one
     large prefix. At capacity, a new demand can replace the oldest key seen only
     once. *)
@@ -157,3 +161,7 @@ val lexical_diagnostic : Lex.t -> diagnostic option
 
 val resource_diagnostic : string -> diagnostic
 (** A [Resource] failure that has no source position. *)
+
+val eval_hits : t -> int * int
+(** Cached family reductions and the subset whose native candidate was
+    confirmed. *)

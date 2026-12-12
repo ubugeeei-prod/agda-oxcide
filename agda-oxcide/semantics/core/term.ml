@@ -470,7 +470,37 @@ let no_faces =
     endpoints = { zero = -1; one = -1; min = -1; max = -1 };
   }
 
+(* An optional acceleration of a single checked shape of case-tree reduction.
+   Cache entries are private to a checking state and are discarded on a fork. *)
+type eval_mode = Reference | Cached | Native
+
+type family_plan = {
+  tree : tree;
+  datatype : int;
+  no : int;
+  yes : int;
+  mutable calls : int;
+  mutable native : Word_select.t option;
+}
+
+type family_cache = {
+  mode : eval_mode;
+  slots : family_plan option array;
+  mutable hits : int;
+  mutable native_hits : int;
+}
+
+let family_cache = function
+  | Reference -> None
+  | (Native | Cached) as mode ->
+      Some { mode; slots = Array.make 16 None; hits = 0; native_hits = 0 }
+
+let fresh_families = function
+  | None -> None
+  | Some cache -> family_cache cache.mode
+
 type t = {
+  families : family_cache option;
   mutable globals : global array;
   mutable global_count : int;
   max_globals : int;
@@ -582,12 +612,14 @@ let add_global st ~name ~type_ ~type_value definition =
 (* Upstream's default for [--inversion-max-depth]. *)
 let default_max_inversion_depth = 50
 
-let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
-    ?(max_globals = 4_000_000) ?(max_metas = 16_000_000) () =
+let create ?(eval_mode = Reference) ?(max_steps = 100_000_000)
+    ?(max_depth = 20_000) ?(max_globals = 4_000_000) ?(max_metas = 16_000_000)
+    () =
   if max_steps < 0 || max_depth < 0 || max_globals < 5 || max_metas < 0 then
     invalid_arg "Core.create: invalid resource limit";
   let st =
     {
+      families = family_cache eval_mode;
       globals = [||];
       global_count = 0;
       max_globals;
@@ -690,6 +722,7 @@ let fork st ~fuel =
     metas.(id) <- { solution; origin; birth; frozen; kept; irrelevant_goal }
   done;
   {
+    families = fresh_families st.families;
     globals;
     global_count = st.global_count;
     max_globals = st.max_globals;
