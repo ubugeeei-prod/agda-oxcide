@@ -1,4 +1,4 @@
-# Prove rules for transport, abstraction and generalization
+# Prove rules for transport, abstraction, generalization and record eta
 
 ## Function transport
 
@@ -56,3 +56,18 @@ Agda 2.8.0 and agx also check the concrete examples in `Unnamed`.
 `ordered` supplies the two inferred arguments before their owner and a
 later independent argument. `solved` supplies only the owner after the
 two arguments have been specialized.
+
+## Automatic record eta
+
+[0727](0727_guarded_record_eta.md) uses the positivity graph's loop
+label to infer eta for an inductive record. In `elab/positivity.agda`,
+`AutomaticEta.automatic-record` characterizes this test for a finite
+collection of recursive walks with no unused edges. It succeeds exactly
+when every walk has at least one guard and no violation of strict
+positivity. In particular an empty collection succeeds, and a second,
+unguarded path can prevent eta even if the first path is guarded.
+
+Agda 2.8.0 and agx check the result using the existing six occurrence
+labels and their semiring operations. Proving that graph closure computes
+the sum of all relevant walks is separate work. Explicit directives and
+coinductive records use separate rules.

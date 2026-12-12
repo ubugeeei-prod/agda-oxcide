@@ -1095,6 +1095,93 @@ module Semiring where
            (used-product es (∧-right (used e) _ h))
   ... | eq rewrite bad-product es (∧-right (used e) _ h) = eq
 
+  -- Decision 0727. For an inductive record with no explicit eta
+  -- directive, every recursive walk must go through a guard.
+  module AutomaticEta where
+    automatic : Occ → Bool
+    automatic Unused = true
+    automatic Guard-pos = true
+    automatic _ = false
+
+    -- Alternative walks are combined by conjunction. In particular
+    -- the empty collection of recursive walks permits automatic eta.
+    automatic-plus : ∀ a b → automatic (plus a b) ≡ (automatic a ∧ automatic b)
+    automatic-plus a b = ⇔ᵇ-sound _ _
+      (every₂-sound (λ a b → automatic (plus a b) ⇔ᵇ (automatic a ∧ automatic b)) tt a b)
+
+    automatic-sum : ∀ ws → automatic (sum ws) ≡ all automatic ws
+    automatic-sum [] = refl
+    automatic-sum (w ∷ ws) with automatic-plus w (sum ws)
+    ... | eq rewrite automatic-sum ws = eq
+
+    -- Within a single walk either part can supply the guard, but it
+    -- cannot rescue a violation of strict positivity.
+    automatic-times : ∀ a b → automatic (times a b) ≡
+      ((bad (times a b) ⇒ false) ∧ (automatic a ∨ᵇ automatic b))
+    automatic-times a b = ⇔ᵇ-sound _ _
+      (every₂-sound (λ a b → automatic (times a b) ⇔ᵇ
+        ((bad (times a b) ⇒ false) ∧ (automatic a ∨ᵇ automatic b))) tt a b)
+
+    combine : ∀ x y p q →
+      (((x ∨ᵇ y) ⇒ false) ∧ (p ∨ᵇ ((y ⇒ false) ∧ q))) ≡
+      (((x ∨ᵇ y) ⇒ false) ∧ (p ∨ᵇ q))
+    combine true y p q = refl
+    combine false true p q = refl
+    combine false false p q = refl
+
+    guard : Occ → Bool
+    guard Guard-pos = true
+    guard _ = false
+
+    used-guard : ∀ a → T (used a) → automatic a ≡ guard a
+    used-guard Mixed _ = refl
+    used-guard Just-neg _ = refl
+    used-guard Just-pos _ = refl
+    used-guard Strict-pos _ = refl
+    used-guard Guard-pos _ = refl
+
+    -- The graph omits Unused edges. Every other walk needs a guard.
+    automatic-product : ∀ es → T (all used es) →
+      automatic (product es) ≡ ((any bad es ⇒ false) ∧ any guard es)
+    automatic-product [] _ = refl
+    automatic-product (e ∷ es) h
+      rewrite automatic-times e (product es)
+            | bad-product (e ∷ es) h
+            | automatic-product es (∧-right (used e) _ h)
+            | used-guard e (∧-left (used e) _ h)
+      = combine (bad e) (any bad es) (guard e) (any guard es)
+
+    labels : List (List Occ) → List Occ
+    labels [] = []
+    labels (es ∷ ws) = product es ∷ labels ws
+
+    present : List (List Occ) → Bool
+    present [] = true
+    present (es ∷ ws) = all used es ∧ present ws
+
+    all-guarded : List (List Occ) → Bool
+    all-guarded [] = true
+    all-guarded (es ∷ ws) = ((any bad es ⇒ false) ∧ any guard es) ∧ all-guarded ws
+
+    automatic-record : ∀ ws → T (present ws) →
+      automatic (sum (labels ws)) ≡ all-guarded ws
+    automatic-record [] _ = refl
+    automatic-record (es ∷ ws) h
+      rewrite automatic-plus (product es) (sum (labels ws))
+            | automatic-product es (∧-left (all used es) _ h)
+            | automatic-record ws (∧-right (all used es) _ h)
+      = refl
+
+    -- An intervening datatype guards the mutual cycle. An alternative
+    -- route consisting only of record edges disables automatic eta.
+    guarded : automatic (product (Strict-pos ∷ Guard-pos ∷ [])) ≡ true
+    guarded = refl
+
+    unguarded-route : automatic (sum
+      (product (Strict-pos ∷ Guard-pos ∷ []) ∷
+       product (Strict-pos ∷ Strict-pos ∷ []) ∷ [])) ≡ false
+    unguarded-route = refl
+
   -- The three occurrences of the model above are a quotient: `Unused` is
   -- ∅, `StrictPos` and `GuardPos` are ⊕, and the bad occurrences are ⊖.
   collapse : Occ → Occurrence
