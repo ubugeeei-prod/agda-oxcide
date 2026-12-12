@@ -576,14 +576,14 @@ let matches_argument visibility name (argument : arg_pattern) =
   | None -> true
   | Some written -> String.equal name written
 
-(* An irrelevant constructor field is defined as the erased value rather
-   than bound, so it has no variable to split. *)
+(* A decomposed irrelevant field can carry evidence for unification, but
+   its erased alias is never a variable to split. *)
 let erased_field (p : problem) slot =
   (not (slot_bound p.ctx slot))
   && (slot_binder p.ctx slot).irrelevant
   &&
   match slot_value p.ctx slot with
-  | VDef (erased, []) -> erased = Core.erased
+  | VDef (erased, _) -> erased = Core.erased
   | _ -> false
 
 let empty_argument e (p : problem) =

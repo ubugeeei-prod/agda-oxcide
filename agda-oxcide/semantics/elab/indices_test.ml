@@ -14,6 +14,56 @@ suc-injective refl = refl
 deep : ∀ {m n} → suc (suc m) ≡ suc (suc n) → m ≡ n
 deep refl = refl
 |});
+  it "should omit only irrelevant fields from constructor equations" (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let data = "data R : Set where\n  mk : ℕ → .ℕ → R\n" in
+      accepts ~options
+        (data
+       ^ {|
+inj : {x y a b : ℕ} → mk x a ≡ mk y b → x ≡ y
+inj refl = refl
+|});
+      rejects ~options
+        (data
+       ^ {|
+bad : {x y a b : ℕ} → mk x a ≡ mk y b → a ≡ b
+bad refl = refl
+|})
+        "a ≡ a !=< a ≡ b";
+      rejects ~options
+        (data
+       ^ {|
+bad : {x a b : ℕ} → (p : mk x a ≡ mk x b) → p ≡ refl
+bad refl = refl
+|}
+        )
+        "cannot eliminate the reflexive equation x = x without K");
+  it "should keep constructor witnesses unavailable to relevant code" (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let data = "data R : Set where\n  mk : ℕ → .ℕ → R\nbad : R → ℕ\n" in
+      rejects ~options
+        (data ^ "bad (mk x a) = a\n")
+        "a is irrelevant, so it cannot be used in a relevant position";
+      rejects ~options
+        (data ^ "bad (mk x zero) = zero\nbad (mk x (suc a)) = zero\n")
+        "cannot match on");
+  it "should infer irrelevant witnesses from a constructor pattern" (fun () ->
+      accepts ~options:"{-# OPTIONS --safe --without-K #-}\n"
+        {|
+record R : Set where
+  no-eta-equality
+  pattern
+  constructor mk
+  field
+    n : ℕ
+    .p : ℕ
+
+cong : ∀ {x y} .{a b : ℕ} → x ≡ y → mk x a ≡ mk y b
+cong refl = refl
+
+test : (r s : R) → R.n r ≡ R.n s → r ≡ s
+test (mk x _) (mk y _) = cong
+|});
   it "should permit reflexive index deletion only at a strict split without K"
     (fun () ->
       let options = "{-# OPTIONS --safe --two-level --without-K #-}\n" in

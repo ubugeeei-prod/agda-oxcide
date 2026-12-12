@@ -7,22 +7,30 @@ let constructor_equations e ctx id left right rest =
     Option.value ~default:[||] (constructor_of e id).index_fields
   in
   let fields = Array.length index_fields in
-  if fields = 0 || List.length left <> fields || List.length right <> fields
-  then List.rev_append (List.combine left right) rest
-  else
-    let rec equations index left right =
-      match (left, right) with
-      | [], [] -> []
-      | l :: ls, r :: rs ->
+  let certified =
+    fields > 0 && List.length left = fields && List.length right = fields
+  in
+  let rec equations index pending left right =
+    match (left, right) with
+    | [], [] -> pending
+    | VDef (l, _) :: ls, VDef (r, _) :: rs
+      when l = Core.erased && r = Core.erased ->
+        (* Irrelevant evidence contributes no index equation. Retain
+           relevant fields even when they are definitionally equal. *)
+        equations (index + 1) pending ls rs
+    | l :: ls, r :: rs ->
+        let pending =
           if
-            index_fields.(index)
+            certified && index_fields.(index)
             && Core.convertible e.core ctx.level (refresh e ctx l)
                  (refresh e ctx r)
-          then equations (index + 1) ls rs
-          else (l, r) :: equations (index + 1) ls rs
-      | _ -> raise (Internal "constructor equation arity")
-    in
-    List.rev_append (equations 0 left right) rest
+          then pending
+          else (l, r) :: pending
+        in
+        equations (index + 1) pending ls rs
+    | _ -> raise (Internal "constructor equation arity")
+  in
+  equations 0 rest left right
 
 (* [λ x → F x] is the same index as [F]. Contract only a variable whose
    entire spine applies it to the fresh binders in their original order. *)
@@ -326,9 +334,12 @@ let open_constructor e (outer : ctx) constructor parameters =
             (* A proof is bound like any field, so a clause into Prop can
                match on it in turn. Its uses are checked as proofs. *)
             if binder.irrelevant && not (proposition e ctx domain) then
-              (* An irrelevant field has a single erased value. *)
-              let field = VDef (Core.erased, []) in
-              (define e ctx "" binder domain field, field)
+              (* Keep the checked field as evidence under the erased head.
+                 A later implicit irrelevant argument may need this witness. *)
+              let field =
+                VDef (Core.erased, [ EApp (VRigid (ctx.level, [])) ])
+              in
+              (bind e ctx "" binder domain, field)
             else (bind e ctx "" binder domain, VRigid (ctx.level, []))
           in
           let type_ = Core.instantiate e.core closure field in

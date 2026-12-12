@@ -557,3 +557,22 @@ The first source used five warm-up pairs and twenty measured pairs.
 The library used two and ten. The initial measurements overlapped with
 corpus checks and native builds. The modest slowdown on each workload
 in one run reversed in the other. These runs do not establish a speedup.
+
+## Irrelevant constructor fields
+
+Compare `15eb6fd5` (base15) with the
+[constructor witness change](../../../decisions/0757_constructor_witnesses.md)
+(irrfull). Both executables use the Dune development profile on the same
+M2 Max and OxCaml 5.4.0+ox. Each pair alternates order and requires a
+successful exit with identical output.
+
+| Source | Definitions | Warm-up pairs | Measured pairs | Median wall time (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| [Constructor patterns](fields_ms.csv) | 514 | 5 | 20 | 13.64 → 13.83 |
+| [Data.Nat.Properties](irrfull_ms.csv) | 2,099 | 2 | 10 | 395.31 → 398.29 |
+
+The first source imports Agda.Builtin.Nat and declares
+`data R : Set where` with constructor `mk : Nat → .Nat → R`. It repeats
+`get : R → Nat` and `get (mk n _) = n` under 512 distinct names.
+Both medians rose slightly. Keep the change for the additional checked
+programs, which are outside this equal-output comparison.
