@@ -62,26 +62,30 @@ There are 94 unsupported cases, 1 exhausted, 2 other mismatches,
 | **Total** | **1,639 / 2,919** | **147** | [Full report](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/results.json) |
 
 The 147 incomplete checks include 66 timeouts and 81 out-of-range literals.
+All 18 previously accepted modules that timed out passed a
+[separate retry without the deadline](.x/bench/history/2026_12_12_fixture_reruns/README.md).
+
 [Run conditions and changes since `fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
 · [Remaining failures](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
 
 ### Native test coverage
 
-The [instrumented test run at `8a1857c4`](.x/bench/history/2026_12_12_branch_coverage_8a1857c4/README.md)
+The [instrumented test run at `28b77d01`](.x/bench/history/2026_12_12_branch_coverage_28b77d01/README.md)
 covered 113 implementations with zero skipped instrumentation points.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
-| Lines | 34,775 / 36,128 | 96.25% |
-| Branch outcomes | 17,277 / 19,067 | 90.61% |
+| Lines | 34,918 / 36,201 | 96.46% |
+| Branch outcomes | 17,395 / 19,128 | 90.94% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48955139489)
-ran 3,920 named tests. All 134 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48957826729)
+ran 4,047 named tests. All 134 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [index splitting mutation test](.x/decisions/0744_health_mutation_checks.md)
-detected 141 of 235 mutations at `962860cd`, up from 122 with the same
-implementation. This result covers the index suite alone.
+The [index splitting suite](.x/decisions/0749_health_record_emptiness.md)
+detected **149 of 236 mutations (63.14%)** at `28b77d01`. Adding the record
+depth test caught eight more mutations. Of the remaining 87, none timed out
+or failed to compile.
 
 ### Performance
 

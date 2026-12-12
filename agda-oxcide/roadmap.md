@@ -52,11 +52,11 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-The 2026-12-12 rerun through `8a1857c4` checked 1,084 of the 1,187 modules under
+The 2026-12-12 rerun through `26131a7d` checked 1,084 of the 1,187 modules under
 `src` of the pinned standard library. The remaining 103 checks returned
 ordinary diagnostics. The table groups roots by their first diagnostic,
 including diagnostics from imports.
-[Raw outcomes](../.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/standard_library/standard_library.json)
+[Raw outcomes](../.x/bench/history/2026_12_12_fixture_reruns/standard_library/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
@@ -68,7 +68,7 @@ including diagnostics from imports.
 
 Each root can expose further diagnostics after its first failure is fixed.
 
-The [Cubical rerun](../.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
+The [Cubical rerun at `28b77d01`](../.x/bench/history/2026_12_12_fixture_reruns/README.md)
 accepted 105 of 1,091 modules. Of the 986 rejections, 690 stopped in
 `Equiv.Properties` at a [disagreement between Agda's ordinary and internal
 checks](../.x/decisions/0705_square_endpoint_oracle.md). Category.Base,
@@ -154,6 +154,17 @@ each chapter's inputs and diagnostics.
 The [owned feature matrix](../.x/fixtures/owned/features/README.md#wrongly-accepted-known)
 tracks known wrong acceptances in its suite. Selected historical fixes have
 implementation and regression evidence.
+
+- [ ] Retain the shape of a computed argument inferred through a hole
+  during termination checking. [Agda Issue2403](../.x/decisions/0750_inferred_recursion.md)
+  is accepted by agx and rejected by the pinned checker.
+- [x] Check [indexed constructor injectivity without K](../.x/decisions/0743_indexed_injectivity.md),
+  including [closed constructor patterns](../.x/decisions/0748_empty_linear_index_patterns.md).
+- [x] Check [positive occurrences in path endpoints](../.x/decisions/0745_cubical_positivity.md)
+  and exclude [forced higher constructors](../.x/decisions/0746_forced_higher_constructors.md)
+  from structural descent.
+- [x] Include [applied module definitions](../.x/decisions/0747_applied_module_termination.md)
+  in termination groups.
 
 - [x] Positivity across a mutual block. Decision 0444 states the cycle rule.
   Decisions 0492 and 0572 record whole-group checking and differential cases.
