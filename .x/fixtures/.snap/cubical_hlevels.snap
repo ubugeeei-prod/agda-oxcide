@@ -1,1 +1,0 @@
-.x/fixtures/git/cubical/Cubical/Foundations/HLevels.agda:753:21: typing: too many arguments: the remaining type is _22046 A.ℓ A A'.ℓ A' isSet-A isSet-A' x y p₀ p₁ i₁ (f-p-fst A.ℓ A A'.ℓ A' isSet-A isSet-A' x y p₀ p₁ i₁ )

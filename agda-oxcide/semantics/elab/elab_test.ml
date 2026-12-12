@@ -490,6 +490,11 @@ direct : {A : Set} (x y : E) (p : x ≡p y) (i : I) → A
 direct x y p i = elim (p i)
 blocked : {A : Set} (x y : E) (i : I) → A
 blocked x y i = elim (prop x y i)
+record R : Set where
+  no-eta-equality
+  field key : E
+projected : {A : Set} (x y : R) (p : x ≡p y) (i : I) → A
+projected x y p i = elim (R.key (p i))
 |}
         );
       rejects ~options:cubical

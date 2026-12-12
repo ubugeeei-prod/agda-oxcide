@@ -148,12 +148,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Pointed/Base.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 50) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/HLevels.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 195) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      Rejected_snapshot "cubical_hlevels" );
+      Rejected_snapshot "cubical_equiv_properties" );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      Rejected_snapshot "cubical_hlevels" );
+      Rejected_snapshot "cubical_equiv_properties" );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

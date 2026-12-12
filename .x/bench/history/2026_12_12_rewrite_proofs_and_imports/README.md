@@ -294,3 +294,15 @@ and 394.14 ms with projected path faces.
 The eight-worker Cubical run kept 71 of 1,091 accepted, 1,020
 rejected and none incomplete. The common failure in Foundations.HLevels
 moved from the square at line 733 to a field argument at line 753.
+
+## Projected neutral paths
+
+The 2,099-definition control took a median 392.90 ms at 43454851
+and 393.61 ms with projected neutral paths, a 0.2% increase.
+[Raw milliseconds](projp_ms.csv)
+
+The eight-worker Cubical run accepted 80 of 1,091, rejected 1,011
+and left none incomplete. Nine files advanced to acceptance, including
+Foundations.HLevels, Foundations.Powerset and HITs.TypeQuotients.
+No outcomes regressed or reported internal errors. 541 files stopped
+in Foundations.Equiv.Properties at line 189.

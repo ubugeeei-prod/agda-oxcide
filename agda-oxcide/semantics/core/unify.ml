@@ -2065,15 +2065,24 @@ and prune_neutral_arguments st level meta spine value =
         tick st;
         let argument =
           match force st argument with
-          | VDef (id, [ EApp point; EApp path; _; _; _; _ ]) as applied
-            when path_application st id -> (
-              (* Agda's interval application is an elimination on the
-                 path. Inspect its neutral head and the point, without
-                 treating the type and endpoints as extra arguments.
-                 A path constructor remains matchable. *)
-              match force st path with
-              | (VRigid _ | VBlocked (_, _, _)) as path -> apply st path point
-              | _ -> applied)
+          | VDef (id, spine) as applied when path_application st id ->
+              (* An interval application and subsequent projections
+                 preserve the head of a path variable. For a blocked
+                 call keep the actual interval argument. Never prune
+                 through a matchable path constructor. *)
+              let rec neutral = function
+                | EProj _ :: rest ->
+                    tick st;
+                    neutral rest
+                | [ EApp point; EApp path; _; _; _; _ ] as base -> (
+                    match force st path with
+                    | VRigid _ as path -> path
+                    | VBlocked _ as path when base == spine ->
+                        apply st path point
+                    | _ -> applied)
+                | _ -> applied
+              in
+              neutral spine
           | value -> value
         in
         let keep =
