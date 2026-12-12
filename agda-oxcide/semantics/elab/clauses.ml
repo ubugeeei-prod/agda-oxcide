@@ -179,10 +179,14 @@ let rec normalize e (p : problem) bounds =
                          Heads.check_fixed_parameters e p.ctx token
                            (Heads.pattern_parameters e p.ctx token constructor)
                            parameters;
-                         (* A wildcard in the same branch has no such match. *)
+                         (* Only a run-time position excludes this constructor
+                            at run time. A quantity-zero argument can have
+                            any constructor (Agda issue 4638). *)
                          let row =
-                           if Ids.mem e.session.erased constructor then
-                             { row with erased_pattern = true }
+                           if
+                             (not erased_slot)
+                             && Ids.mem e.session.erased constructor
+                           then { row with erased_pattern = true }
                            else row
                          in
                          Some

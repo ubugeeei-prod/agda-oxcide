@@ -43,6 +43,16 @@ let () =
          f : W → ℕ\n\
          f (tag (dead n)) = ghost\n\
          f _ = 0\n");
+  it "should keep a match in an erased position in run-time mode" (fun () ->
+      let d = "data D : Set where\n  @0 c : D\n" in
+      rejects ~options (d ^ "f : @0 D → D\nf c = c\n") "[DefinitionIsErased]";
+      rejects ~options
+        (d ^ "data W : Set where\n  w : D → W\nf : @0 W → D\nf (w c) = c\n")
+        "[DefinitionIsErased]";
+      rejects ~options
+        (d ^ "data W : Set where\n  w : @0 D → W\nf : W → D\nf (w c) = c\n")
+        "[DefinitionIsErased]";
+      accepts ~options (d ^ "f : D → D\nf c = c\n"));
   it "should keep wildcard and live clauses in run-time mode" (fun () ->
       let check body =
         rejects ~options (tagged ^ "f : T → ℕ\n" ^ body) "[DefinitionIsErased]"
