@@ -506,18 +506,24 @@ from-nat n = from-box (box n)
 |}
         "termination checking failed");
   it "should require strict descent beyond eta-record wrappers" (fun () ->
-      rejects
+      let wrappers directive =
         {|
 record WrapA : Set
 record WrapB : Set
 
 record WrapA where
   inductive
+|}
+        ^ directive
+        ^ {|
   constructor into-a
   field get-b : WrapB
 
 record WrapB where
   inductive
+|}
+        ^ directive
+        ^ {|
   constructor into-b
   field get-a : WrapA
 open WrapB
@@ -527,7 +533,9 @@ count-b : WrapB → ℕ
 count-a (into-a value) = count-b value
 count-b value = count-a (get-a value)
 |}
-        "termination checking failed");
+      in
+      rejects (wrappers "") "cannot match on the record WrapA";
+      rejects (wrappers "  eta-equality") "termination checking failed");
   it
     "should ensure that recursion under a with or a local definition is tracked"
     (fun () ->

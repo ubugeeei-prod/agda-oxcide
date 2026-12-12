@@ -298,6 +298,43 @@ x : R → ℕ
 x r = n r
 |}
         "not in scope: n");
+  it "should distinguish guarded and unguarded recursive record eta" (fun () ->
+      let record ?(directive = "") field =
+        "record Box (A : Set) : Set where\n\
+        \  field val : A\n\
+         record R : Set where\n\
+        \  inductive\n" ^ directive ^ "  constructor mk\n  field get : " ^ field
+        ^ "\nopen R\ntest : (r : R) → r ≡ mk (get r)\ntest r = refl\n"
+      in
+      List.iter
+        (fun field -> accepts (record field))
+        [ "List R"; "ℕ → List R"; "List (Box R)"; "Box (List R)" ];
+      List.iter
+        (fun field -> rejects (record field) "!=<")
+        [ "R"; "ℕ → R"; "Box R" ];
+      rejects (record ~directive:"  no-eta-equality\n" "List R") "!=<";
+      accepts (record ~directive:"  eta-equality\n" "R"));
+  it "should follow recursive paths through a second record" (fun () ->
+      let cycle field =
+        {|
+mutual
+  record R : Set where
+    inductive
+    constructor mk
+    field get : |}
+        ^ field
+        ^ {|
+  record S : Set where
+    inductive
+    constructor other
+    field back : R
+open R
+test : (r : R) → r ≡ mk (get r)
+test r = refl
+|}
+      in
+      rejects (cycle "S") "!=<";
+      accepts (cycle "List S"));
   it "should ensure that records have eta" (fun () ->
       accepts
         (pair

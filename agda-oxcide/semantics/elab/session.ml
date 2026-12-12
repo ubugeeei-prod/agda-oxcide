@@ -427,6 +427,8 @@ type clause_mode =
   | Absurd_rest of int
   | Uses_clause_functions of int * (int * int) list
 
+type eta_policy = Fixed_eta | Infer_eta | Infer_eta_with_pattern
+
 (* A datatype or record completed in the open positivity group: the token
    of its definition, the type token of each constructor for diagnostics,
    whether a record declared its inductivity, and each constructor's type as
@@ -438,6 +440,7 @@ type positivity_member = {
   member_token : int;
   origins : int array;
   inductive : bool;
+  eta_policy : eta_policy;
   written : term array;
 }
 

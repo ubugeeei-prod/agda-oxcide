@@ -24,7 +24,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 20 | 16 | 4 | 16 | 4 |  |  |  |  |  |
 | [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 15 | 8 |  |  |  |  |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
-| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 27 | 12 |  |  |  | 1 |  |
+| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 28 | 12 |  |  |  |  |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 16 | 7 | 3 |  |  |  |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 10 | 6 |  |  |  |  |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 6 | 3 | 1 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 533 | 419 | 107 | 1 |  | 7 |  |
+| **Total** | 1067 | 606 | 461 | 534 | 419 | 107 | 1 |  | 6 |  |
 
 ## Wrongly accepted (known)
 

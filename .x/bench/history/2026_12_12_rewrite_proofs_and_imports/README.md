@@ -460,3 +460,9 @@ and 393.24 ms with type declaration quantities, a 0.2% decrease.
 The 2,099-definition control took a median 384.13 ms at 7a86077f
 and 385.25 ms with the interleaved block parser, a 0.3% increase.
 [Raw milliseconds](inter_ms.csv)
+
+## Guarded record eta
+
+The 2,099-definition control took a median 396.15 ms at 139f6ccb
+and 393.61 ms after resolving automatic eta at group closure, a 0.6%
+decrease. [Raw milliseconds](eta2_ms.csv)

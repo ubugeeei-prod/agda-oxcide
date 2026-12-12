@@ -443,11 +443,17 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       (* A coinductive record is declared recursive as well. *)
       Positivity.complete
         ~inductive:(!inductive || !coinductive)
+        ~eta_policy:
+          (if !coinductive || !eta <> None then Fixed_eta
+           else if !pattern then Infer_eta_with_pattern
+           else Infer_eta)
         e token [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in
-      (* A coinductive record has no eta: Agda ignores [eta-equality] on it
+      (* Until the group's positivity check determines guardedness, keep
+         eta off for direct recursion.
+         A coinductive record has no eta: Agda ignores [eta-equality] on it
          with a warning, as expanding an infinite value need not stop. Only
          an ETA pragma turns eta on. No clause can match on it. *)
       info.eta <-
@@ -458,8 +464,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       if !coinductive then Ids.replace e.session.coinductive id ();
       if !coinductive && !eta = Some false then
         Ids.replace e.session.eta_refused id ();
-      (* Agda matches on a record with eta, one declared with [pattern],
-         or a recursive one whose eta was not turned off explicitly. *)
+      (* The positivity check handles automatic eta once all recursive
+         paths are known. *)
       if !coinductive || (!eta = Some false && not !pattern) then
         Ids.replace e.session.unmatchable id ();
       if !inductive || recursive then

@@ -413,7 +413,13 @@ f .(suc (suc a17)) (suc a13) (suc a17) refl (s≤s (s≤s a18)) (_ ∷ a7) = zer
         \  field x : ℕ\n\
          f : R → ℕ\n\
          f (r n) = n\n";
-      (* A recursive record has no eta by default and can still be matched. *)
+      let recursive directive =
+        "record R : Set where\n  inductive\n" ^ directive
+        ^ "  constructor r\n  field x : R\nf : R → R\nf (r n) = n\n"
+      in
+      rejects (recursive "") "cannot match on the record R";
+      accepts (recursive "  pattern\n");
+      (* Maybe guards the recursive occurrence, so L retains eta. *)
       accepts
         "data Maybe (A : Set) : Set where\n\
         \  nothing : Maybe A\n\

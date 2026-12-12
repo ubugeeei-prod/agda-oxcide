@@ -24,7 +24,7 @@ ex23_recordmodule_definitions	accept	accepted
 ex24_reject_matching_definition_between_fields	reject	rejected	ch09_recordtypes/ex24_reject_matching_definition_between_fields.agda:14:3: typing: this declaration cannot stand before the last field of a record
 ex25_eta_equality	accept	accepted
 ex26_reject_no_eta_equality	reject	rejected	ch09_recordtypes/ex26_reject_no_eta_equality.agda:21:11: typing: x ≡ x !=< x ≡ constructor (x .a) (x .b)
-ex27_finite_depth_tree	accept	rejected	ch09_recordtypes/ex27_finite_depth_tree.agda:22:14: typing: t ≡ t !=< t ≡ tree (t .elem) (t .subtrees)
+ex27_finite_depth_tree	accept	accepted
 ex28_reject_recursive_without_directive	reject	rejected	ch09_recordtypes/ex28_reject_recursive_without_directive.agda:10:1: typing: Recursive record Tree needs to be declared as either inductive or coinductive
 ex29_patterndirective_matching	accept	accepted
 ex30_reject_matching_without_patterndirective	reject	rejected	ch09_recordtypes/ex30_reject_matching_without_patterndirective.agda:17:6: typing: cannot match on the record HereditaryList: it has no eta-equality and no pattern directive

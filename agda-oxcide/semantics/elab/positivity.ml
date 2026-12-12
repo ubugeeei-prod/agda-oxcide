@@ -856,7 +856,8 @@ let reason g goal =
    is a field that mentions a definition created for it, such as a [let]
    binding, which upstream substitutes, and a field that mentions nothing
    created since the group opened, which reads the same either way. *)
-let complete ?(inductive = true) ?(written = [||]) e token origins id =
+let complete ?(inductive = true) ?(eta_policy = Fixed_eta) ?(written = [||]) e
+    token origins id =
   let info = Option.get (datatype_of e id) in
   let combine ordinal (written, locals) =
     let constructor = info.constructors.(ordinal) in
@@ -896,6 +897,7 @@ let complete ?(inductive = true) ?(written = [||]) e token origins id =
       member_token = token;
       origins;
       inductive;
+      eta_policy;
       written = Array.mapi combine written;
     }
     :: e.positivity_group
@@ -924,9 +926,8 @@ let sized_occurrences e id (info : datatype) occurrences =
 let check_group e start group =
   let core = e.core in
   let limit = Core.global_count core in
-  let datatypes =
-    List.sort compare (List.map (fun member -> member.member) group)
-  in
+  let group = List.sort (fun a b -> compare a.member b.member) group in
+  let datatypes = List.map (fun member -> member.member) group in
   let entry id = List.find (fun member -> member.member = id) group in
   (* The functions of the group that can lie on a walk through one of its
      datatypes: those linked to a datatype by mentions in either direction.
@@ -1063,15 +1064,28 @@ let check_group e start group =
       fail e location
         (name e id ^ " is not strictly positive, because it occurs " ^ text)
   | None ->
-      (* A record that reaches itself must declare its inductivity, as
-         Agda requires. *)
-      List.iter
-        (fun { member = id; member_token; inductive; _ } ->
-          if (not inductive) && loop id <> Unused then
-            fail e member_token
-              ("Recursive record " ^ name e id
-             ^ " needs to be declared as either inductive or coinductive"))
-        (List.sort (fun a b -> compare a.member b.member) group)
+      (* Closure returns the sorted datatypes first. Only an unguarded
+         recursive path disables automatic eta. A datatype such as List
+         guards a recursive field, but an intervening record does not. *)
+      let rec finish members results =
+        match (members, results) with
+        | [], _ -> ()
+        | member :: members, (id, _, loop) :: rest when member.member = id ->
+            if (not member.inductive) && loop <> Unused then
+              fail e member.member_token
+                ("Recursive record " ^ name e id
+               ^ " needs to be declared as either inductive or coinductive");
+            (match member.eta_policy with
+            | Fixed_eta -> ()
+            | Infer_eta | Infer_eta_with_pattern ->
+                let eta = loop = Unused || loop = Guard_pos in
+                (Option.get (datatype_of e id)).eta <- eta;
+                if (not eta) && member.eta_policy = Infer_eta then
+                  Ids.replace e.session.unmatchable id ());
+            finish members rest
+        | _ -> raise (Internal "positivity results out of order")
+      in
+      finish group results
 
 (* Check the open group when none of its declarations is open any more, or
    unconditionally with [force] at the end of a file. *)
