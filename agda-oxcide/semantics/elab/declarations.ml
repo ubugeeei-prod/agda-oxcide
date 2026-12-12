@@ -140,6 +140,128 @@ let check_macro_type e token id =
   | exception Mismatch ->
       fail e token "Result type of a macro must be Term → TC ⊤"
 
+(* An interleaved block puts all clauses at the first clause's position,
+   and all constructors at the first data body's position. Signatures
+   stay in place, so a later signature does not enter an earlier scope. *)
+let interleave e (inner : Parse.declaration list) =
+  let order = ref [] in
+  let emit group = order := group :: !order in
+  let single entry = emit (ref [ entry ]) in
+  let functions = ref (Scope.no_names ()) in
+  let datatypes = ref (Scope.no_names ()) in
+  let data_body (entry : Parse.declaration) name members =
+    let spelling = text e name in
+    match Names.find_opt spelling !datatypes with
+    | None -> fail e name ("missing type signature for " ^ spelling)
+    | Some (_, _, constructors) ->
+        if !constructors = None then single entry;
+        constructors :=
+          Some
+            (List.rev_append members (Option.value !constructors ~default:[]))
+  in
+  let rec target (expr : Parse.expr) =
+    Core.tick e.core;
+    match expr.form with
+    | Parse.Arrow (_, body)
+    | Parse.Pi (_, body)
+    | Parse.Paren body
+    | Parse.Erased_arrow (_, _, body) ->
+        target body
+    | Parse.Ident -> expr.first
+    | Parse.Raw_app ({ form = Parse.Ident; first; _ } :: _) -> first
+    | _ -> unsupported e expr.first "an anonymous constructor target"
+  in
+  let anonymous (member : Parse.declaration) =
+    match member.decl with
+    | Parse.Signature { type_; _ } -> (
+        let result = target type_ in
+        match Names.find_opt (text e result) !datatypes with
+        | None -> fail e result "no matching data signature for constructor"
+        | Some (name, _, _) ->
+            let decl =
+              Parse.Data
+                {
+                  erasure = None;
+                  name;
+                  params = [];
+                  signature = None;
+                  constructors = Some [];
+                }
+            in
+            data_body { member with decl } name [ member ])
+    | _ -> unsupported e member.token "an anonymous constructor declaration"
+  in
+  List.iter
+    (fun (entry : Parse.declaration) ->
+      Core.tick e.core;
+      match entry.decl with
+      | Parse.Signature { names; _ } ->
+          List.iter
+            (fun name ->
+              let spelling = text e name in
+              if Names.mem spelling !functions then
+                fail e name ("duplicate signature for " ^ spelling);
+              functions := Names.add spelling (ref []) !functions)
+            names;
+          single entry
+      | Parse.Clause clause -> (
+          let head =
+            match clause.lhs.form with
+            | Parse.Ident -> clause.lhs.first
+            | Parse.Raw_app ({ form = Parse.Ident; first; _ } :: _) -> first
+            | _ -> unsupported e entry.token "an interleaved clause head"
+          in
+          match Names.find_opt (text e head) !functions with
+          | Some group ->
+              if !group = [] then emit group;
+              group := entry :: !group
+          | None when clause.lhs.form = Parse.Ident -> single entry
+          | None -> fail e head ("missing type signature for " ^ text e head))
+      | Parse.Data { name; constructors = Some members; _ }
+        when Lex.kind e.tokens name = Lex.Underscore ->
+          List.iter anonymous members
+      | Parse.Data { name; params; signature; constructors; _ } -> (
+          if Option.is_some signature then (
+            let spelling = text e name in
+            if Names.mem spelling !datatypes then
+              fail e name ("duplicate signature for " ^ spelling);
+            datatypes := Names.add spelling (name, params, ref None) !datatypes);
+          match constructors with
+          | None -> single entry
+          | Some members -> data_body entry name members)
+      | Parse.Record _ -> single entry
+      | _ ->
+          unsupported e entry.token
+            "a declaration in an interleaved mutual block")
+    inner;
+  let complete (entry : Parse.declaration) =
+    match entry.decl with
+    | Parse.Data ({ name; constructors = Some _; _ } as data) ->
+        let _, params, members = Names.find (text e name) !datatypes in
+        (* Agda reuses the data signature's binders even when a later
+           constructor block spells its parameters differently. *)
+        let params =
+          if Option.is_some data.signature then params
+          else
+            List.map
+              (fun (param : Parse.binding) ->
+                {
+                  param with
+                  type_ = None;
+                  erasure = None;
+                  irrelevant = false;
+                  tactic = None;
+                })
+              params
+        in
+        let constructors = Option.map List.rev !members in
+        { entry with decl = Parse.Data { data with params; constructors } }
+    | _ -> entry
+  in
+  List.fold_left
+    (fun rest group -> List.rev_append (List.map complete !group) rest)
+    [] !order
+
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
 let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
@@ -404,6 +526,15 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
           ignore (declarations_in_block e ctx inner);
           e.private_ <- private_
       | Parse.Mutual -> mutual e ctx inner
+      | Parse.Interleaved -> (
+          if e.pending <> [] then
+            fail e token
+              "an interleaved mutual block cannot complete an earlier signature";
+          ignore (declarations_in_block e ctx (interleave e inner));
+          match e.pending with
+          | [] -> ()
+          | (_, missing) :: _ ->
+              fail e missing ("missing definition of " ^ text e missing))
       | Parse.Macro -> macros e ctx inner
       | Parse.Overlap -> unsupported e token "overlapping instance fields"
       | Parse.Abstract ->
@@ -875,7 +1006,7 @@ and mutual e ctx (inner : Parse.declaration list) =
     | Parse.Module _ ->
         fail e declaration.token
           "module definitions in mutual blocks are not supported"
-    | Parse.Block (Parse.Mutual, _) ->
+    | Parse.Block ((Parse.Mutual | Parse.Interleaved), _) ->
         fail e declaration.token
           "mutual blocks in mutual blocks are not supported"
     | Parse.Block (_, inner) -> List.iter refuse inner

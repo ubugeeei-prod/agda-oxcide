@@ -157,6 +157,7 @@ let block_name = function
   | Parse.Abstract -> "abstract"
   | Parse.Instance_block -> "instance"
   | Parse.Mutual -> "mutual"
+  | Parse.Interleaved -> "interleaved_mutual"
   | Parse.Postulate -> "postulate"
   | Parse.Primitive -> "primitive"
   | Parse.Variable -> "variable"

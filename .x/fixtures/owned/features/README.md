@@ -26,7 +26,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
 | [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 27 | 12 |  |  |  | 1 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 16 | 7 | 3 |  |  |  |  |
-| [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 8 | 5 | 3 |  |  |  |  |
+| [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 10 | 6 |  |  |  |  |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 6 | 3 | 1 |  |  |  |  |
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 52 | 30 | 22 | 30 | 22 |  |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 14 | 6 |  |  |  |  |  |
@@ -50,7 +50,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch32_without_k`](ch32_without_k/README.md) — Without K | 18 | 11 | 7 | 11 | 7 |  |  |  |  |  |
 | [`ch33_safe_agda`](ch33_safe_agda/README.md) — Safe Agda | 29 | 4 | 25 | 4 | 25 |  |  |  |  |  |
 | [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 7 | 10 | 2 |  |  |  |  |
-| [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 | 8 | 8 | 1 |  |  |  |  |
+| [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 | 9 | 8 |  |  |  |  |  |
 | [`ch36_modalities`](ch36_modalities/README.md) — Modalities | 11 | 6 | 5 | 2 | 1 | 8 |  |  |  |  |
 | [`ch37_polarity`](ch37_polarity/README.md) — Polarity Annotations | 14 | 5 | 9 |  |  | 14 |  |  |  |  |
 | [`ch38_instancearguments`](ch38_instancearguments/README.md) — Instance Arguments | 22 | 13 | 9 | 13 | 9 |  |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 530 | 418 | 111 | 1 |  | 7 |  |
+| **Total** | 1067 | 606 | 461 | 533 | 419 | 107 | 1 |  | 7 |  |
 
 ## Wrongly accepted (known)
 

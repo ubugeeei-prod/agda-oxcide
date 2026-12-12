@@ -1,6 +1,6 @@
-ex01_interleavedmutual_functions	accept	unsupported	ch11_mutualrecursion/ex01_interleavedmutual_functions.agda:13:1: syntax: unsupported syntax: declaration interleaved
-ex02_interleavedmutual_datatypes	accept	unsupported	ch11_mutualrecursion/ex02_interleavedmutual_datatypes.agda:13:1: syntax: unsupported syntax: declaration interleaved
-ex03_reject_interleavedmutual_clause_first	reject	unsupported	ch11_mutualrecursion/ex03_reject_interleavedmutual_clause_first.agda:12:1: syntax: unsupported syntax: declaration interleaved
+ex01_interleavedmutual_functions	accept	accepted
+ex02_interleavedmutual_datatypes	accept	accepted
+ex03_reject_interleavedmutual_clause_first	reject	rejected	ch11_mutualrecursion/ex03_reject_interleavedmutual_clause_first.agda:13:3: typing: missing type signature for even
 ex04_forward_declared_functions	accept	accepted
 ex05_forward_declared_datatype	accept	accepted
 ex06_forward_declared_recordtype	accept	accepted

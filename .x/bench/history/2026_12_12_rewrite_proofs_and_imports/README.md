@@ -454,3 +454,9 @@ and 384.88 ms with module quantities, a 0.2% decrease.
 The 2,099-definition control took a median 393.98 ms at 165411e8
 and 393.24 ms with type declaration quantities, a 0.2% decrease.
 [Raw milliseconds](erasedata_ms.csv)
+
+## Interleaved mutual blocks
+
+The 2,099-definition control took a median 384.13 ms at 7a86077f
+and 385.25 ms with the interleaved block parser, a 0.3% increase.
+[Raw milliseconds](inter_ms.csv)

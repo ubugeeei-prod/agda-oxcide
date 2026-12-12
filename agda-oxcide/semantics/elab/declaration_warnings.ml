@@ -9,7 +9,7 @@ let empty_block (kind : Parse.block) : (Warnings.name * string) option =
   | Private -> Some (EmptyPrivate, "Empty private block.")
   | Abstract -> Some (EmptyAbstract, "Empty abstract block.")
   | Instance_block -> Some (EmptyInstance, "Empty instance block.")
-  | Mutual -> Some (EmptyMutual, "Empty mutual block.")
+  | Mutual | Interleaved -> Some (EmptyMutual, "Empty mutual block.")
   | Postulate -> Some (EmptyPostulate, "Empty postulate block.")
   | Primitive -> Some (EmptyPrimitive, "Empty primitive block.")
   | Variable -> Some (EmptyGeneralize, "Empty variable block.")
@@ -62,7 +62,9 @@ let rec instantiates ~already (declarations : Parse.declaration list) =
          instance. *)
       | Signature _ | Clause _ | Unquote _ -> not already
       | Block (Instance_block, inner) -> instantiates ~already:true inner
-      | Block ((Postulate | Mutual | Abstract | Private | Opaque), inner) ->
+      | Block
+          ( (Postulate | Mutual | Interleaved | Abstract | Private | Opaque),
+            inner ) ->
           instantiates ~already inner
       | _ -> false)
     declarations
@@ -218,7 +220,8 @@ let rec polarity_pragmas e (declarations : Parse.declaration list) =
           | "POLARITY" :: name :: words -> [ (declaration.token, name, words) ]
           | _ -> [])
       | Block
-          ( (Mutual | Abstract | Private | Instance_block | Macro | Opaque),
+          ( ( Mutual | Interleaved | Abstract | Private | Instance_block | Macro
+            | Opaque ),
             inner ) ->
           polarity_pragmas e inner
       | _ -> [])

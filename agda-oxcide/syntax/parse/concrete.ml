@@ -181,6 +181,7 @@ and block =
   | Abstract
   | Instance_block
   | Mutual
+  | Interleaved
   | Postulate
   | Primitive
   | Variable

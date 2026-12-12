@@ -497,7 +497,9 @@ and where_block cursor =
     Some (Named_where { module_name; module_token; body }))
   else None
 
-and declaration cursor =
+and declaration cursor = declaration_in ~interleaved:false cursor
+
+and declaration_in ~interleaved cursor =
   enter cursor;
   spend cursor;
   let first = token_at cursor cursor.position in
@@ -515,7 +517,27 @@ and declaration cursor =
         let erasure, tactic = attributes cursor in
         clause_or_signature ~erasure ~tactic cursor first
     | Lex.Keyword ->
-        if word cursor "data" then data cursor first
+        if
+          interleaved && word cursor "data"
+          && raw_kind cursor (cursor.position + 1) = Lex.Underscore
+        then (
+          ignore (take cursor);
+          let name = take cursor in
+          expect_word cursor "where";
+          let constructors = Some (block cursor declaration) in
+          {
+            token = first;
+            decl =
+              Data
+                {
+                  erasure = None;
+                  name;
+                  params = [];
+                  signature = None;
+                  constructors;
+                };
+          })
+        else if word cursor "data" then data cursor first
         else if word cursor "record" then record cursor first
         else if word cursor "module" then module_ cursor first ~opened:false
         else if word cursor "open" then (
@@ -533,6 +555,11 @@ and declaration cursor =
         else if word cursor "abstract" then block_of Abstract
         else if word cursor "instance" then block_of Instance_block
         else if word cursor "mutual" then block_of Mutual
+        else if word cursor "interleaved" then (
+          ignore (take cursor);
+          expect_word cursor "mutual";
+          let inner = block cursor (declaration_in ~interleaved:true) in
+          { token = first; decl = Block (Interleaved, inner) })
         else if word cursor "variable" then block_of Variable
         else if word cursor "field" then block_of Field
         else if word cursor "opaque" then block_of Opaque
