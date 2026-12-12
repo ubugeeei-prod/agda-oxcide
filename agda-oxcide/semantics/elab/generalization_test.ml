@@ -4,6 +4,41 @@ open Source_cases
 
 let () =
   describe "generalization" @@ fun it ->
+  let indexed =
+    {|
+postulate
+  V : (A : Set) → ℕ → Set
+  P : ∀ {A n} → V A n → Set
+variable
+  v : V _ _
+  n : ℕ
+|}
+  in
+  it "should insert unnamed dependencies before their owner" (fun () ->
+      let use args =
+        indexed
+        ^ "postulate thm : P v → V ℕ n\n\
+           used : (w : V ℕ 3) → P w → V ℕ 4\n\
+           used w = thm " ^ args ^ "\n"
+      in
+      accepts (use "{ℕ} {3} {w} {4}");
+      accepts (use "{v = w} {4}");
+      rejects (use "{4} {ℕ} {3} {w}") "Nat !=< Set";
+      rejects (use "{ℕ} {2} {w} {4}") "V Nat 3 !=< V Nat 2");
+  it "should generalize only the parameters left open by the variable"
+    (fun () ->
+      accepts
+        (indexed
+       ^ "postulate Q : V ℕ 2 → Set\n\
+          postulate thm : Q v\n\
+          used : (w : V ℕ 2) → Q w\n\
+          used w = thm {w}\n");
+      rejects
+        (indexed ^ "postulate thm : P v → V ℕ _\n")
+        "unsolved metavariable";
+      rejects
+        (indexed ^ "variable x : V _ ?\npostulate thm : P x\n")
+        "unsolved goal");
   let levels =
     {|
 open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)

@@ -37,7 +37,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 43 | 27 | 16 | 19 | 14 | 7 | 1 |  | 2 |  |
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 21 | 10 | 11 | 10 | 11 |  |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 8 |  |  |  |  |  |
-| [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 15 | 5 | 1 |  |  | 1 |  |
+| [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 16 | 5 | 1 |  |  |  |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 30 | 20 | 10 | 19 | 10 | 1 |  |  |  |  |
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 19 | 12 | 7 | 12 | 7 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 28 | 15 | 13 | 14 | 13 | 1 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 534 | 419 | 107 | 1 |  | 6 |  |
+| **Total** | 1067 | 606 | 461 | 535 | 419 | 107 | 1 |  | 5 |  |
 
 ## Wrongly accepted (known)
 

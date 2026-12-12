@@ -466,3 +466,9 @@ and 385.25 ms with the interleaved block parser, a 0.3% increase.
 The 2,099-definition control took a median 396.15 ms at 139f6ccb
 and 393.61 ms after resolving automatic eta at group closure, a 0.6%
 decrease. [Raw milliseconds](eta2_ms.csv)
+
+## Unnamed variable dependencies
+
+The 2,099-definition control took a median 394.03 ms at e26ac7bd
+and 393.74 ms with unnamed variable dependencies, a 0.1% decrease.
+[Raw milliseconds](gvars_ms.csv)

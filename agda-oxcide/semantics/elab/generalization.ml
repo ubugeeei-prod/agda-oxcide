@@ -440,13 +440,7 @@ let open_metas e term =
    for the implicit [V′] of [Any], which is generalized as well. Only a
    metavariable made for this signature over its context alone and of a
    known type is taken, with the metavariables its type leaves open. *)
-let inherit_open_metas e (ctx : ctx) (g : generalization) =
-  let applied meta =
-    List.fold_left
-      (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
-      (Meta meta)
-      (List.init ctx.level Fun.id)
-  in
+let inherit_dependencies e (ctx : ctx) (g : generalization) parent metas =
   let known meta =
     List.exists (fun (other, _, _) -> Int.equal other meta) g.created
   in
@@ -501,10 +495,20 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
             take name 0 (open_metas e (quote e ctx type_));
             take parent (count + 1) rest)
   in
+  take parent 0 metas
+
+let inherit_open_metas e (ctx : ctx) (g : generalization) =
+  let applied meta =
+    List.fold_left
+      (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
+      (Meta meta)
+      (List.init ctx.level Fun.id)
+  in
   List.iter
     (fun (meta, name, _) ->
       if Core.meta_solved e.core meta then
-        take name 0 (open_metas e (zonk e ctx (applied meta))))
+        inherit_dependencies e ctx g name
+          (open_metas e (zonk e ctx (applied meta))))
     (List.rev g.created)
 
 let applied_meta (ctx : ctx) meta = Context.meta_term ctx meta
@@ -689,6 +693,11 @@ let instance e index =
                   g.created <- (meta, name ^ ".ℓ", type_) :: g.created
               | _ -> ())
             (List.rev e.obligations);
+          (* In [variable v : V _ _], insert the open parameters before
+             [v] and before any independent variable encountered later. *)
+          if Core.meta_count e.core > mark then
+            inherit_dependencies e g.outer g name
+              (open_metas e (zonk e g.outer term));
           e.obligations <- e.obligations @ outer_obligations;
           let type_ = eval e g.outer term in
           Core.set_origin e.core g.token;
