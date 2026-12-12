@@ -34,6 +34,7 @@ let () =
           (text "x犬", (1, 4, "x犬"));
           (Character 0x61, (2, 0x61, ""));
           (Character 0x732b, (2, 0x732b, ""));
+          (Word { high = 0; low = 0 }, (3, 0, ""));
         ]
       in
       let sign order = Int.compare order 0 in
@@ -146,6 +147,44 @@ let () =
       raises ~expected:"an unknown global"
         ~matches:(function Internal _ -> true | _ -> false)
         (fun () -> ignore (global st (global_count st))));
+  it "should reject unknown references and globals of the wrong kind" (fun () ->
+      let st = create () in
+      let reject expected lookup =
+        raises ~expected
+          ~matches:(function
+            | Internal actual -> actual = expected | _ -> false)
+          (fun () -> ignore (lookup ()))
+      in
+      reject "unknown global" (fun () -> global st (-1));
+      List.iter
+        (fun number ->
+          reject "unknown rewrite rule" (fun () -> rewrite_rule st number))
+        [ -1; 0 ];
+      let id = axiom st "A" in
+      reject "expected a constructor" (fun () -> constructor_info st id);
+      reject "expected a datatype" (fun () -> datatype_info st id);
+      let fields = [ VLit (Nat 3) ] in
+      assert_eq ~expected:(VLit (Nat 3)) (field_at fields 0);
+      reject "missing constructor field" (fun () -> field_at fields 1));
+  it "should keep the evaluation mode but isolate a fork's family cache"
+    (fun () ->
+      let cache st =
+        match st.evaluation with
+        | Families cache -> cache
+        | _ -> Test.fail "missing family cache"
+      in
+      List.iter
+        (fun eval_mode ->
+          let parent = create ~eval_mode () in
+          let original = cache parent in
+          original.hits <- 2;
+          original.native_hits <- 1;
+          let child = cache (fork parent ~fuel:10) in
+          assert_eq ~expected:eval_mode child.mode;
+          assert_eq ~expected:(0, 0) (child.hits, child.native_hits);
+          assert_eq ~expected:(2, 1) (original.hits, original.native_hits);
+          require (child.slots != original.slots) "fork shared its plan slots")
+        [ Cached; Native ]);
   it "should ensure that the reserved globals are the level primitives"
     (fun () ->
       let st = create () in
@@ -303,6 +342,7 @@ let () =
           (Lam (x, Var 0), []);
           (Lam (x, Lam (x, Var 2)), [ 0 ]);
           (Pi (x, Var 2, Var 0), [ 2 ]);
+          (Pi ({ x with tactic = Some (Var 1) }, set, Var 0), [ 1 ]);
           (Pi (x, Var 0, App (Var 3, Var 2)), [ 0; 1; 2 ]);
           (App (Var 2, Var 1), [ 1; 2 ]);
           (Proj (Var 3, 0, 7), [ 3 ]);
@@ -358,6 +398,7 @@ let () =
           (Lam (x, Var 0), Lam (implicit, Var 0));
           (Pi (x, Var 0, Var 0), Pi (x, Var 1, Var 0));
           (Pi (x, Var 0, Var 0), Pi (x, Var 0, Var 1));
+          (Pi (x, set, set), Pi ({ x with erased = true }, set, set));
           (App (Var 0, Var 2), App (Var 1, Var 2));
           (App (Var 0, Var 1), App (Var 0, Var 2));
           (Proj (Var 0, 1, 7), Proj (Var 0, 2, 7));
@@ -371,7 +412,17 @@ let () =
         (fun (left, right) ->
           assert_eq ~expected:false (equal_terms left right))
         cases;
-      assert_eq ~expected:true (equal_terms (Sort (Omega 1)) (Sort (Omega 1))));
+      let sorts =
+        [ Omega 1; Interval_universe; Level_universe; Size_universe ]
+      in
+      List.iter
+        (fun left ->
+          List.iter
+            (fun right ->
+              assert_eq ~expected:(left = right)
+                (equal_terms (Sort left) (Sort right)))
+            sorts)
+        sorts);
   it "should ensure that free variables respect binders" (fun () ->
       require (free_in 0 (Var 0)) "a variable is not free in itself";
       require (not (free_in 0 (Var 1))) "another variable is free";

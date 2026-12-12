@@ -23,3 +23,12 @@ type. It must use the closure's environment before introduction of the new
 binder, and escape when that variable is absent from the solution. Compare
 dense and sparse renaming at the argument limit and check both components
 of nested projection keys. The native rename suite passed all 21 cases.
+
+## Core state and term comparisons
+
+Fork cached and native evaluators with nonzero hit counters. Check fresh
+plan storage and counters in the child and unchanged counters in the parent.
+Check the error reported for an absent rule, global or field, and for a
+global of the wrong kind. Extend the comparison matrices for literals,
+special sorts, erased binders and tactic-only references. The native term
+suite passed all 25 cases.
