@@ -506,9 +506,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       let bind (path : string list) contents =
         match path with
         | [ name ] -> bind_module e ~public:false name contents
-        | _ ->
-            e.import_paths <- path :: e.import_paths;
-            e.scope <- Scope.add_module e.scope path contents
+        | _ -> install_file e path contents
       in
       if arguments = [] then (
         let path =

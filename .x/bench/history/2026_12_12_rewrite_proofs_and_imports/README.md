@@ -1,0 +1,18 @@
+# Dependent rewrite proofs and qualified imports
+
+Fresh processes checked `Data.Nat.Properties` and its imports in the pinned
+standard library at `2a5a0dec` on an Apple M2 Max, Darwin arm64, using
+OxCaml 5.4.0+ox and Dune's development profile. Every invocation exited
+successfully with the same 2,099 definitions. Each round ran all three
+binaries serially, rotating the starting binary. After three warm-up
+rounds, nine rounds measured elapsed time including process startup and
+output collection. [Raw milliseconds](nat_properties_ms.csv)
+
+| Binary | Median ms | Range ms |
+| --- | ---: | ---: |
+| Baseline at `4ea3a26e` | 391.37 | 385.09–410.82 |
+| Updated rewrite proofs at `fde1189e` | 387.01 | 384.71–392.56 |
+| With qualified imports (decision 0671) | 392.48 | 386.17–402.70 |
+
+The last median is 1.4% higher than the rewrite-only build. The ranges
+overlap. Both changes address checker correctness.

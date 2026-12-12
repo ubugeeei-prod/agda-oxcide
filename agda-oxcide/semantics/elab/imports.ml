@@ -100,12 +100,18 @@ let bind_module e ~public name contents =
     e.exports <-
       Scope.join_module ~merge:(same_binding e) e.exports name contents
 
+let install_file e path contents =
+  e.scope <- Scope.import_file ~merge:(same_binding e) e.scope path contents
+
 (* A qualified path can also contain a local module or another file.
    Replace it only while it points to this import's selected view. *)
 let points_to e path view =
   List.iter (fun _ -> Core.tick e.core) path;
   match Scope.find_module e.scope path with
-  | Some bound -> bound == view
+  | Some bound ->
+      Option.fold ~none:false
+        ~some:(fun direct -> direct == view)
+        (Scope.direct bound)
   | None -> false
 
 let remember_file_alias e file path view =
@@ -124,8 +130,7 @@ let reopen_file_aliases e file exported =
     | Some earlier ->
         List.iter
           (fun (path, view) ->
-            if points_to e path view then
-              e.scope <- Scope.add_module e.scope path exported)
+            if points_to e path view then install_file e path exported)
           earlier;
         e.file_aliases <- Names.remove file e.file_aliases
 

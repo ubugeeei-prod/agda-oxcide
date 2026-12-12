@@ -313,6 +313,61 @@ module _ (P : Pointed) where
       rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n"
         "not in scope");
 
+  it "should retain independent child imports when opening their parent"
+    (fun () ->
+      let modules =
+        [
+          ( "Ns.Parent",
+            "module Ns.Parent where\ndata Shade : Set where light : Shade\n" );
+          ( "Ns.Parent.Child",
+            "module Ns.Parent.Child where\ndata Hue : Set where red : Hue\n" );
+        ]
+      in
+      let imports = "import Ns.Parent.Child\nopen import Ns.Parent\n" in
+      rejects ~modules "import Ns.Parent.Child\nmodule Alias = Ns.Parent\n"
+        "no module Ns.Parent in scope";
+      accepts ~modules
+        (imports
+       ^ {|
+module ChildAlias = Ns.Parent.Child
+x : Shade
+x = light
+y : ChildAlias.Hue
+y = Ns.Parent.Child.red
+|}
+        );
+      rejects ~modules
+        (imports ^ "module ChildAlias = Child\n")
+        "no module Child in scope";
+      rejects ~modules
+        (imports ^ "module Copy = Ns.Parent\nmodule ChildAlias = Copy.Child\n")
+        "no module Copy.Child in scope");
+  it "should distinguish an imported file from a nested module of the same name"
+    (fun () ->
+      let modules =
+        [
+          ( "Ns.Parent",
+            "module Ns.Parent where\n\
+             module Child where\n\
+            \  data Other : Set where still : Other\n" );
+          ( "Ns.Parent.Child",
+            "module Ns.Parent.Child where\ndata Hue : Set where red : Hue\n" );
+        ]
+      in
+      List.iter
+        (fun imports ->
+          rejects ~modules
+            (imports ^ "module Alias = Ns.Parent.Child\n")
+            "ambiguous module name Ns.Parent.Child";
+          accepts ~modules
+            (imports
+           ^ "module Copy = Ns.Parent\n\
+              x : Copy.Child.Other\n\
+              x = Copy.Child.still\n"))
+        [
+          "import Ns.Parent.Child\nopen import Ns.Parent\n";
+          "open import Ns.Parent\nimport Ns.Parent.Child\n";
+        ]);
   it "should refresh earlier qualified aliases from the same opened file"
     (fun () ->
       accepts ~modules

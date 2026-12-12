@@ -44,6 +44,10 @@ type telescope = {
 type 'a t = {
   names : 'a entry Names.t;
   modules : 'a t Names.t;
+  imports : ('a t option * 'a t Names.t) option;
+      (** At a prefix of qualified imports, retain the module itself and the
+          independently imported branches. [modules] contains both for qualified
+          lookup. Opening or copying uses only the module itself. *)
   parts : string list Names.t;
   module_name : string option;
   ambiguous : bool;
@@ -66,6 +70,7 @@ let empty () =
   {
     names = no_names ();
     modules = no_names ();
+    imports = None;
     parts = no_names ();
     module_name = None;
     ambiguous = false;
@@ -197,7 +202,7 @@ let rec union ~merge left right =
 
 (* Bind a module beside one of the same name that is already there: a
    qualified name is then looked up in both. *)
-let join_module ~merge scope name contents =
+let join_plain_module ~merge scope name contents =
   match Names.find_opt name scope.modules with
   | Some existing when existing != contents ->
       {
@@ -273,3 +278,63 @@ let clash_module ~merge scope name contents =
             scope.modules;
       }
   | _ -> { scope with modules = Names.add name contents scope.modules }
+
+let direct scope =
+  match scope.imports with None -> Some scope | Some (original, _) -> original
+
+(* A file imported below an existing module is not one of its exports.
+   Preserve the two views independently, including when the shorter path
+   is imported last. Only the branch along the new path needs updating. *)
+let import_file ~merge scope path contents =
+  let rec attach name child scope =
+    match (Names.find_opt name scope.modules, child.imports) with
+    | Some original, Some (None, children) ->
+        (* An intermediate path alone does not make a real module ambiguous. *)
+        add_module scope [ name ] (overlay original children)
+    | _ -> clash_module ~merge scope name child
+  and overlay original children =
+    if Names.is_empty children then original
+    else
+      let combined = Names.fold attach children original in
+      { combined with imports = Some (Some original, children) }
+  in
+  let rec install existing path =
+    let scope, original, children =
+      match existing with
+      | None -> (empty (), None, no_names ())
+      | Some ({ imports = Some (original, children); _ } as scope) ->
+          (scope, original, children)
+      | Some scope -> (scope, existing, no_names ())
+    in
+    match path with
+    | [] -> overlay contents children
+    | name :: rest ->
+        let child = install (Names.find_opt name children) rest in
+        let combined =
+          match original with
+          | None -> child
+          | Some original ->
+              Names.find name (attach name child original).modules
+        in
+        {
+          scope with
+          modules = Names.add name combined scope.modules;
+          imports = Some (original, Names.add name child children);
+        }
+  in
+  match path with
+  | [] -> contents
+  | name :: rest ->
+      add_module scope [ name ]
+        (install (Names.find_opt name scope.modules) rest)
+
+let join_module ~merge scope name contents =
+  match Names.find_opt name scope.modules with
+  | Some { imports = Some (original, _); _ } ->
+      let combined =
+        match original with
+        | None -> contents
+        | Some original -> union ~merge original contents
+      in
+      import_file ~merge scope [ name ] combined
+  | _ -> join_plain_module ~merge scope name contents

@@ -620,9 +620,6 @@ type state = {
   (* Where a constructor that a module application copies is written: its
      first token, and the constructors that name can stand for there. *)
   fixed_constructors : (int, scoped_constructor list) Hashtbl.t;
-  (* The qualified paths files were imported under, as Agda's
-     [scopeImports] keeps them apart from the modules in scope. *)
-  mutable import_paths : string list list;
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
@@ -1006,20 +1003,6 @@ let qualifier e (expr : Parse.expr) =
 (* The module a name stands for where it is opened or applied. Where several
    modules go by the name, it stands for none of them: Agda's
    AmbiguousModule. *)
-(* The submodules of the module at [path] that only stand for the first
-   step of an import path below it, as [Binary] of a record module
-   [Relation] beside an import of [Relation.Binary]. Agda resolves imports
-   apart from modules, so they are no part of the module. *)
-let import_steps e path =
-  let rec below path import =
-    match (path, import) with
-    | [], step :: _ -> Some step
-    | name :: path, step :: import when String.equal name step ->
-        below path import
-    | _ -> None
-  in
-  List.filter_map (below path) e.import_paths
-
 let opened_module e (name : Parse.expr) =
   let path = components e name in
   match Scope.find_module e.scope path with
@@ -1028,14 +1011,7 @@ let opened_module e (name : Parse.expr) =
         ("ambiguous module name "
         ^ Parse.name_text e.tokens name
         ^ ": several modules go by this name")
-  | Some contents as found -> (
-      match import_steps e path with
-      | [] -> found
-      | steps ->
-          Some
-            (Scope.filter contents
-               ~names:(fun _ _ -> true)
-               ~modules:(fun step _ -> not (List.mem step steps))))
+  | Some contents -> Scope.direct contents
   | None -> None
 
 let find_entry e (expr : Parse.expr) =
