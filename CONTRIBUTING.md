@@ -4,6 +4,26 @@ Run `./x setup` from the repository root to initialize the pinned development
 environment. See the [development setup](README.md#development) and
 [task reference](.x/README.md) for prerequisites and commands.
 
+## Updating an existing checkout after the rename
+
+Keep your checkout directory and local opam switch. Run `git remote -v` to
+find the remote for `ubugeeei-prod`. If `origin` points to your fork, leave it
+alone and substitute the project's remote name (usually `upstream`) below.
+For an HTTPS checkout with the project at `origin`, run
+
+```sh
+git remote set-url origin https://github.com/ubugeeei-prod/agda-oxide.git
+git fetch origin main
+```
+
+For SSH, use `git@github.com:ubugeeei-prod/agda-oxide.git` as the URL.
+After updating your branch, change local build scripts to use
+`agda-oxide/bin/agx.exe` as the Dune target. The CLI is still `agx`.
+
+Update bookmarks for the [site](https://ubugeeei-prod.github.io/agda-oxide/)
+and [Playground](https://ubugeeei-prod.github.io/agda-oxide/playground/).
+GitHub Pages does not redirect the previous project URLs.
+
 ## Verification
 
 | Command | When to use it |
