@@ -160,8 +160,8 @@ implementation and regression evidence.
 
 - [x] Pin all twelve [upstream rejection disagreements](../.x/decisions/0773_proof_rejection_oracle.md)
   and verify them with the Agda 2.8.0 oracle.
-- [ ] Resolve the [Functor instance inference disagreement](../.x/decisions/0794_index_domains_and_forcing.md#quantity)
-  in Haskell.Law.Functor.Def.
+- [ ] Investigate the [additional Agda double-checking failures](../.x/decisions/0795_settle_rewrite_arguments.md)
+  in Haskell.Law.Functor.Def and Haskell.Law.List.
 
 - [x] Retain the shape of an inferred recursive argument when opening
   its solution closure. The [Issue2403 regression](../.x/decisions/0750_inferred_recursion.md)

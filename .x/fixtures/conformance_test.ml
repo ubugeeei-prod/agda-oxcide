@@ -56,9 +56,15 @@ let cases =
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
       haskell,
       Check (Ok 30) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/List.agda",
+      haskell,
+      Check (Ok 38) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative/List.agda",
+      haskell,
+      Check (Ok 20) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       haskell,
-      Rejected_snapshot "agda2hs_law_applicative" );
+      Check (Ok 0) );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";

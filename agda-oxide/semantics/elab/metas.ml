@@ -803,11 +803,7 @@ let rec finish_constructor_scope e =
         ambiguous_constructor e obligation;
         finish_constructor_scope e)
 
-(* Finish a declaration: settle type obligations, retry postponed equations,
-   and require every metavariable created since [mark] to be solved. With
-   [defer], unsolved ones are left for the definition that follows a
-   signature; the caller must check them then. *)
-let finish_declaration ?(defer = false) ?(also = []) e mark =
+let settle_pending ~defer e =
   (* A postponed equation that is solved now may solve a metavariable whose
      type holds an obligation, and settling an obligation may let another
      equation through: both are repeated until neither changes anything. *)
@@ -836,6 +832,14 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
               e.core
     then settle_and_retry ()
   in
+  settle_and_retry ()
+
+(* Finish a declaration: settle type obligations, retry postponed equations,
+   and require every metavariable created since [mark] to be solved. With
+   [defer], unsolved ones are left for the definition that follows a
+   signature; the caller must check them then. *)
+let finish_declaration ?(defer = false) ?(also = []) e mark =
+  let settle_and_retry () = settle_pending ~defer e in
   settle_and_retry ();
   if not defer then (
     (* Size metavariables are solved once the declaration is checked;

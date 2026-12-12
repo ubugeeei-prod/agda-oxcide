@@ -11,6 +11,10 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
   let term, type_ = Expression.infer e ctx equation in
   let term, type_ = Heads.insert_implicit e ctx term type_ in
   settle e;
+  (* A postponed argument can determine the head of the left endpoint.
+     Retry before abstracting occurrences into the helper telescope.
+     Final checks for unresolved goals still belong to the declaration. *)
+  if Core.postponed e.core <> [] then settle_pending ~defer:true e;
   match Core.force e.core type_ with
   | VDef (id, spine) when id = equality -> (
       match arguments_of_spine spine with

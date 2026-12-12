@@ -955,3 +955,13 @@ and 42.68 to 42.44 ms for
 [Haskell.Prim.Enum](history/2026_12_12_index_domains/enum.csv).
 Both builds printed identical output for 2,099 and 149 definitions
 respectively. These controls measure successful checks.
+
+## Postponed rewrite arguments
+
+For [decision 0795](../decisions/0795_settle_rewrite_arguments.md),
+repeat a proof of `(n + 0) + 0 ≡ n` using two rewrites 128 times.
+Agda 2.8.0 with double checking accepted the control. Both pinned
+OxCaml dev binaries reported the same 386 definitions. Ten alternating
+fresh-process pairs after two warmups on Darwin arm64 gave median
+wall times of 15.855 ms at `fa9a67e0` and 15.405 ms with the revised
+handler. [Raw times in milliseconds](history/2026_12_12_rewrite_arguments/samples.csv).

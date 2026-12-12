@@ -30,10 +30,11 @@ run-time metavariable with an existing quantity obligation, check its
 actual arguments now and retain the obligation for its solution.
 Forcing all deferred declaration work before the rewrite accepted
 Haskell.Law.List and Haskell.Law.Applicative. Agda 2.8.0 rejects both
-with the manifest flags, so discard that approach. The previous
+with the manifest flags and `--double-check`. The previous
 Haskell.Law.Applicative rejection snapshot matches byte for byte.
 Agda fails earlier in Haskell.Law.Functor.Def, where agx currently
-accepts the definition. Matching those inference decisions remains open.
+accepts the definition. [Fresh, separate runs](0795_settle_rewrite_arguments.md)
+later established that the manifest flags alone accept both modules.
 
 ## Checks
 
