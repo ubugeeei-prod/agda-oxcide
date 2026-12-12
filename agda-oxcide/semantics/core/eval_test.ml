@@ -1126,6 +1126,38 @@ let () =
         ~matches:(function Resource_exhausted Depth -> true | _ -> false)
         (fun () -> run 1);
       run 2);
+  it "should reduce rewritten nullary constructors during quotation" (fun () ->
+      let st = create ~max_depth:8 () in
+      let _, source, target = booleans st in
+      let saved = Eval.eval st [] (Con source) in
+      let rule =
+        add_rewrite_rule st
+          {
+            proof = erased;
+            head = source;
+            uninvertible = true;
+            patterns = [];
+            arity = 0;
+            variables = 0;
+            rhs = Con target;
+          }
+      in
+      assert_eq ~expected:(Con source) (Eval.quote st 0 saved);
+      activate_rewrite_rules st [ rule ];
+      assert_eq ~expected:(VCon (target, [])) (Eval.force st saved);
+      assert_eq ~expected:(Con target) (Eval.quote st 0 saved);
+      let head = add st "neutral" set Axiom in
+      let nested = VDef (head, [ EApp saved; EApp (VCon (target, [])) ]) in
+      assert_eq
+        ~expected:(App (App (Def head, Con target), Con target))
+        (Eval.quote st 0 nested);
+      let loop =
+        add_rewrite_rule st { (rewrite_rule st rule) with rhs = Con source }
+      in
+      activate_rewrite_rules st [ loop ];
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> ignore (Eval.quote st 0 saved)));
   it "should read a repeated value back once as a shared subterm" (fun () ->
       let st = create () in
       let pair = add st "pair" set Axiom in

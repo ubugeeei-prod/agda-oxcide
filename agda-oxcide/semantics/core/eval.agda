@@ -2657,3 +2657,23 @@ module GlueComposition where
       rule : ∀ φ u u0 (o : T φ) → h φ u u0 ≡ u true o
       rule true u u0 tt = refl
       rule false u u0 ()
+
+module ConstructorReadback where
+  -- A nullary constructor can take another rewrite step without arguments.
+  -- Exhausting the bound has a separate result from reaching a normal form.
+  read-back : (ℕ → Maybe ℕ) → ℕ → ℕ → Maybe ℕ
+  read-back rules fuel constructor-id with rules constructor-id
+  ... | nothing = just constructor-id
+  ... | just target with fuel
+  ...   | zero = nothing
+  ...   | suc remaining = read-back rules remaining target
+
+  leaf : ∀ rules fuel constructor-id → rules constructor-id ≡ nothing →
+    read-back rules fuel constructor-id ≡ just constructor-id
+  leaf rules fuel constructor-id miss rewrite miss = refl
+
+  cycle : ∀ rules fuel constructor-id → rules constructor-id ≡ just constructor-id →
+    read-back rules fuel constructor-id ≡ nothing
+  cycle rules zero constructor-id self rewrite self = refl
+  cycle rules (suc remaining) constructor-id self rewrite self =
+    cycle rules remaining constructor-id self

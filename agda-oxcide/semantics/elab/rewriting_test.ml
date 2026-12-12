@@ -34,6 +34,27 @@ let () =
           same x = refl\n\
           stored : wrap saved ≡ fresh\n\
           stored = refl\n"));
+  it "should quote the reduct of a reflected nullary constructor" (fun () ->
+      (* Agda 2.8.0 accepts the same file. *)
+      accepts ~bare:true ~options:rewriting
+        {|module test where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Equality.Rewrite
+open import Agda.Builtin.List using ([])
+open import Agda.Builtin.Reflection
+
+data Bit : Set where
+  old fresh : Bit
+postulate update : old ≡ fresh
+{-# REWRITE update #-}
+
+result : Term
+result = unquote λ h → bindTC (normalise (con (quote old) [])) λ t →
+  bindTC (quoteTC t) (unify h)
+
+witness : result ≡ con (quote fresh) []
+witness = refl
+|});
   it "should check parameters separately from constructor fields" (fun () ->
       let rule =
         relation

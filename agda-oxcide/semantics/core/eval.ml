@@ -1882,7 +1882,8 @@ let quote_binder st level binder closure =
 let rec quote_shared st quotation level value =
   match value with
   | VRigid (variable, []) -> var (level - variable - 1)
-  | VCon (constructor, []) -> Con constructor
+  | VCon (constructor, []) when not st.rewriting.constructor_heads ->
+      Con constructor
   | VDef (id, []) -> Def id
   | VSort (VOmega sort) -> Sort (Omega sort)
   | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
