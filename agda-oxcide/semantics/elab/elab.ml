@@ -559,7 +559,9 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     (List.rev e.deferred_usages);
   let mode = Options.warning_mode e.options in
   Hashtbl.replace e.session.module_sections e.qualifier e.sections;
-  ( Scope.identify (Imports.retag 0 e.exports) e.qualifier,
+  let exports = Scope.identify (Imports.retag 0 e.exports) e.qualifier in
+  let exports = declared_section e ctx ~prefix:0 exports in
+  ( exports,
     e.options,
     List.rev e.warnings
     |> List.filter (fun (report : Warnings.report) ->

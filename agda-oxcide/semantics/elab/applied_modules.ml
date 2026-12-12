@@ -222,7 +222,7 @@ let copy_name e namespace depth spelling member =
       Core.charge e.core (String.length namespace + length - first + 1);
       namespace ^ "." ^ String.sub original first (length - first)
 
-let copy_scope entity contents =
+let copy_scope ?(section = Fun.id) entity contents =
   let rec scope depth (contents : entity Scope.t) =
     Scope.rebind contents
       ~names:(fun name (entry : entity Scope.entry) ->
@@ -230,8 +230,55 @@ let copy_scope entity contents =
         if target == entry.entity then entry
         else { entry with entity = target; quoted = [] })
       ~modules:(fun _ inner -> scope (depth + 1) inner)
+    |> section
   in
   scope 0 contents
+
+let section_type e ctx prefix (telescope : Scope.telescope) =
+  let type_ = ref (Core.eval e.core [] telescope.closed_type) in
+  for slot = 0 to prefix - 1 do
+    type_ := instantiate_pi e !type_ (slot_value ctx slot)
+  done;
+  !type_
+
+(* Only submodules declared within the copied section share its arguments.
+   The new section identity distinguishes a copy from its source when it
+   is applied again. *)
+let copy_sections e ctx (contents : entity Scope.t) ~prefix values =
+  match contents.telescope with
+  | None -> Fun.id
+  | Some source -> (
+      e.session.section_count <- e.session.section_count + 1;
+      let sections = e.session.section_count :: List.map fst e.sections in
+      let count = List.length values in
+      let rec relative = function
+        | [] -> None
+        | here :: rest as path ->
+            Core.tick e.core;
+            if path = source.sections then Some []
+            else Option.map (fun rest -> here :: rest) (relative rest)
+      in
+      fun (scope : entity Scope.t) ->
+        match scope.telescope with
+        | None -> scope
+        | Some telescope -> (
+            match relative telescope.sections with
+            | None -> scope
+            | Some local ->
+                let remaining =
+                  List.fold_left (instantiate_pi e)
+                    (section_type e ctx prefix telescope)
+                    values
+                in
+                let telescope =
+                  {
+                    Scope.closed_type = close ctx (quote e ctx remaining);
+                    prefix = ctx.level;
+                    arity = telescope.prefix + telescope.arity - prefix - count;
+                    sections = local @ sections;
+                  }
+                in
+                Scope.with_telescope scope (Some telescope)))
 
 (* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
    [R] is copied with the last of the module's parameters, the record value
@@ -305,26 +352,52 @@ let instance_application e namespace (ctx : ctx) token
 
 (* [filtered] is what of [contents] the application is to give names to; the
    arguments are read against all of [contents]. *)
-let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
-    (ctx : ctx) token (contents : entity Scope.t) (filtered : entity Scope.t)
-    (arguments : Parse.expr list) =
+let (apply @ portable) ~(apply_arguments @ local portable) ?namespace
+    ?(new_section = false) e (ctx : ctx) token (contents : entity Scope.t)
+    (filtered : entity Scope.t) (arguments : Parse.expr list) =
   if arguments <> [] then check_copy e token filtered;
-  if arguments = [] then filtered
+  if arguments = [] && ((not new_section) || contents.telescope = None) then
+    filtered
   else if
     match arguments with
     | [ { form = Parse.Double_braces { form = Parse.Ellipsis; _ }; _ } ] -> true
     | _ -> false
   then instance_application e namespace ctx token contents filtered
   else
-    match parameters contents with
+    let section =
+      match contents.telescope with
+      | Some telescope ->
+          let prefix = min telescope.prefix ctx.level in
+          Some
+            ( Def Core.erased,
+              section_type e ctx prefix telescope,
+              prefix,
+              telescope.prefix + telescope.arity - prefix )
+      | None ->
+          Option.map
+            (fun (witness, prefix, count) ->
+              let head, head_type = section_reference e ctx witness prefix in
+              (head, head_type, prefix, count))
+            (parameters contents)
+    in
+    match section with
     | None ->
         unsupported e token
           "applying a module that has no definition taking its parameters"
-    | Some (witness, prefix, count) ->
-        (* The arguments are elaborated once, against the parameters as one
-           definition of the module declares them. *)
+    | Some (head, head_type, prefix, count) ->
+        let check_arity supplied =
+          if supplied > count then
+            fail e token
+              (Printf.sprintf
+                 "the module takes %d argument%s, hidden ones included, but is \
+                  given %d"
+                 count
+                 (if count = 1 then "" else "s")
+                 supplied)
+        in
+        check_arity (List.length arguments);
+        (* Arguments are elaborated once and then shared by all copies. *)
         let mark = Core.meta_count e.core in
-        let head, head_type = section_reference e ctx witness prefix in
         let applied, _ =
           apply_arguments e ctx token head head_type
             (List.map
@@ -344,14 +417,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
         in
         let given = given applied [] in
         let supplied = List.length given in
-        if supplied > count then
-          fail e token
-            (Printf.sprintf
-               "the module takes %d argument%s, hidden ones included, but is \
-                given %d"
-               count
-               (if count = 1 then "" else "s")
-               supplied);
+        check_arity supplied;
         let values = List.map (eval e ctx) given in
         let datatype_copies = Hashtbl.create 4 in
 
@@ -560,4 +626,5 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                   copy)
           | other -> entity depth name other
         in
-        copy_scope shared filtered
+        let section = copy_sections e ctx contents ~prefix values in
+        copy_scope ~section shared filtered

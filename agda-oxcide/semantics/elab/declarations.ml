@@ -14,10 +14,11 @@ open Imports
 (* An application copies the module, which is then a module of its own: two
    applications at different places are different modules, as Agda names
    each copy afresh. *)
-let apply_module ?namespace e ctx token contents filtered arguments =
+let apply_module ?namespace ?(new_section = false) e ctx token contents filtered
+    arguments =
   let applied =
     Applied_modules.apply ~apply_arguments:Expression.apply_arguments ?namespace
-      e ctx token contents filtered arguments
+      ~new_section e ctx token contents filtered arguments
   in
   if arguments = [] then applied
   else Scope.reidentify applied (Printf.sprintf "%s:%d" (qualified e "_") token)
@@ -446,8 +447,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
                   bind_parameters ~generalize:true ~patterns:true e ctx params
                 in
                 let applied =
-                  apply_module ~namespace e inner token contents selected
-                    arguments
+                  apply_module ~namespace ~new_section:true e inner token
+                    contents selected arguments
                 in
                 (* An argument to the target can determine the type of one
                    of the alias's own parameters. *)
@@ -975,7 +976,10 @@ and module_ e ctx token name params body =
            (fun (name : Parse.expr) -> Parse.name_text e.tokens name)
            name)
       inner body
-      (fun _ contents -> contents)
+      (fun _ contents ->
+        match name with
+        | None -> contents
+        | Some _ -> declared_section e inner ~prefix:ctx.level contents)
   in
   e.sealing <- sealing;
   (let own, others =

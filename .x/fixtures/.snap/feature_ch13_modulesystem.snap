@@ -27,7 +27,7 @@ ex26_implicit_parameters	accept	accepted
 ex27_moduleapplication	accept	accepted
 ex28_parameterised_application	accept	accepted
 ex29_opening_application_shorthand	accept	accepted
-ex30_reject_application_arity	reject	rejected	ch13_modulesystem/ex30_reject_application_arity.agda:14:16: typing: N is not a function type, but it is applied
+ex30_reject_application_arity	reject	rejected	ch13_modulesystem/ex30_reject_application_arity.agda:14:1: typing: the module takes 1 argument, hidden ones included, but is given 2
 ex31_anonymous_modules	accept	accepted
 ex32_reject_applying_anonymous_modules	reject	rejected	ch13_modulesystem/ex32_reject_applying_anonymous_modules.agda:13:12: typing: expected a module and its arguments
 ex33_exported_definitions	accept	accepted
@@ -46,3 +46,7 @@ ex45_qualified_names_through_clash	accept	accepted
 ex46_reject_ambiguous_opened_name	reject	rejected	ch13_modulesystem/ex46_reject_ambiguous_opened_name.agda:26:6: typing: ambiguous module name N: several modules go by this name
 ex47_reject_two_applications_ambiguous	reject	rejected	ch13_modulesystem/ex47_reject_two_applications_ambiguous.agda:16:6: typing: ambiguous module name N: several modules go by this name
 ex48_reexported_name_is_one	accept	accepted
+ex49_empty_parameter_scope	accept	accepted
+ex50_reject_empty_scope_argument	reject	rejected	ch13_modulesystem/ex50_reject_empty_scope_argument.agda:16:28: typing: Bool !=< Nat
+ex51_reject_child_scope_argument	reject	rejected	ch13_modulesystem/ex51_reject_child_scope_argument.agda:15:1: typing: the module takes 0 arguments, hidden ones included, but is given 1
+ex52_reject_added_scope_argument	reject	rejected	ch13_modulesystem/ex52_reject_added_scope_argument.agda:13:22: typing: Nat !=< Bool

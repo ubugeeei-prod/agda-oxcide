@@ -32,6 +32,15 @@ type 'a entry = {
 
 let entry entity fixity = { entity; fixity; quoted = [] }
 
+type telescope = {
+  closed_type : Term.term;
+      (** The ambient context and module parameters, ending in a sort. *)
+  prefix : int;
+  arity : int;
+  sections : int list;
+      (** The declaring section followed by its enclosing sections. *)
+}
+
 type 'a t = {
   names : 'a entry Names.t;
   modules : 'a t Names.t;
@@ -45,6 +54,7 @@ type 'a t = {
       (** The module's name, as Agda's [AbstractModule] names it: a module
           reached two ways is one module, and a copy made by an application is
           another. Empty where the module has no name of its own. *)
+  telescope : telescope option;
 }
 
 (* A map with no bindings, made here: the library's own empty map is one
@@ -60,6 +70,7 @@ let empty () =
     module_name = None;
     ambiguous = false;
     identity = "";
+    telescope = None;
   }
 
 (* Index the name parts of an operator. *)
@@ -108,6 +119,7 @@ let rebind scope ~names:entry ~modules:contents =
 
 let name_module scope name = { scope with module_name = Some name }
 let module_name scope ~default = Option.value scope.module_name ~default
+let with_telescope scope telescope = { scope with telescope }
 let find scope name = Names.find_opt name scope.names
 let remove scope name = { scope with names = Names.remove name scope.names }
 
@@ -177,6 +189,10 @@ let rec union ~merge left right =
         scope.modules right.modules;
     ambiguous = scope.ambiguous || right.ambiguous || distinct left right;
     identity = (if scope.identity = "" then right.identity else scope.identity);
+    telescope =
+      (match scope.telescope with
+      | Some _ as telescope -> telescope
+      | None -> right.telescope);
   }
 
 (* Bind a module beside one of the same name that is already there: a
@@ -200,7 +216,7 @@ let fold_modules scope initial action =
     (fun name contents state -> action name contents state)
     scope.modules initial
 
-let map scope action =
+let map ?(telescope = Fun.id) scope action =
   let rec go scope =
     {
       scope with
@@ -209,6 +225,7 @@ let map scope action =
           (fun entry -> { entry with entity = action entry.entity })
           scope.names;
       modules = Names.map go scope.modules;
+      telescope = telescope scope.telescope;
     }
   in
   go scope

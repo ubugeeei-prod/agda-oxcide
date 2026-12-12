@@ -12,6 +12,7 @@ Parity.agda
 UnifyLiteral.agda
 
 # Imports, scopes, and names
+Issue6931.agda	Succeed/Issue6931/One.agda,Succeed/Issue6931/Three.agda
 ByeByeSet.agda
 ImportAnonymousModule.agda	Succeed/Issue953.agda
 Issue3579.agda

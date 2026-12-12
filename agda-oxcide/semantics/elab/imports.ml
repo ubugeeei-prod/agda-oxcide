@@ -26,7 +26,12 @@ let retag level scope =
              uses)
     | other -> other
   in
-  Scope.map scope entity
+  let telescope = function
+    | Some ({ Scope.prefix; arity; _ } as telescope) when prefix > level ->
+        Some { telescope with prefix = level; arity = arity + prefix - level }
+    | telescope -> telescope
+  in
+  Scope.map ~telescope scope entity
 
 (* Different fields of one name overload it, as Agda's scope checker keeps
    every field a name can stand for. Copies of one projection stay distinct
@@ -500,7 +505,8 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
           (List.fold_left
              (fun result (item : Parse.item) ->
                add result item (text e item.name) None)
-             (Scope.empty ()) items)
+             (Scope.with_telescope (Scope.empty ()) contents.Scope.telescope)
+             items)
     | None ->
         Scope.filter contents
           ~names:(fun name (entry : entity Scope.entry) ->

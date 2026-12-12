@@ -26,3 +26,5 @@ outside the accepted inventory for this change.
 [Hidden argument puns in the Agda manual](https://agda.readthedocs.io/en/v2.8.0/language/syntactic-sugar.html#hidden-argument-puns)
 
 [Implicit pattern and standard-library measurements](../bench/history/2026_12_12_hidden_argument_puns/README.md)
+
+[Follow-up decision for module telescopes](0650_keep_module_telescopes.md)

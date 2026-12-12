@@ -957,6 +957,18 @@ let section_reference e ctx id prefix =
       reference_with_type e ctx id prefix (Core.eval e.core [] closed)
   | None -> global_reference e ctx id prefix
 
+let close_section e ctx ~prefix body =
+  {
+    Scope.closed_type = close ctx body;
+    prefix;
+    arity = ctx.level - prefix;
+    sections = List.map fst e.sections;
+  }
+
+let declared_section e ctx ~prefix contents =
+  Scope.with_telescope contents
+    (Some (close_section e ctx ~prefix (Sort (Universe (Def level_zero)))))
+
 let datatype_of e id =
   match (Core.global e.core id).definition with
   | Datatype info -> Some info

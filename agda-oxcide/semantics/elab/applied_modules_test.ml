@@ -246,8 +246,7 @@ b = refl
         (parameterized ^ "open M ℕ 3 4\n")
         "the module takes 2 arguments, hidden ones included, but is given 3";
       rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat";
-      (* A module that holds only modules takes its parameters through
-         theirs. *)
+      (* A parent and its nested definitions share the parent's parameters. *)
       accepts
         {|
 module Outer (A : Set) where
@@ -264,7 +263,7 @@ x = refl
         \    pick : A → A\n\
         \    pick a = a\n\
          module O = Outer ℕ ℕ\n"
-        "!=<");
+        "the module takes 1 argument, hidden ones included, but is given 2");
   it "should preserve parameters of a re-exported module" (fun () ->
       let definitions =
         {|
