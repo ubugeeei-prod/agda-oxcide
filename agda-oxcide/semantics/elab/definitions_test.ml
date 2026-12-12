@@ -40,6 +40,19 @@ uses = P
       rejects ~options
         (variable ^ "module M (p : n ≡ n) where\n  leak : ℕ\n  leak = n\n")
         "[VariableIsErased]");
+  it "should infer a let function's missing type from its binders and use"
+    (fun () ->
+      let local body use =
+        "f : ℕ → ℕ\nf n = let g : _; g " ^ body ^ " in " ^ use ^ "\n"
+      in
+      accepts (local "x = suc x" "g n" ^ "ok : f 2 ≡ 3\nok = refl\n");
+      accepts (local "x = x" "g n");
+      accepts (local "x y = x + y" "g n n");
+      accepts (local "{x} = suc x" "g {n}");
+      rejects (local "x = x" "1") "unsolved metavariable";
+      rejects (local "x = g x" "g n") "not in scope: g";
+      rejects (local "x = suc x" "g true") "Bool !=< Nat";
+      rejects (local "x = true" "g n") "Bool !=< Nat");
   it "should use each let definition in the very next binding" (fun () ->
       let source =
         {|

@@ -17,7 +17,7 @@ ex16_hidden_parent_anonymous_whereblock	accept	unsupported	ch10_letandwhere/ex16
 ex17_reject_explicitly_hidden_local	reject	unsupported	ch10_letandwhere/ex17_reject_explicitly_hidden_local.agda:13:5: typing: unsupported: an anonymous where module
 ex18_proving_about_local_functions	accept	accepted
 ex19_hidden_helper_for_proofs	accept	accepted
-ex20_letexpression_versus_whereblock	accept	rejected	ch10_letandwhere/ex20_letexpression_versus_whereblock.agda:30:28: typing: too many arguments: the remaining type is _ A xs
+ex20_letexpression_versus_whereblock	accept	accepted
 ex21_unsigned_local_definitions	accept	accepted
 ex22_several_local_definitions	accept	accepted
 ex23_combining_letexpression_whereblock	accept	accepted

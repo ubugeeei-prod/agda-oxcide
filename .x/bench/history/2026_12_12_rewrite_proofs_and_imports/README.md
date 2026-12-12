@@ -406,3 +406,9 @@ and 396.24 ms with labelled binders, a 0.6% increase.
 The 2,099-definition control took a median 393.56 ms at 7cfba175
 and 395.50 ms with local postulate type inference, a 0.5% increase.
 [Raw milliseconds](assume_ms.csv)
+
+## Let function types
+
+The 2,099-definition control took a median 381.82 ms at c2e5a56f
+and 382.54 ms with inferred let function types, a 0.2% increase.
+[Raw milliseconds](letpi_ms.csv)

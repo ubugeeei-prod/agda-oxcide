@@ -912,7 +912,30 @@ and split_literal e p variable token =
   Split_literal { slot = variable; cases; fallback }
 
 and introduce e p (first : row) =
-  match Core.force e.core p.target with
+  let target =
+    match Core.force e.core p.target with
+    | VFlex _ as target when first.trailing = Let_binding -> (
+        (* Let arguments are lambda binders. As for a checked lambda,
+           the next unnamed argument can determine a missing Pi. *)
+        match first.rest with
+        | {
+            argument = None;
+            pattern = (P_var _ | P_wild) as pattern;
+            visibility;
+            origin;
+          }
+          :: _ ->
+            let name =
+              match pattern with P_var (name, _) -> name | _ -> "_"
+            in
+            let binder = { (Core.explicit name) with visibility } in
+            Option.value
+              (Metas.refine_to_function e p.ctx origin binder target)
+              ~default:target
+        | _ -> target)
+    | target -> target
+  in
+  match target with
   | VPi (binder, domain, closure) ->
       let slot = p.ctx.level in
       let ctx = bind e p.ctx "" binder domain in
