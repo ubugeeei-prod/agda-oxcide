@@ -7,4 +7,4 @@ ex06_inconsistent_assumption	accept	accepted
 ex07_reject_assumption_under_safe	reject	rejected	ch12_postulates/ex07_reject_assumption_under_safe.agda:11:1: typing: postulates are not allowed with --safe
 ex08_parameterised_assumptions	accept	accepted
 ex09_postulated_builtin	accept	unsupported	ch12_postulates/ex09_postulated_builtin.agda:9:1: typing: unsupported: CHAR bound to a postulate instead of its primitive type
-ex10_local_assumption	accept	rejected	ch12_postulates/ex10_local_assumption.agda:13:36: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex10_local_assumption	accept	accepted

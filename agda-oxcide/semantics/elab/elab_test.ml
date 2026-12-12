@@ -378,6 +378,18 @@ let () =
         "open import A\n" "cyclic module dependency";
       rejects "open import Agda.Builtin.Nat using (missing)\nn = missing\n"
         "not in scope: missing");
+  it "should infer local postulates only within the enclosing check" (fun () ->
+      let assumption body =
+        "f : (A : Set) → A\nf A = " ^ body ^ "\n  where postulate p : _\n"
+      in
+      accepts (assumption "p");
+      accepts "f : ℕ\nf = let postulate p : _ in p\n";
+      accepts "f : ℕ → ℕ\nf n = p n\n  where postulate p : ℕ → _\n";
+      rejects ~options:"{-# OPTIONS --safe #-}\n" (assumption "p")
+        "not allowed with --safe";
+      rejects "f : ℕ\nf = 0\n  where postulate p : _\n" "unsolved metavariable";
+      rejects "postulate p : _\nf : ℕ\nf = p\n" "unsolved metavariable";
+      rejects "f : ℕ\nf = p\n  where postulate p : ?\n" "unsolved goal");
   it "should ensure that unchecked declarations never pass" (fun () ->
       rejects "f : ℕ\n" "missing definition";
       rejects "f : ℕ\nf = 0\nf : ℕ\nf = 1\n" "duplicate definition";

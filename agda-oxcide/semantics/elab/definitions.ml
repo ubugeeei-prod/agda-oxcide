@@ -737,8 +737,12 @@ let declare_signature ?(irrelevant = false) ?(erased = false)
       ~finally:(fun () -> e.sealing <- sealing)
       (fun () -> signature ~sorts:check_size_postulate e ctx type_)
   in
-  (* The clauses of a function may still determine parts of its signature. *)
-  finish_declaration ~defer:(not postulate) e mark;
+  (* A clause can determine its local assumptions as well as its own
+     signature. The enclosing check owns their metavariable range.
+     A size postulate still needs a known sort at this boundary. *)
+  finish_declaration
+    ~defer:((not postulate) || (e.defer_local_types && not check_size_postulate))
+    e mark;
   if check_size_postulate && sort = VSize_universe then
     fail e name "cannot postulate a size in a parameterized module";
   let limit = Core.meta_count e.core in

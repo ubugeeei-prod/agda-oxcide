@@ -400,3 +400,9 @@ comparison against 396e68a0 changed from 383.66 to 382.01 ms.
 The 2,099-definition control took a median 394.05 ms at ee3b3714
 and 396.24 ms with labelled binders, a 0.6% increase.
 [Raw milliseconds](labelled_ms.csv)
+
+## Local postulate types
+
+The 2,099-definition control took a median 393.56 ms at 7cfba175
+and 395.50 ms with local postulate type inference, a 0.5% increase.
+[Raw milliseconds](assume_ms.csv)

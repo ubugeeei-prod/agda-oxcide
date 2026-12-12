@@ -27,7 +27,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 27 | 12 |  |  |  | 1 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 15 | 7 | 3 |  |  | 1 |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 8 | 5 | 3 |  |  |  |  |
-| [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 5 | 3 | 1 |  |  | 1 |  |
+| [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 6 | 3 | 1 |  |  |  |  |
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 52 | 30 | 22 | 30 | 22 |  |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 14 | 6 |  |  |  |  |  |
 | [`ch15_syntaxdeclarations`](ch15_syntaxdeclarations/README.md) — Syntax Declarations | 11 | 4 | 7 | 4 | 7 |  |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 522 | 418 | 110 | 1 |  | 16 |  |
+| **Total** | 1067 | 606 | 461 | 523 | 418 | 110 | 1 |  | 15 |  |
 
 ## Wrongly accepted (known)
 
