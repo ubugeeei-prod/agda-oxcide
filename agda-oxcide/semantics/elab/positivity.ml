@@ -52,6 +52,7 @@ type where_ =
   | Var_arg of int
   | Meta_arg
   | Con_arg_type of int
+  | Con_endpoint of int
   | Ind_arg_type of int
   | Matched
   | Is_index
@@ -457,6 +458,28 @@ and scan_datatype e g id (info : datatype) written =
     emit e g (node g (id, i)) (mixed at Is_index)
   done;
   let initial = List.init parameters (fun k -> Argument (parameters - 1 - k)) in
+  (* In cubical-compatible modules Agda also checks the generated index
+     transport constructor. Its index paths use the datatype's index
+     domains as fields, even when no written field mentions a parameter.
+     The endpoint applications of the datatype add only the already-known
+     index occurrences and a strictly positive recursive occurrence. *)
+  (if info.indices > 0 && Options.cubical_compatible e.options then
+     let rec indices ctx size type_ =
+       if size < parameters + info.indices then (
+         Core.tick e.core;
+         match Core.force e.core type_ with
+         | VPi (_, domain, closure) ->
+             let ctx =
+               if size < parameters then ctx
+               else (
+                 scan e g id ctx size at (Core.quote e.core size domain);
+                 Other :: ctx)
+             in
+             indices ctx (size + 1)
+               (Core.instantiate e.core closure (VRigid (size, [])))
+         | _ -> raise (Internal "datatype index telescope"))
+     in
+     indices initial 0 (Core.global e.core id).type_value);
   Array.iteri
     (fun ordinal constructor ->
       let at = { at with site = constructor } in
@@ -475,13 +498,23 @@ and scan_datatype e g id (info : datatype) written =
               (Other :: ctx, size + 1)))
           (initial, parameters) domains
       in
-      if info.indices > 0 then
-        let _, arguments = Core.spine_view [] target in
-        List.iteri
-          (fun i index ->
-            if i >= count then
-              scan e g id ctx size (mixed at (Ind_arg_type constructor)) index)
-          arguments)
+      match target with
+      | App (App (App (App (Def path, _), _), left), right)
+        when path <> id && Session.builtin e "PATHP" = Some path ->
+          (* Path constructors are admitted only for unindexed datatypes.
+             Inspect both boundaries in the field context. The family itself
+             is the constructor's result, not a recursive occurrence. *)
+          let endpoint = keep at (Con_endpoint constructor) in
+          scan e g id ctx size endpoint left;
+          scan e g id ctx size endpoint right
+      | _ when info.indices > 0 ->
+          let _, arguments = Core.spine_view [] target in
+          List.iteri
+            (fun i index ->
+              if i >= count then
+                scan e g id ctx size (mixed at (Ind_arg_type constructor)) index)
+            arguments
+      | _ -> ())
     info.constructors
 
 (* The edges from the definition of function [id], a clause at a time as
@@ -724,6 +757,8 @@ let describe e = function
       ^ " which uses its argument with polarity *"
   | Meta_arg -> "in an argument of a metavariable"
   | Con_arg_type c -> "in the type of the constructor " ^ name e c
+  | Con_endpoint c ->
+      "in an endpoint of the target of the higher constructor " ^ name e c
   | Ind_arg_type c ->
       "in an index of the target type of the constructor " ^ name e c
   | Matched -> "as matched against"

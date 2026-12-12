@@ -162,6 +162,37 @@ data Bad : Set where
       (* Agda.Builtin.IO declares IO strictly positive in both arguments. *)
       accepts
         "open import Agda.Builtin.IO\ndata D : Set where\n  c : IO D → D\n");
+  it "should check both endpoints of a higher constructor" (fun () ->
+      let source path =
+        "{-# OPTIONS --safe --cubical #-}\n\
+         open import Agda.Builtin.Cubical.Path\n\
+         open import Agda.Builtin.Bool\n\
+         data A (f : Set → Bool) : Set where\n\
+        \  g : Bool → A f\n\
+        \  p : " ^ path ^ "\n"
+      in
+      accepts ~bare:true (source "g true ≡ g false");
+      List.iter
+        (fun path ->
+          rejects ~bare:true (source path)
+            "in an endpoint of the target of the higher constructor p")
+        [ "g (f (A f)) ≡ g true"; "g true ≡ g (f (A f))" ]);
+  it "should count parameters used in cubical index transport" (fun () ->
+      let source =
+        "data Eq (A : Set) (x : A) : A → Set where\n\
+        \  same : Eq A x x\n\
+         data Bad : Set where\n\
+        \  seg : (x : Bad) → (Eq Bad x x → Bad) → Bad\n"
+      in
+      accepts ~bare:true source;
+      List.iter
+        (fun options ->
+          rejects ~bare:true ~options source
+            "in the first argument of Eq to the left of an arrow")
+        [
+          "{-# OPTIONS --cubical-compatible #-}\n";
+          "{-# OPTIONS --cubical #-}\n";
+        ]);
   it "should count a sized index as a parameter as upstream does" (fun () ->
       (* Each verdict and message is pinned Agda 2.8.0's. *)
       let sized body =

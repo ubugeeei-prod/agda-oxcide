@@ -58,6 +58,8 @@ NotStrictlyPositiveInMutual.agda	NotStrictlyPositive	typing: Cheat is not strict
 TerminationRecordPatternLie.agda	TerminationIssue	typing: termination checking failed for g: a recursive call does not decrease any argument
 
 # Negative occurrences through definitions, parameters and polarities
+Issue6336.agda	NotStrictlyPositive	@10:7: typing: A is not strictly positive, because it occurs in an argument of a bound variable at position 0 which uses its argument with polarity * in an endpoint of the target of the higher constructor p
+Issue7668.agda	NotStrictlyPositive	@35:9: typing: Bad is not strictly positive, because it occurs in the second argument of _≡_ to the left of an arrow
 BadInductionRecursion2.agda	NotStrictlyPositive	@8:3: typing: D is not strictly positive, because it occurs to the left of an arrow
 BadInductionRecursion3.agda	NotStrictlyPositive	@13:3: typing: D is not strictly positive, because it occurs in the definition of D′
 Issue121.agda	NotStrictlyPositive	@16:9: typing: D is not strictly positive, because it occurs in the second argument of F

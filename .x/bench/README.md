@@ -349,6 +349,30 @@ measures checking positivity on upstream's occurrence graph. The
 measures reading constructor types as written, POLARITY pragmas, and sized
 indices.
 
+### Cubical positivity
+
+For [decision 0745](../decisions/0745_cubical_positivity.md), compare
+`3ceb7e70` with the same checkout after adding endpoint and index-domain
+checks. Use the pinned OxCaml 5.4.0+ox Dune development build on macOS
+arm64. The input imports `Agda.Builtin.Cubical.Path` and
+`Agda.Builtin.Bool` under `--safe --cubical`. Repeat the following pair
+128 times with a distinct numeric suffix on each declared name.
+
+```agda
+data E (A : Set) (x : A) : A → Set where
+  refl : E A x x
+data A (f : Set → Bool) : Set where
+  g : Bool → A f
+  p : g true ≡ g false
+```
+
+Agda 2.8.0 accepted the module. Each fresh `agx check --jobs 1 --safe`
+invocation received the same path twelve times and printed twelve identical
+640-definition summaries. Alternate the build order in each pair and
+discard one warm-up pair. Medians of nine pairs with `/usr/bin/time -lp`
+were 0.13 → 0.14 s wall, 0.11 → 0.11 s user CPU and 25,542,656 →
+26,492,928 bytes peak RSS. The wall-time increase is one timer tick.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`
