@@ -10,11 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let generated_funext =
+  let pointed_split =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Functions/FunExtEquiv.agda:25:3: \
-          typing: unsupported: a withheld term in a generated clause\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/Pointed/Base.agda:102:37: \
+          typing: unsupported: pattern matching on higher inductive types\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -147,12 +147,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Data/FinData/Base.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 17) );
+    ( ".x/fixtures/git/cubical/Cubical/Functions/FunExtEquiv.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 50) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      generated_funext );
+      pointed_split );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      generated_funext );
+      pointed_split );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

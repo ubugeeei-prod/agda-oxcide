@@ -236,3 +236,18 @@ and left none incomplete. Data.FinData.Base, Data.Vec.Base and
 Data.Vec.NAry changed from rejection to acceptance. No checks
 regressed or reported internal errors. 706 files stopped at
 Functions.FunExtEquiv line 25.
+
+## Quoted function universes
+
+A standalone version of the generated nested projection test with
+a quoted beta redex checked 13 definitions in both builds. The same
+alternating CLI protocol, including startup, took median 11.53 ms at
+055b2a4d and 11.48 ms with sort settlement. These times are too close
+to infer a speed change. [Raw milliseconds](funext_ms.csv)
+
+The eight-worker Cubical run accepted 69 of 1,091, rejected 1,022
+and left none incomplete. Only Functions.FunExtEquiv changed outcome.
+No internal errors occurred. 778 files stopped at Foundations.Pointed.Base
+line 102. A separate standard library run at 055b2a4d verified all
+1,187 outcomes against the run at 0bb85dec, with the same 1,079
+accepted, 108 rejected and none incomplete.

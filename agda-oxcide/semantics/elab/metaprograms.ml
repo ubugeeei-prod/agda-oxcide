@@ -267,6 +267,9 @@ let rec unreflect r ctx value expected =
                        a quoted function. Read back those solutions before
                        retrying, including paths solved by eta expansion. *)
                     Session.unify e ctx r.token (Lazy.force type_) expected;
+                    (* Solving a type argument can fix its universe only
+                       when the solution's sort is checked. *)
+                    Metas.settle e;
                     let term = quote e ctx (eval e ctx term) in
                     Quotation.reflect_tc_term e ctx kit
                       (Quotation.eta_contract ~paths:true e term)

@@ -929,6 +929,20 @@ unquoteDef out = bindTC (quoteTC ((λ (n : ℕ) → n) 4)) λ term → defineFun
       rejects (nested "Inner.value" "lit (string \"bad\")") "!=<";
       rejects (nested "Outer.first" "term") "is not a field";
       rejects (nested "zero" "term") "not a field");
+  it "should infer the universe of a quoted function from a field" (fun () ->
+      let generated result =
+        header ^ "\nidentity : ∀ {ℓ} {A : Set ℓ} → A → A\nidentity x = x\n"
+        ^ "record Result : Set where\n  field apply : ℕ → " ^ result
+        ^ {|
+generate : ∀ {ℓ} {A : Set ℓ} → Name → (A → A) → TC ⊤
+generate n f = bindTC (quoteTC f) λ t → defineFun n
+  (clause [] (vArg (proj (quote Result.apply)) ∷ []) t ∷ [])
+out : Result
+unquoteDef out = generate out identity
+|}
+      in
+      accepts (generated "ℕ" ^ "ok : Result.apply out 4 ≡ 4\nok = refl\n");
+      rejects (generated "⊤") "!=<");
   it "should check generated definitions as pinned Agda does" (fun () ->
       (* Agda 2.8.0 accepts each of these. *)
       accepts
