@@ -681,6 +681,46 @@ let chapter_totals ~known cases records =
       add totals (add { zero with cases = 1 } (add expected recorded)))
     zero cases
 
+let update_readme ~known chapters readme =
+  let totals =
+    List.fold_left
+      (fun acc (_, cases, records) ->
+        add acc (chapter_totals ~known cases records))
+      zero chapters
+  in
+  let matched = totals.accepted + totals.correctly_rejected in
+  let percentage =
+    100. *. float_of_int matched /. float_of_int (max 1 totals.cases)
+  in
+  let summary =
+    Printf.sprintf
+      "The [feature suite](.x/fixtures/owned/features/README.md) agrees with \
+       Agda 2.8.0\n\
+       on **%d / %d cases (%.2f%%)** across %d chapters.\n\
+       agx accepts %d of %d positive cases and rejects %d of %d negative cases.\n\
+       There are %d unsupported cases, %d exhausted, %d other mismatches,\n\
+       %d known wrong acceptances and %d unrecorded cases."
+      matched totals.cases percentage (List.length chapters) totals.accepted
+      totals.agda_accept totals.correctly_rejected totals.agda_reject
+      totals.unsupported totals.exhausted totals.wrong totals.known_wrong
+      totals.unrecorded
+  in
+  let start = "<!-- feature-matrix:start -->" in
+  let stop = "<!-- feature-matrix:end -->" in
+  let rec replace before inside done_ = function
+    | [] when done_ -> Ok (String.concat "\n" (List.rev before))
+    | [] -> Error "missing feature-matrix markers"
+    | line :: rest when line = start ->
+        if inside || done_ then Error "duplicate feature-matrix start"
+        else replace (summary :: start :: before) true false rest
+    | line :: rest when line = stop ->
+        if not inside then Error "unexpected feature-matrix end"
+        else replace (stop :: before) false true rest
+    | line :: rest ->
+        replace (if inside then before else line :: before) inside done_ rest
+  in
+  replace [] false false (String.split_on_char '\n' readme)
+
 let row name totals =
   let cell count = if count = 0 then "" else string_of_int count in
   Printf.sprintf "| %s | %d | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n"

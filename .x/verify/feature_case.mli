@@ -138,6 +138,13 @@ val parity : chapter -> known list -> record list -> string list
     listed case that agx no longer accepts, and a listed case of this chapter
     without a record. Empty when the gate passes. *)
 
+val update_readme :
+  known:known list ->
+  (chapter * case list * record list) list ->
+  string ->
+  (string, string) result
+(** Replace the single marked feature summary in the root README. *)
+
 val matrix :
   known:known list -> (chapter * case list * record list) list -> string
 (** The Markdown table of [.x/fixtures/owned/features/README.md]: for each

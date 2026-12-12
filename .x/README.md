@@ -96,6 +96,11 @@ Keep snapshot baselines in `.snap/` next to their test suites. Run
 the run. `./x snap list` names the pending proposals, `./x snap review [PATH]`
 displays them, and `./x snap accept PATH` or `./x snap reject PATH` settles one. [Snapshot tests](../lib/snap/README.md)
 
+After accepting feature snapshots, run `./x feature-matrix` and commit
+the chapter, matrix and root README changes together. `./x check` verifies
+the language coverage summary against the recorded cases. Package and
+native test coverage have separate reports tied to measured revisions.
+
 `./x cover` builds the implementations under `lib/` and `agda-oxcide/` with
 every region counted, runs the whole suite, and prints line and outcome
 coverage for each file. Name directories to measure fewer files, and pass

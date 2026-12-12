@@ -1424,7 +1424,7 @@ let feature_rules () =
 (* The feature matrix and the chapter READMEs in the case directory, derived
    from the case headers and comments, the chapters' outcome snapshots, and
    the known wrong acceptances. *)
-let feature_matrix () =
+let feature_inputs () =
   let cases = feature_cases () in
   let known = known_wrong cases in
   let chapters =
@@ -1448,6 +1448,21 @@ let feature_matrix () =
           records ))
       Feature_case.chapters
   in
+  let readme = read_file "README.md" in
+  let updated =
+    match Feature_case.update_readme ~known chapters readme with
+    | Ok updated -> updated
+    | Error reason -> fail ("README.md: " ^ reason)
+  in
+  (cases, known, chapters, readme, updated)
+
+let check_feature_summary () =
+  let _, _, _, readme, updated = feature_inputs () in
+  if updated <> readme then
+    fail "README.md language coverage is stale. Run ./x feature-matrix."
+
+let feature_matrix () =
+  let cases, known, chapters, readme, updated = feature_inputs () in
   List.iter
     (fun (chapter, cases, records) ->
       if cases <> [] then
@@ -1484,8 +1499,11 @@ let feature_matrix () =
          unlisted wrong acceptance fails the parity gate, so it never appears \
          here.\n\n";
       output_string channel (Feature_case.matrix ~known chapters));
+  if updated <> readme then
+    Out_channel.with_open_bin "README.md" (fun channel ->
+        output_string channel updated);
   Printf.printf
-    "feature matrix: %d cases written to %s and the chapter READMEs\n"
+    "feature matrix: %d cases written to %s, chapter READMEs and README.md\n"
     (List.length cases) path
 
 let check_oracle scope agda =
@@ -2090,6 +2108,7 @@ let check_all ~mode progress agda =
           native :=
             Some (start_background ~mode (native_build ~mode ~format:true));
           check_naming ();
+          check_feature_summary ();
           Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       let background = Option.get !native in
       check_toolchain progress;

@@ -349,6 +349,30 @@ let () =
         (Test.contains unlisted
            "| **Total** | 3 | 2 | 1 |  |  |  |  |  | 2 | 1 |\n")
         unlisted);
+  it "should update only the marked README summary and count both verdicts"
+    (fun () ->
+      let records =
+        [
+          record ~diagnostic:"" "ex03_indexed_vector" `Accept Accepted;
+          record "ex04_negative" `Reject Rejected;
+        ]
+      in
+      let missing = { case with name = "ex05_new" } in
+      let update =
+        Feature_case.update_readme ~known:[]
+          [ (chapter, [ case; negative; missing ], records) ]
+      in
+      let start = "<!-- feature-matrix:start -->\n" in
+      let stop = "<!-- feature-matrix:end -->\n" in
+      let original = "title\n" ^ start ^ "old\n" ^ stop ^ "tail\n" in
+      let updated = Result.get_ok (update original) in
+      require (Test.contains updated "2 / 3 cases (66.67%)") updated;
+      require (String.starts_with ~prefix:("title\n" ^ start) updated) updated;
+      require (String.ends_with ~suffix:(stop ^ "tail\n") updated) updated;
+      assert_eq ~expected:(Ok updated) (update updated);
+      List.iter
+        (fun broken -> require (Result.is_error (update broken)) broken)
+        [ ""; start; stop ^ start; original ^ original; start ^ start ^ stop ]);
   it "should describe a case by its first explanation comment" (fun () ->
       let described header body = (parsed (source header body)).description in
       assert_eq ~expected:"One line. Two lines."
