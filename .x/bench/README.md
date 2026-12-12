@@ -117,8 +117,9 @@ unmeasured, because `./x cover` measures it in a separate instrumented build,
 and they leave native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
-The compatibility card reads the complete
-[five-fixture run at `dd5fbe1`](history/2026_12_11_fixture_compatibility_dd5fbe1/README.md).
+The compatibility card reads the
+[five-fixture run at `fd308c15`](history/2026_12_12_fixture_compatibility_fd308c15/README.md).
+It shows the accepted modules and the incomplete checks from the same run.
 The timing panel reads the 32-root `Data.Nat.Properties` batch in the
 [paired serial check comparison](history/2026_12_11_shared_import_state/README.md).
 CI uses the same `./x dashboard` task with its artifact path as `--output`.

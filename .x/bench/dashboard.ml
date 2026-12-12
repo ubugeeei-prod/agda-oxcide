@@ -85,6 +85,7 @@ type figures = {
   cases : int;
   total : int;
   accepted : int;
+  incomplete : int;
   revision : string;
   old : float;
   now : float;
@@ -103,13 +104,12 @@ let figures ~verification ~compatibility ~serial =
   let cases = integer verification "native_cases" in
   let summary = field compatibility "summary" in
   let total = integer summary "total"
-  and accepted = integer summary "accepted" in
-  if total = 0 || accepted > total then
+  and accepted = integer summary "accepted"
+  and incomplete = integer summary "incomplete" in
+  if total = 0 || accepted > total || incomplete > total - accepted then
     invalid_arg "Dashboard: inconsistent compatibility coverage";
-  if
-    integer summary "incomplete" <> 0
-    || field compatibility "working_tree" <> Json.bool false
-  then invalid_arg "Dashboard: expected a complete compatibility snapshot";
+  if field compatibility "working_tree" <> Json.bool false then
+    invalid_arg "Dashboard: expected a clean compatibility snapshot";
   let revision = string compatibility "compiler_revision" in
   if String.length revision < 7 then
     invalid_arg "Dashboard: missing compatibility revision";
@@ -122,6 +122,7 @@ let figures ~verification ~compatibility ~serial =
     cases;
     total;
     accepted;
+    incomplete;
     revision;
     old;
     now;
@@ -137,6 +138,7 @@ let svg
       cases;
       total;
       accepted;
+      incomplete;
       revision;
       old;
       now;
@@ -150,44 +152,53 @@ let svg
       class_ x y size (escape content)
   in
   add
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"278\" \
-     viewBox=\"0 0 960 278\" role=\"img\" aria-labelledby=\"title \
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"336\" \
+     viewBox=\"0 0 960 336\" role=\"img\" aria-labelledby=\"title \
      description\">\n";
   add "<title id=\"title\">agx measured progress</title>\n";
   add
     "<desc id=\"description\">Colocated safe specification models, named \
-     behavior tests, pinned compatibility corpus module acceptance, and median \
-     wall time for serial checking of 32 roots importing Data.Nat.Properties. \
-     Coverage indicators count modules and cases. Native implementation \
-     refinement: open.</desc>\n";
+     behavior tests, pinned compatibility corpus module acceptance and \
+     incomplete checks, and median wall time for serial checking of 32 roots \
+     importing Data.Nat.Properties. Coverage indicators count modules and \
+     cases. Native implementation refinement: open.</desc>\n";
   add
-    "<style>svg{background:#fff;color:#17212b;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.muted{fill:#64717d}.number{font-weight:600;letter-spacing:-1px}.rule{stroke:#e4e8eb}.before{fill:#b7c0c8}.after{fill:#007f84}.accent{fill:#007f84}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.muted{fill:#93a1ad}.rule{stroke:#29333d}.before{fill:#667582}.after,.accent{fill:#58d1cb}}</style>\n";
-  text ~class_:"number" 28 31 22 "agx";
-  text ~class_:"muted" 735 29 12
-    ("Verified " ^ String.sub date 0 (min 10 (String.length date)));
-  add "<path class=\"rule\" d=\"M28 49H932 M28 151H932\"/>\n";
-  text ~class_:"number" 28 99 32 (count specs ^ " / " ^ count modules);
-  text ~class_:"muted" 28 126 13 "modules with safe specifications";
-  text ~class_:"number" 350 99 32 (count cases);
-  text ~class_:"muted" 350 126 13 "named behavior tests";
-  text ~class_:"number" 672 99 32 (count accepted ^ " / " ^ count total);
-  text ~class_:"muted" 672 126 13
+    "<style>\n\
+     svg{font-family:Archivo,Arial,sans-serif;color:#28231f}\n\
+     text{fill:currentColor}.muted{fill:#5b5149}.number{font-weight:600;letter-spacing:-1px}\n\
+     .header{fill:#dcdbd3}.date{text-anchor:end}.rule{fill:none;stroke:#b7ad9e}\n\
+     .before{fill:#9d8e7f}.after,.accent{fill:#7c252b}\n\
+     </style>\n";
+  add
+    "<rect width=\"960\" height=\"336\" fill=\"#e8e6de\"/>\n\
+     <rect width=\"960\" height=\"63\" fill=\"#7c252b\"/>\n\
+     <path class=\"rule\" d=\"M28 174H932 M28 295H932 M326 86V154 M644 \
+     86V154\"/>\n";
+  text ~class_:"header number" 28 41 26 "Measured progress";
+  text ~class_:"header date" 932 39 15
+    ("Verification · " ^ String.sub date 0 (min 10 (String.length date)));
+  text ~class_:"number" 28 116 34 (count specs ^ " / " ^ count modules);
+  text ~class_:"muted" 28 142 15 "modules with safe specifications";
+  text ~class_:"number" 350 116 34 (count cases);
+  text ~class_:"muted" 350 142 15 "named behavior tests";
+  text ~class_:"number" 672 116 34 (count accepted ^ " / " ^ count total);
+  text ~class_:"muted" 672 142 15
     ("pinned modules accepted · " ^ String.sub revision 0 7);
+  text ~class_:"muted" 672 162 14 (count incomplete ^ " incomplete");
   let largest = max old now in
-  text 28 185 15 "Serial checking";
-  text ~class_:"muted" 28 205 12 "32 roots importing Data.Nat.Properties";
-  text ~class_:"muted" 28 224 12
+  text 28 212 19 "Serial checking";
+  text ~class_:"muted" 28 237 14 "32 roots importing Data.Nat.Properties";
+  text ~class_:"muted" 28 258 14
     (Printf.sprintf "Median wall time · %d paired runs" pairs);
   add
-    "<rect class=\"before\" x=\"350\" y=\"184\" width=\"%.2f\" height=\"5\" \
-     rx=\"2\"/><rect class=\"after\" x=\"350\" y=\"209\" width=\"%.2f\" \
-     height=\"5\" rx=\"2\"/>\n"
+    "<rect class=\"before\" x=\"350\" y=\"208\" width=\"%.2f\" height=\"8\"/>\n\
+     <rect class=\"after\" x=\"350\" y=\"239\" width=\"%.2f\" height=\"8\"/>\n"
     (old /. largest *. 320.)
     (now /. largest *. 320.);
-  text ~class_:"muted" 690 191 12 ("Before · " ^ seconds old);
-  text ~class_:"accent" 690 216 12 ("Shared · " ^ seconds now);
-  text ~class_:"number accent" 834 207 27 (Printf.sprintf "%.1f×" (old /. now));
-  text ~class_:"muted" 28 258 11
+  text ~class_:"muted" 690 217 15 ("Before · " ^ seconds old);
+  text ~class_:"accent" 690 248 15 ("Shared · " ^ seconds now);
+  text ~class_:"number accent" 854 242 34 (Printf.sprintf "%.1f×" (old /. now));
+  text ~class_:"muted" 28 318 14
     (count tests ^ " / " ^ count modules
    ^ " modules have tests · Native refinement remains open");
   add "</svg>\n";

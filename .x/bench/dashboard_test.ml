@@ -85,9 +85,15 @@ let () =
       invalid_argument (fun () ->
           ignore
             (render ~compatibility:(Json.object_ [ ("schema", Json.int 2) ]) ())));
-  it "should reject incomplete or dirty compatibility snapshots" (fun () ->
+  it "should display incomplete checks separately from accepted modules"
+    (fun () ->
+      let svg = render ~compatibility:(compatibility ~incomplete:118 ()) () in
+      contains svg "810 / 2,919";
+      contains svg "118 incomplete");
+  it "should reject inconsistent or dirty compatibility snapshots" (fun () ->
       invalid_argument (fun () ->
-          ignore (render ~compatibility:(compatibility ~incomplete:1 ()) ()));
+          ignore
+            (render ~compatibility:(compatibility ~incomplete:max_int ()) ()));
       invalid_argument (fun () ->
           ignore
             (render ~compatibility:(compatibility ~working_tree:true ()) ())));
