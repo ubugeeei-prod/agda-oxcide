@@ -37,20 +37,18 @@ WebAssembly.
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 777 / 1,187 |
+| Agda standard library | 1,074 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 148 / 502 |
-| agda2hs libraries | 0 / 103 |
-| Agda primitive modules | 0 / 36 |
-| Total | 926 / 2,919 |
+| agda-categories | 440 / 502 |
+| agda2hs libraries | 14 / 103 |
+| Agda primitive modules | 8 / 36 |
+| Total | 1,537 / 2,919 |
 
-These counts come from `agx check` at `dd5fbe1` against the pinned fixtures.
-[Run](.x/bench/history/2026_12_11_fixture_compatibility_dd5fbe1/README.md)
+These counts come from the pinned fixture collection at `fd308c15`.
+It recorded 118 incomplete checks due to limits in agda-categories and
+agda2hs.
+[Run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
-
-The standard-library rerun at `fd308c15` accepted 1,074 of 1,187 modules.
-The other 113 checks returned diagnostics.
-[Standard-library rerun](.x/bench/history/2026_12_12_size_context_defaults/README.md)
 
 Native test coverage at `42bd609`: 96.11% of lines and 90.53% of branch
 outcomes. [Run](.x/bench/history/2026_12_12_branch_coverage_42bd6091/README.md)
