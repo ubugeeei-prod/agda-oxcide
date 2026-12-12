@@ -40,3 +40,11 @@ Check that inversion can still use an independent parameter, cannot use the
 duplicated variable, and restores the depth budget in both cases. Also
 exercise overlapping and out-of-range projections inside the record. The
 native unification suite passed all 120 cases.
+
+## Evaluation
+
+Read special sorts back directly and through a metavariable before and
+after solving it. During transport, keep the interval point neutral so
+that the path application's family determines whether the domain lives
+in a universe. Contrast a path of types with a path of elements. The
+native evaluation suite passed all 63 cases.

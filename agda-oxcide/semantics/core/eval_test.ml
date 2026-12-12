@@ -1558,13 +1558,20 @@ let () =
         shapes;
       (* Quoting a sort value gives back the sort it stands for. *)
       List.iter
-        (fun (value, term) -> assert_eq ~expected:term (Eval.quote st 0 value))
+        (fun (value, term) ->
+          assert_eq ~expected:term (Eval.quote st 0 value);
+          let meta = fresh_meta st in
+          let pending = VFlex (meta, []) in
+          assert_eq ~expected:(Meta meta) (Eval.quote st 0 pending);
+          st.metas.(meta).solution <- Some value;
+          assert_eq ~expected:term (Eval.quote st 0 pending))
         [
           (VSort (VOmega 2), Sort (Omega 2));
           (VSort (VStrict_omega 1), Sort (Strict_omega 1));
           (VSort (VProposition_omega 0), Sort (Proposition_omega 0));
           (VSort VInterval_universe, Sort Interval_universe);
           (VSort VLevel_universe, Sort Level_universe);
+          (VSort VSize_universe, Sort Size_universe);
         ]);
   (* The Kan operations read the types of the heads in a function's domain.
      Each case here keeps a transport stuck, or opens a line whose
@@ -1641,6 +1648,27 @@ let () =
       require
         (stuck (arrow (App (Def path, level)) (Def data)))
         "a partial path application";
+      (* Keep the point neutral so that path application cannot reduce to
+         an endpoint before the domain's sort is checked. *)
+      let along_path level family endpoint =
+        let domain =
+          List.fold_left
+            (fun fn argument -> App (fn, argument))
+            (Def path)
+            [ level; constant family; endpoint; endpoint; Var 2; Var 1 ]
+        in
+        stuck ~env:[ VRigid (1, []); VRigid (0, []) ] (arrow domain (Def data))
+      in
+      let zero_level = Def level_zero in
+      require
+        (along_path zero_level (Def data) (Def element))
+        "a path of elements";
+      require
+        (not (along_path (App (Def level_suc, zero_level)) set (Def data)))
+        "a path of types";
+      require
+        (not (stuck (arrow (arrow (Def interval) set) (Def data))))
+        "an interval-indexed family";
       require
         (stuck (arrow (arrow (Def data) (Var 1)) (Def data)))
         "a function into a variable";
