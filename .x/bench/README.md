@@ -710,3 +710,9 @@ agda fixture's `Agda.Primitive.Cubical` and `Agda.Builtin.Cubical.Path`
 change, from rejected to accepted.
 
 [Decision](../decisions/0569_path_types.md)
+
+## Closed scalar JIT
+
+[Paired runtime measurements](history/2026_12_12_scalar_jit/README.md)
+compare whole-process runs with the previous Cranelift JIT for arithmetic,
+a Boolean selector, and an exact-budget alias chain.
