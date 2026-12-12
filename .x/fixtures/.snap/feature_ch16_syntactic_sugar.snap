@@ -5,10 +5,10 @@ ex04_doblock	accept	accepted
 ex05_ascii_arrows_and_then	accept	accepted
 ex06_doblock_without_binds	accept	accepted
 ex07_patternbind_alternatives	accept	accepted
-ex08_reject_partial_patternbind	reject	unsupported	ch16_syntactic_sugar/ex08_reject_partial_patternbind.agda:18:3: typing: unsupported: constructor or pattern synonym in a do bind
-ex09_absurd_bind	accept	rejected	ch16_syntactic_sugar/ex09_absurd_bind.agda:20:6: syntax: a do block must end with an expression
+ex08_reject_partial_patternbind	reject	rejected	ch16_syntactic_sugar/ex08_reject_partial_patternbind.agda:18:3: typing: incomplete pattern matching: no clause covers (false)
+ex09_absurd_bind	accept	accepted
 ex10_reject_missing_bind_operator	reject	rejected	ch16_syntactic_sugar/ex10_reject_missing_bind_operator.agda:12:11: typing: not in scope for do notation: _>>=_
-ex11_reject_trailing_bind	reject	rejected	ch16_syntactic_sugar/ex11_reject_trailing_bind.agda:16:5: syntax: a do block must end with an expression
+ex11_reject_trailing_bind	reject	rejected	ch16_syntactic_sugar/ex11_reject_trailing_bind.agda:16:5: syntax: a do block must end with an expression or an absurd match
 ex12_idiom_brackets	accept	accepted
 ex13_unicode_idiom_brackets	accept	accepted
 ex14_idiom_alternatives	accept	accepted
@@ -19,3 +19,5 @@ ex18_idiom_parenthesised_implicit	accept	accepted
 ex19_reject_idiom_section	reject	rejected	ch16_syntactic_sugar/ex19_reject_idiom_section.agda:22:10: typing: naked sections are not allowed in idiom brackets
 ex20_idiom_choice_association	accept	accepted
 ex21_reject_idiom_single_without_ap	reject	rejected	ch16_syntactic_sugar/ex21_reject_idiom_single_without_ap.agda:15:10: typing: _<*>_ needs to be in scope to use idiom brackets
+ex22_exhaustive_bind	accept	accepted
+ex23_reject_inhabited_absurd_bind	reject	rejected	ch16_syntactic_sugar/ex23_reject_inhabited_absurd_bind.agda:16:3: typing: this pattern is not absurd: the constructor zero applies

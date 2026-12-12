@@ -26,32 +26,42 @@ let relation_on_hidden_variables e ctx expected =
   in
   inspect ctx.level expected
 
-let do_operators e ctx (origin : Parse.expr) statements =
-  let bind = ref false and sequence = ref false in
+let do_match_name e ctx token name =
+  name <> "_"
+  && lookup ctx name < 0
+  &&
+  match Scope.find e.scope name with
+  | Some entry -> (
+      match pattern_entity e token (Some entry.entity) with
+      | Some (Constructors _ | Synonym _) -> true
+      | _ -> false)
+  | None -> false
+
+(* Resolve ambiguous bare names in the scope of the whole block, before
+   any continuation introduces variables or opens another module. *)
+let do_statements e ctx (origin : Parse.expr) statements result =
+  let bind = ref (match result with Parse.Do_absurd _ -> true | _ -> false)
+  and sequence = ref false in
   List.iter
     (function
       | Parse.Do_then _ -> sequence := true
       | Parse.Do_let _ -> ()
-      | Parse.Do_match _ -> bind := true
-      | Parse.Do_bind { name; _ } -> (
-          bind := true;
-          let spelling = binder_spelling e name in
-          if spelling <> "_" && lookup ctx spelling < 0 then
-            match
-              pattern_entity e name
-                (Scope.find e.scope spelling
-                |> Option.map (fun entry -> entry.Scope.entity))
-            with
-            | Some (Constructors _ | Synonym _) ->
-                unsupported e name "constructor or pattern synonym in a do bind"
-            | _ -> ()))
+      | Parse.Do_match _ | Parse.Do_bind _ -> bind := true)
     statements;
   let require used name =
     if !used && lookup ctx name < 0 && Scope.find e.scope name = None then
       fail e origin.first ("not in scope for do notation: " ^ name)
   in
   require bind "_>>=_";
-  require sequence "_>>_"
+  require sequence "_>>_";
+  List.map
+    (function
+      | Parse.Do_bind { name; arrow; value }
+        when do_match_name e ctx name (binder_spelling e name) ->
+          let pattern = { Parse.first = name; last = name; form = Ident } in
+          Parse.Do_match { pattern; arrow; value; alternatives = [] }
+      | statement -> statement)
+    statements
 
 (* The parser shares the annotation across all names in one typed group.
    Its free names are resolved before any member of the group is bound. *)
@@ -86,7 +96,9 @@ let rec check e ctx (expr : Parse.expr) expected =
   | Parse.Idiom alternatives ->
       check_tree e ctx (idiom e ctx expr alternatives) expected
   | Parse.Do (statements, result) ->
-      do_operators e ctx expr statements;
+      let statements = do_statements e ctx expr statements result in
+      check_do e ctx expr statements result expected
+  | Parse.Do_continuation (statements, result) ->
       check_do e ctx expr statements result expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
@@ -941,7 +953,9 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Paren inner -> infer e ctx inner
   | Parse.Idiom alternatives -> infer_tree e ctx (idiom e ctx expr alternatives)
   | Parse.Do (statements, result) ->
-      do_operators e ctx expr statements;
+      let statements = do_statements e ctx expr statements result in
+      infer_do e ctx expr statements result
+  | Parse.Do_continuation (statements, result) ->
       infer_do e ctx expr statements result
   | Parse.Ident | Parse.Raw_app _ -> infer_tree e ctx (tree_of e ctx expr)
   | Parse.Literal -> (
@@ -1044,23 +1058,23 @@ and literal_application e ctx (expr : Parse.expr) converter raw type_ =
   else (raw, type_)
 
 and infer_do e ctx (origin : Parse.expr) statements result =
-  match statements with
-  | [] -> infer e ctx result
-  | Parse.Do_let (_, declarations) :: rest ->
+  match (statements, result) with
+  | [], Parse.Do_result value -> infer e ctx value
+  | Parse.Do_let (_, declarations) :: rest, _ ->
       e.hooks.local_block_term e ctx declarations (fun ctx ->
           infer_do e ctx origin rest result)
-  | first :: rest ->
-      let term, type_, arguments = do_step e ctx origin first rest result in
+  | _ ->
+      let term, type_, arguments = do_step e ctx origin statements result in
       apply_arguments e ctx origin.first term type_ arguments
 
 and check_do e ctx (origin : Parse.expr) statements result expected =
-  match statements with
-  | [] -> check e ctx result expected
-  | Parse.Do_let (_, declarations) :: rest ->
+  match (statements, result) with
+  | [], Parse.Do_result value -> check e ctx value expected
+  | Parse.Do_let (_, declarations) :: rest, _ ->
       fst
         (e.hooks.local_block_term e ctx declarations (fun ctx ->
              (check_do e ctx origin rest result expected, expected)))
-  | first :: rest -> (
+  | _ -> (
       Core.tick e.core;
       Core.set_origin e.core origin.first;
       match Core.force e.core expected with
@@ -1071,95 +1085,85 @@ and check_do e ctx (origin : Parse.expr) statements result expected =
               check_do e inner origin statements result
                 (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
       | expected ->
-          let term, type_, arguments = do_step e ctx origin first rest result in
+          let term, type_, arguments = do_step e ctx origin statements result in
           check_application ~check:check_argument ~apply:apply_arguments e ctx
             origin.first term type_ arguments expected)
 
-and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
+and do_step e ctx (origin : Parse.expr) statements result =
   (* Parenthesized operands preserve the block's grouping and prevent an
      operand from becoming an implicit argument or a postfix projection. *)
+  let parenthesize (expr : Parse.expr) = { expr with form = Paren expr } in
   let explicit ?(arg_binders = []) (expr : Parse.expr) arg_checker =
     {
       arg_visibility = Explicit;
       arg_name = None;
-      arg_tree = Mixfix.Leaf { expr with form = Paren expr };
+      arg_tree = Mixfix.Leaf (parenthesize expr);
       arg_binders;
       arg_checker;
     }
   in
-  let check_rest ctx expected = check_do e ctx origin rest result expected in
+  let result_value = function
+    | Parse.Do_result value | Parse.Do_absurd { value; _ } -> value
+  in
+  let last = (result_value result).last in
+  let continued rest : Parse.expr =
+    match (rest, result) with
+    | [], Parse.Do_result value -> value
+    | [], Parse.Do_absurd { pattern; _ } ->
+        { first = pattern.first; last; form = Do_continuation (rest, result) }
+    | statement :: _, _ ->
+        let first =
+          match statement with
+          | Parse.Do_then value -> value.first
+          | Parse.Do_let (token, _) -> token
+          | Parse.Do_bind { name; _ } -> name
+          | Parse.Do_match { pattern; _ } -> pattern.first
+        in
+        { first; last; form = Do_continuation (rest, result) }
+  in
+  let matching rest (pattern : Parse.expr) alternatives =
+    let clauses : Parse.lam_clause list =
+      { patterns = [ pattern ]; body = Some (continued rest) } :: alternatives
+    in
+    let clauses =
+      List.map
+        (fun (clause : Parse.lam_clause) ->
+          { clause with patterns = List.map parenthesize clause.patterns })
+        clauses
+    in
+    let lambda : Parse.expr =
+      { first = pattern.first; last; form = Ext_lambda clauses }
+    in
+    explicit lambda None
+  in
   let name, token, value, continuation =
-    match statement with
-    | Parse.Do_let _ -> raise (Internal "a do let is checked by check_do")
-    | Parse.Do_then value ->
-        let checker = if rest = [] then None else Some check_rest in
-        ("_>>_", value.first, value, explicit result checker)
-    | Parse.Do_bind { name; arrow; value } ->
+    match (statements, result) with
+    | [], Parse.Do_absurd { pattern; arrow; value } ->
+        let lambda = { pattern with form = Parse.Absurd_lambda Explicit } in
+        ("_>>=_", arrow, value, explicit lambda None)
+    | [], Parse.Do_result _ | Parse.Do_let _ :: _, _ ->
+        raise (Internal "a do step must be an operator application")
+    | Parse.Do_then value :: rest, _ ->
+        ("_>>_", value.first, value, explicit (continued rest) None)
+    | Parse.Do_bind { name; arrow; value } :: rest, _ ->
+        let spelling = binder_spelling e name in
+        let binder : Parse.expr = { first = name; last = name; form = Ident } in
         let continuation ctx expected =
-          let spelling = binder_spelling e name in
           let names =
             [ (name, spelling, Explicit, None, false, false, None, None) ]
           in
-          check_lambda ~continuation:check_rest e ctx name names result expected
+          let check_rest ctx expected =
+            check_do e ctx origin rest result expected
+          in
+          check_lambda ~continuation:check_rest e ctx name names
+            (result_value result) expected
         in
-        let binder : Parse.expr = { first = name; last = name; form = Ident } in
         ( "_>>=_",
           arrow,
           value,
           explicit ~arg_binders:[ binder ] binder (Some continuation) )
-    | Parse.Do_match { pattern; arrow; value; alternatives = [] } ->
-        (* [p ← e] is [e >>= λ p → …]: the lambda's binder pattern takes a
-           record value apart and refuses any other pattern. *)
-        let continuation ctx expected =
-          let names =
-            [
-              ( pattern.first,
-                "_",
-                Explicit,
-                None,
-                false,
-                false,
-                Some pattern,
-                None );
-            ]
-          in
-          check_lambda ~continuation:check_rest e ctx pattern.first names result
-            expected
-        in
-        ( "_>>=_",
-          arrow,
-          value,
-          explicit ~arg_binders:[ pattern ] pattern (Some continuation) )
-    | Parse.Do_match { pattern; arrow; value; alternatives } ->
-        (* [p ← e where q → a] is [e >>= λ where p → …; q → a]: a pattern
-           lambda whose first clause continues the block. *)
-        let continued : Parse.expr =
-          match rest with
-          | [] -> result
-          | statement :: _ ->
-              let first =
-                match statement with
-                | Parse.Do_then value -> value.first
-                | Parse.Do_let (token, _) -> token
-                | Parse.Do_bind { name; _ } -> name
-                | Parse.Do_match { pattern; _ } -> pattern.first
-              in
-              { first; last = result.last; form = Do (rest, result) }
-        in
-        let clauses : Parse.lam_clause list =
-          { patterns = [ pattern ]; body = Some continued } :: alternatives
-        in
-        let lambda : Parse.expr =
-          {
-            first = pattern.first;
-            last = result.last;
-            form = Ext_lambda clauses;
-          }
-        in
-        let continuation ctx expected =
-          e.hooks.extended_lambda e ctx lambda expected
-        in
-        ("_>>=_", arrow, value, explicit lambda (Some continuation))
+    | Parse.Do_match { pattern; arrow; value; alternatives } :: rest, _ ->
+        ("_>>=_", arrow, value, matching rest pattern alternatives)
   in
   match head_of_name e ctx token name with
   | Head_term (term, type_) ->

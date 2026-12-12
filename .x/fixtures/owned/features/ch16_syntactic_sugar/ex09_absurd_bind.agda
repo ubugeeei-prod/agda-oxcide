@@ -18,3 +18,12 @@ box a >>= f = f a
 impossible : {B : Set} → Box ⊥ → Box B
 impossible m = do
   () ← m
+
+data Trigger : Set where
+  trigger : Trigger
+
+afterBind : {B : Set} → Box ⊥ → Box B
+afterBind m = do
+  trigger ← box trigger
+  let source = m
+  unused@(()) ← source

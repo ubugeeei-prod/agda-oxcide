@@ -299,7 +299,7 @@ let rec expression output depth role (value : Parse.expr) =
       node "equal";
       nested "left" left;
       nested "right" right
-  | Do (statements, body) ->
+  | Do (statements, body) | Do_continuation (statements, body) -> (
       node "do";
       List.iter
         (function
@@ -317,7 +317,12 @@ let rec expression output depth role (value : Parse.expr) =
               expression output (depth + 2) "value" value;
               lambda_clauses output (depth + 2) "alternative" alternatives)
         statements;
-      nested "result" body
+      match body with
+      | Parse.Do_result result -> nested "result" result
+      | Parse.Do_absurd { pattern; arrow; value } ->
+          nested "match" pattern;
+          token_ref output (depth + 2) "arrow" arrow;
+          expression output (depth + 2) "value" value)
 
 and lambda_clauses output depth role clauses =
   List.iter

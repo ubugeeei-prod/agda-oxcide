@@ -466,7 +466,8 @@ let () =
       equal_string ~expected:"do\n  x ← f y\n  _ <- g x\n  h x\n  x"
         (text expression);
       match expression.form with
-      | Concrete.Do ([ Do_bind first; Do_bind second; Do_then action ], result)
+      | Concrete.Do
+          ([ Do_bind first; Do_bind second; Do_then action ], Do_result result)
         ->
           equal_string ~expected:"x" (Lex.text cursor.tokens first.name);
           equal_string ~expected:"←" (Lex.text cursor.tokens first.arrow);
@@ -477,6 +478,15 @@ let () =
           equal_string ~expected:"h x" (text action);
           equal_string ~expected:"x" (text result)
       | _ -> fail "the do statements were not parsed in source order");
+  it "should preserve the pattern and value of a final absurd bind" (fun () ->
+      let cursor = cursor "do\n  x ← m\n  whole@(()) <- f x" in
+      let text = Concrete.name_text cursor.tokens in
+      match (Grammar.expression cursor).form with
+      | Concrete.Do ([ Do_bind _ ], Do_absurd { pattern; arrow; value }) ->
+          equal_string ~expected:"whole@(())" (text pattern);
+          equal_string ~expected:"<-" (Lex.text cursor.tokens arrow);
+          equal_string ~expected:"f x" (text value)
+      | _ -> fail "an absurd bind should be the last statement");
   it "should keep the pattern of a do bind that is not one name" (fun () ->
       let cursor = cursor "do\n  (a , b) ← f\n  c x ← g a\n  h b" in
       let expression = Grammar.expression cursor in

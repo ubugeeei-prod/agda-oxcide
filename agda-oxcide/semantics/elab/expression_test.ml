@@ -520,7 +520,7 @@ apply F wrap _>>=_ mf mx = do
          bad = do\n\
         \  zero ← 1\n\
         \  zero\n"
-        "constructor or pattern synonym in a do bind");
+        "incomplete pattern matching");
   it "should bind a hidden lambda argument by its name" (fun () ->
       let apply =
         {|
@@ -589,8 +589,7 @@ partial m = do
   just n
 |}
         "incomplete pattern matching");
-  it "should take a record apart in a do bind and refuse other patterns"
-    (fun () ->
+  it "should require exhaustive patterns in a do bind" (fun () ->
       let pair =
         {|
 record Pair : Set where
@@ -627,7 +626,7 @@ unwrap m = do
   n
 |}
         )
-        "a pattern binder needs the constructor of a record with eta");
+        "incomplete pattern matching");
   it "should respect shadowing of generated operators under a do bind"
     (fun () ->
       let bind = {|

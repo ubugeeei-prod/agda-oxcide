@@ -32,3 +32,5 @@ as upstream does with a coverage error. The colocated safe Agda example
 checks a do block with lets with upstream Agda and agx. `Data.Trie.NonEmpty`
 and `Test.Golden` now stop at a missing builtin module and a typing
 diagnostic in an import.
+
+[Follow-up decision for matching binds without alternatives and final absurd binds](0648_check_do_pattern_coverage.md)

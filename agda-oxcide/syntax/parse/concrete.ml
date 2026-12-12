@@ -41,7 +41,9 @@ and form =
      of a clause a metaprogram defines: a key into the checker's table of
      them. The parser never produces it. *)
   | Generated of int
-  | Do of do_statement list * expr
+  | Do of do_statement list * do_end
+  (* The elaborator has already resolved the bind forms of this suffix. *)
+  | Do_continuation of do_statement list * do_end
 
 and do_statement =
   | Do_then of expr
@@ -56,6 +58,10 @@ and do_statement =
       value : expr;
       alternatives : lam_clause list;
     }
+
+and do_end =
+  | Do_result of expr
+  | Do_absurd of { pattern : expr; arrow : int; value : expr }
 
 and module_assignment = {
   module_name : expr;

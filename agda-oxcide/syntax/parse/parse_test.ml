@@ -172,7 +172,7 @@ two = Set
                  form =
                    Parse.Do
                      ( [ Parse.Do_let (_, [ _; _ ]); Parse.Do_then _ ],
-                       { form = Parse.Let ([ _ ], _); _ } );
+                       Do_result { form = Parse.Let ([ _ ], _); _ } );
                  _;
                };
            _;
@@ -763,7 +763,11 @@ two = Set
        {
          decl =
            Parse.Clause
-             { rhs = Some { form = Parse.Do ([], result); first; last }; _ };
+             {
+               rhs =
+                 Some { form = Parse.Do ([], Do_result result); first; last };
+               _;
+             };
          _;
        };
       ] ->

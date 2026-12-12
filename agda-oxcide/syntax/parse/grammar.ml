@@ -705,13 +705,23 @@ and do_block cursor =
   in
   let statements = block cursor statement in
   cursor.depth <- depth;
+  let rec visible_absurd pattern =
+    match pattern.form with
+    | Absurd -> true
+    | Paren inner | As (_, inner) -> visible_absurd inner
+    | _ -> false
+  in
   match List.rev statements with
   | Do_then result :: statements ->
-      node cursor first (Do (List.rev statements, result))
+      node cursor first (Do (List.rev statements, Do_result result))
+  | Do_match { pattern; arrow; value; alternatives = [] } :: statements
+    when visible_absurd pattern ->
+      node cursor first
+        (Do (List.rev statements, Do_absurd { pattern; arrow; value }))
   | (Do_bind { arrow; _ } | Do_match { arrow; _ }) :: _ ->
-      fail_at arrow "a do block must end with an expression"
+      fail_at arrow "a do block must end with an expression or an absurd match"
   | Do_let (token, _) :: _ ->
-      fail_at token "a do block must end with an expression"
+      fail_at token "a do block must end with an expression or an absurd match"
   | [] -> fail cursor "a do block needs a statement"
 
 and do_statement cursor =

@@ -529,7 +529,7 @@ and expression e ~where (expr : Parse.expr) =
       undecided e expr.first DuplicateFields;
       undecided e expr.first TooManyFields;
       List.iter (fun (_, value) -> expression value) fields
-  | Do (statements, last) ->
+  | Do (statements, last) | Do_continuation (statements, last) -> (
       List.iter
         (function
           | Parse.Do_then value -> expression value
@@ -544,7 +544,11 @@ and expression e ~where (expr : Parse.expr) =
                   Option.iter expression clause.body)
                 alternatives)
         statements;
-      expression last
+      match last with
+      | Do_result result -> expression result
+      | Do_absurd { pattern; value; _ } ->
+          expression pattern;
+          expression value)
   | Ident | Literal | Question | Underscore | Absurd_lambda _ | Absurd
   | Ellipsis | Quote | Float | Generated _ ->
       ()

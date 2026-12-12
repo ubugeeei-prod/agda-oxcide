@@ -49,7 +49,8 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
           (bound, found) bindings
       in
       generalized e ctx bound body found
-  | Parse.Do (statements, result) ->
+  | Parse.Do (statements, result) | Parse.Do_continuation (statements, result)
+    -> (
       let bound, found =
         List.fold_left
           (fun (bound, found) -> function
@@ -75,7 +76,11 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
                 (bound, found))
           (bound, found) statements
       in
-      generalized e ctx bound result found
+      match result with
+      | Parse.Do_result value -> generalized e ctx bound value found
+      | Parse.Do_absurd { value; _ } ->
+          let found = generalized_name e ctx bound "_>>=_" found in
+          generalized e ctx bound value found)
   | _ -> found
 
 (* Elaborate in the source a generalizable variable was declared in: its
