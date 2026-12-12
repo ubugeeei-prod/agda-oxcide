@@ -473,6 +473,37 @@ let () =
     \  renaming (primIMin to _∧_; primIMax to _∨_; primINeg to ~_;\n\
     \            itIsOne to 1=1)\n"
   in
+  it "should prune a neutral path but retain a matchable constructor" (fun () ->
+      let path =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+      in
+      accepts ~options:cubical
+        (path
+       ^ {|
+data E : Set where
+prop : (x y : E) → x ≡p y
+prop ()
+elim : {P : E → Set} (x : E) → P x
+elim ()
+direct : {A : Set} (x y : E) (p : x ≡p y) (i : I) → A
+direct x y p i = elim (p i)
+blocked : {A : Set} (x y : E) (i : I) → A
+blocked x y i = elim (prop x y i)
+|}
+        );
+      rejects ~options:cubical
+        (path
+       ^ {|
+data T : Set where
+  up : T
+  squash : (x y : T) → x ≡p y
+postulate elim : {P : T → Set} (x : T) → P x
+test : {A : Set} (x y : T) (i : I) → A
+test x y i = elim (squash x y i)
+|}
+        )
+        "unsolved metavariable");
   it "should compare nested path applications under eta" (fun () ->
       let square point =
         interval

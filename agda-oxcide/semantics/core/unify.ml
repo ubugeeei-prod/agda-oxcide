@@ -2063,8 +2063,21 @@ and prune_neutral_arguments st level meta spine value =
     | [] -> exclave_ Some (arity, arguments)
     | EApp argument :: rest -> (
         tick st;
-        let keep =
+        let argument =
           match force st argument with
+          | VDef (id, [ EApp point; EApp path; _; _; _; _ ]) as applied
+            when path_application st id -> (
+              (* Agda's interval application is an elimination on the
+                 path. Inspect its neutral head and the point, without
+                 treating the type and endpoints as extra arguments.
+                 A path constructor remains matchable. *)
+              match force st path with
+              | (VRigid _ | VBlocked (_, _, _)) as path -> apply st path point
+              | _ -> applied)
+          | value -> value
+        in
+        let keep =
+          match argument with
           | VRigid (head, _) -> This (contains st head mentioned)
           | VBlocked (head, spine, blocker)
             when blocker = rigid && clause_neutral st head ->

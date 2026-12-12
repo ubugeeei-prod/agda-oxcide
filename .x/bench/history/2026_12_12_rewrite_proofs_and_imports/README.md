@@ -212,3 +212,15 @@ unsupported split at line 100 in Relation.Nullary.Properties to a
 blocked implicit argument at line 125. The owned chapter 45 recursor
 now passes, bringing the matrix to 515 accepted positive cases and
 416 correctly rejected negative cases, with no wrong acceptance.
+
+## Neutral interval arguments
+
+The 2,099-definition control took a median 391.32 ms in the recursive
+path build and 389.93 ms with neutral interval arguments.
+[Raw milliseconds](neutral_path_ms.csv)
+
+The eight-worker Cubical run accepted 65 of 1,091, rejected 1,026
+and left none incomplete. Twenty checks changed from rejection to
+acceptance, including Relation.Nullary.Properties, Data.Nat.Properties
+and Induction.WellFounded. No internal errors were reported. 709
+files stopped at Data.FinData.Base line 37.

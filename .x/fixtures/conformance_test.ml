@@ -10,12 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let empty_elimination =
+  let fin_successor =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda:125:20: \
-          typing: unsolved metavariable: this implicit argument cannot be \
-          inferred\n")
+         ".x/fixtures/git/cubical/Cubical/Data/FinData/Base.agda:37:25: \
+          typing: ambiguous constructor: the expected type is not yet known\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -142,12 +141,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/HITs/TypeQuotients/Base.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 3) );
+    ( ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 66) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      empty_elimination );
+      fin_successor );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      empty_elimination );
+      fin_successor );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
