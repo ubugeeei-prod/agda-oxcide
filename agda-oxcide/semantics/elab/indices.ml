@@ -595,11 +595,12 @@ let recursive_path_cases e (p : problem) variable token =
         match path_type e result with
         | None -> (constructor, fields, Refined (ctx, value))
         | Some (level, family, x, y) ->
-            let field = function
+            let endpoint = function
               | VRigid (slot, []) -> slot >= p.ctx.level && slot < ctx.level
+              | VCon (id, _) -> (constructor_of e id).datatype = data
               | _ -> false
             in
-            if not (field x && field y) then
+            if not (endpoint x && endpoint y) then
               unsupported e token "pattern matching on higher inductive types";
             let apply =
               match builtin e "PATHAPPLY" with

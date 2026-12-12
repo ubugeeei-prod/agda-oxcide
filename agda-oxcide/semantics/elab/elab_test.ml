@@ -1272,7 +1272,27 @@ start : {A : Set} (a : A) → edge a i0 ≡p left a
         "at the endpoint i0";
       rejects ~options:cubical
         (circle ^ "only : S¹ → Bool\nonly base = true\n")
-        "unsupported: pattern matching on higher inductive types");
+        "incomplete pattern matching";
+      let recursor =
+        join
+        ^ {|
+start a i = left a
+rec : {A B : Set} (f : A → B) (b : B) → ((a : A) → f a ≡p b) → Join A → B
+rec f b p (left x) = f x
+rec f b p right = b
+rec f b p (edge a i) = |}
+      in
+      accepts ~options:cubical
+        (recursor
+       ^ {|
+  p a i
+test : {A B : Set} (f : A → B) (b : B) (p : (a : A) → f a ≡p b) (a : A) (i : I)
+     → rec f b p (edge a i) ≡p p a i
+test f b p a i j = p a i
+|}
+        );
+      rejects ~options:cubical (recursor ^ "b\n") "at the endpoint i0";
+      rejects ~options:cubical (recursor ^ "f a\n") "at the endpoint i1");
   it "should refuse unsupported path constructor targets" (fun () ->
       let path =
         interval

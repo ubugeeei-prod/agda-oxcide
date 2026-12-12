@@ -1226,6 +1226,11 @@ and split e p (row : row) variable absurd token =
             in
             shapes.(ordinal) <- facts
       in
+      let points =
+        if Ids.mem e.session.higher_inductive data then
+          Array.make (Array.length cases) None
+        else [||]
+      in
       let branches =
         Iarray.init (Array.length cases) (fun ordinal ->
             let _, fields, outcome = cases.(ordinal) in
@@ -1250,19 +1255,33 @@ and split e p (row : row) variable absurd token =
                 let boundaries =
                   match Core.path_constructor e.core value with
                   | Some (_, _, VRigid (slot, []), x, y) ->
-                      (* A direct split on the last argument. At either
-                         endpoint the branch must be the original function
-                         applied to the corresponding recursive field. *)
+                      (* The owner is still under construction. Run the
+                         already checked point branch for a constructor
+                         endpoint, leaving recursive field calls neutral. *)
                       let endpoint point =
-                        let arguments = List.rev (point :: List.tl p.ctx.env) in
-                        Core.apply_global e.core p.owner arguments
+                        let env = point :: List.tl p.ctx.env in
+                        match point with
+                        | VCon (id, fields) -> (
+                            match points.((constructor_of e id).ordinal) with
+                            | Some (count, tree) when List.length fields = count
+                              ->
+                                Core.run e.core p.owner tree (fields @ env)
+                                  (p.ctx.level + count) [] (List.rev env)
+                            | _ -> unsupported e token "a forward path endpoint"
+                            )
+                        | _ -> Core.apply_global e.core p.owner (List.rev env)
                       in
                       (slot, endpoint x, endpoint y) :: p.boundaries
                   | Some _ ->
                       raise (Internal "path split without a fresh interval")
                   | None -> p.boundaries
                 in
-                Some (fields, compile e { p with ctx; target; rows; boundaries }))
+                let branch =
+                  Some
+                    (fields, compile e { p with ctx; target; rows; boundaries })
+                in
+                if Array.length points > 0 then points.(ordinal) <- branch;
+                branch)
       in
       if absurd then other_absurd_patterns e p row token;
       Split

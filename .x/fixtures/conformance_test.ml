@@ -3,6 +3,7 @@ let failf = Test.failf
 
 type expectation =
   | Check of (int, string) result
+  | Rejected_snapshot of string
   (* A check that stops at a resource bound, which is no diagnostic of the
      module: the CLI exits with 3. *)
   | Exhausted of string
@@ -10,12 +11,6 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let pointed_split =
-    Check
-      (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/Pointed/Base.agda:102:37: \
-          typing: unsupported: pattern matching on higher inductive types\n")
-  in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       [
@@ -150,12 +145,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Functions/FunExtEquiv.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 50) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/Pointed/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 50) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      pointed_split );
+      Rejected_snapshot "cubical_hlevels" );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      pointed_split );
+      Rejected_snapshot "cubical_hlevels" );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
@@ -465,7 +463,7 @@ let () =
       let action, arguments, status =
         match expectation with
         | Check (Ok _) -> ("check", [ "check" ], 0)
-        | Check (Error _) -> ("check", [ "check" ], 1)
+        | Check (Error _) | Rejected_snapshot _ -> ("check", [ "check" ], 1)
         | Exhausted _ -> ("check", [ "check" ], 3)
         | Hir _ -> ("dump HIR", [ "dump"; "hir" ], 0)
         | Lossless error ->
@@ -505,6 +503,10 @@ let () =
               in
               equal_string ~expected result.stdout;
               equal_string ~expected:"" result.stderr
+          | Rejected_snapshot name ->
+              let path = ".x/fixtures/.snap/" ^ name ^ ".snap" in
+              Snap.check ~file:path ~path result.stderr;
+              equal_string ~expected:"" result.stdout
           | Check (Error message) | Exhausted message ->
               equal_string ~expected:message result.stderr;
               equal_string ~expected:"" result.stdout

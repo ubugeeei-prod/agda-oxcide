@@ -251,3 +251,15 @@ No internal errors occurred. 778 files stopped at Foundations.Pointed.Base
 line 102. A separate standard library run at 055b2a4d verified all
 1,187 outcomes against the run at 0bb85dec, with the same 1,079
 accepted, 108 rejected and none incomplete.
+
+## Path matches at point constructors
+
+The 2,099-definition control took a median 393.87 ms at a68f2015
+and 391.99 ms with point branches available for boundary checks.
+[Raw milliseconds](point_ms.csv)
+
+The eight-worker Cubical run accepted 71 of 1,091, rejected 1,020
+and left none incomplete. Foundations.Pointed.Base and
+Foundations.Pointed.Properties changed from rejection to acceptance.
+No internal errors occurred. 776 files stopped at Foundations.HLevels
+line 422.
