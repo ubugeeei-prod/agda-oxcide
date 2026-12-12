@@ -35,3 +35,22 @@ convertible and unresolved index at the offset from 0759.
 Agda 2.8.0 and agx check arbitrary masks and starting positions. The
 classification of operand pairs, mask certification and conversion
 are inputs to these proofs.
+
+## Checked hidden applications
+
+[0760](0760_checked_hidden_witness.md) contracts a checked application
+inside an inserted implicit lambda in an irrelevant operand. In
+`CheckedWitness` in `elab/expression.agda`, each eligible outer slot
+contains a function whose codomain can depend on its argument.
+`sound` and `complete` characterize success by a reference to an outer
+slot, an application to the fresh binder and a witness at that slot.
+`preserve` shows that the same witness agrees with the application for
+every value of the binder. The model takes type conversion and the
+classification of the checked argument as inputs.
+
+`DifferentArgument.changed` shows why the function type alone cannot
+justify replacing a different argument. `HiddenEvidence.determined`
+exercises actual implicit insertion with two dependent witnesses over
+an arbitrary type. Agda 2.8.0 and agx check both examples and the model.
+Whether all eligible applications are recognized by the implementation
+remains a separate question.
