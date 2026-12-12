@@ -201,7 +201,10 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
         match item.item_equation with
         | Plain -> [||]
         | Bound_equation (_, level) -> [| level |]
-        | Rewrite_equation (_, level, right) -> [| level; right |])
+        | Rewrite_equation (proof, level, right) ->
+            (* Keep the proof and its dependencies in the parent context.
+               A reference to its name in the body still has its original type. *)
+            [| level; right; quote_here (eval e ctx proof) |])
       items
   in
   (* The variables the abstracted values depend on come first. *)
@@ -257,7 +260,18 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
   for index = 0 to count - 1 do
     let needle = needles.(index) in
     let placeholder = Var (-1 - index) in
-    let substitute term = replace needle placeholder 0 term in
+    let substitute =
+      match items.(index).item_equation with
+      | Plain | Bound_equation _ -> replace needle placeholder 0
+      | Rewrite_equation _ ->
+          (* Abstract the proof before its left endpoint, which may itself
+             occur inside the proof. The second block of placeholders names
+             the equation slots matched by refl. *)
+          let proof = equation_terms.(index).(2) in
+          let equation = Var (-1 - count - index) in
+          fun term ->
+            replace needle placeholder 0 (replace proof equation 0 term)
+    in
     (match items.(index).item_equation with
     | Plain -> ()
     | Bound_equation _ -> record_equation index ~left:needle ~right:placeholder
@@ -300,7 +314,9 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
     try
       relevel ~size ~base
         ~of_level:(fun level -> of_parent.(level))
-        ~of_placeholder:(fun index -> value_slots.(index))
+        ~of_placeholder:(fun index ->
+          if index < count then value_slots.(index)
+          else equation_slots.(index - count))
         term
     with Exit ->
       fail e token
