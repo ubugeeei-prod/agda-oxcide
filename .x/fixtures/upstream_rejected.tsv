@@ -57,6 +57,68 @@ CoinductiveUnitRecord.agda	TerminationIssue	typing: termination checking failed 
 NotStrictlyPositiveInMutual.agda	NotStrictlyPositive	typing: Cheat is not strictly positive, because it occurs to the left of an arrow
 TerminationRecordPatternLie.agda	TerminationIssue	typing: termination checking failed for g: a recursive call does not decrease any argument
 
+# Negative occurrences through definitions, parameters and polarities
+BadInductionRecursion2.agda	NotStrictlyPositive	@8:3: typing: D is not strictly positive, because it occurs to the left of an arrow
+BadInductionRecursion3.agda	NotStrictlyPositive	@13:3: typing: D is not strictly positive, because it occurs in the definition of D′
+Issue121.agda	NotStrictlyPositive	@16:9: typing: D is not strictly positive, because it occurs in the second argument of F
+Issue1614b.agda	NotStrictlyPositive	@11:9: typing: D is not strictly positive, because it occurs to the left of an arrow
+Issue274.agda	NotStrictlyPositive	@5:1: typing: U is not strictly positive, because it occurs to the left of an arrow
+Issue3049.agda	NotStrictlyPositive	@30:9: typing: D is not strictly positive, because it occurs in the third argument of F
+Issue3592-1.agda	NotStrictlyPositive	@7:3: typing: P is not strictly positive, because it occurs in the first argument of f
+Issue3592-2.agda	NotStrictlyPositive	@5:7: typing: P is not strictly positive, because it occurs in the first argument of F
+Issue4447False.agda	NotStrictlyPositive	@21:9: typing: D is not strictly positive, because it occurs to the left of an arrow
+Issue690a.agda	NotStrictlyPositive	@9:7: typing: T is not strictly positive, because it occurs in an index of the target type
+Negative1.agda	NotStrictlyPositive	@4:11: typing: D is not strictly positive, because it occurs to the left of an arrow
+Negative2.agda	NotStrictlyPositive	@8:11: typing: Bad is not strictly positive, because it occurs in the first argument of Tree
+Negative3.agda	NotStrictlyPositive	@4:11: typing: Mu is not strictly positive, because it occurs in an argument of a bound variable
+Negative4.agda	NotStrictlyPositive	@6:8: typing: NSPos is not strictly positive, because it occurs to the left of an arrow
+Negative5.agda	NotStrictlyPositive	@4:11: typing: Funny is not strictly positive, because it occurs to the left of an arrow
+NotStrictlyPositive.agda	NotStrictlyPositive	@13:9: typing: Bad is not strictly positive, because it occurs in the first argument of Neg
+Polarity-pragma-and-mixed-polarity.agda	NotStrictlyPositive	@7:7: typing: D is not strictly positive, because it occurs in the first argument of F
+Polarity-pragma-and-negative-polarity.agda	NotStrictlyPositive	@7:7: typing: D is not strictly positive, because it occurs in the first argument of F
+Polarity-pragma-and-positive-polarity.agda	NotStrictlyPositive	@7:7: typing: D is not strictly positive, because it occurs in the first argument of F
+Polarity-pragma-in-local-module.agda	NotStrictlyPositive	@11:7: typing: D is not strictly positive, because it occurs in the first argument of F
+PositivityAbstract.agda	NotStrictlyPositive	@14:11: typing: D is not strictly positive, because it occurs to the left of an arrow
+PureLambda.agda	NotStrictlyPositive	@5:9: typing: D is not strictly positive, because it occurs to the left of an arrow
+
+# Recursive calls and guarded corecursion
+EmptyInductiveRecord.agda	TerminationIssue	@23:3: typing: termination checking failed for empty: a recursive call does not decrease any argument
+GuardednessHintSizedTypes.agda	TerminationIssue	@15:11: typing: termination checking failed for repeat-tail: a recursive call does not decrease any argument
+Issue1035.agda	TerminationIssue	@23:5: typing: termination checking failed for to-∈-intersection′: a recursive call does not decrease any argument
+Issue1084.agda	TerminationIssue	@8:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+Issue1140.agda	TerminationIssue	@7:3: typing: termination checking failed for f: a recursive call does not decrease any argument
+Issue1209-4-2.agda	TerminationIssue	@20:11: typing: termination checking failed for repeat-tail: a recursive call does not decrease any argument
+Issue1209-5.agda	TerminationIssue	@13:11: typing: termination checking failed for repeat-tail: a recursive call does not decrease any argument
+Issue1429.agda	TerminationIssue	@7:3: typing: termination checking failed for test: a recursive call does not decrease any argument
+Issue2100.agda	TerminationIssue	@15:1: typing: termination checking failed for fails: a recursive call does not decrease any argument
+Issue217.agda	TerminationIssue	@6:3: typing: termination checking failed for ⊥: a recursive call does not decrease any argument
+Issue2231.agda	TerminationIssue	@23:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+Issue2331.agda	TerminationIssue	@13:3: typing: termination checking failed for test: a recursive call does not decrease any argument
+Issue2583.agda	TerminationIssue	@8:1: typing: termination checking failed for test: a recursive call does not decrease any argument
+Issue2596b.agda	TerminationIssue	@9:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+Issue2997.agda	TerminationIssue	@9:3: typing: termination checking failed for T: a recursive call does not decrease any argument
+Issue3604.agda	TerminationIssue	@18:1: typing: termination checking failed for f-prd∞: a recursive call does not decrease any argument
+Issue444.agda	TerminationIssue	@12:1: typing: termination checking failed for false: a recursive call does not decrease any argument
+Issue5029.agda	TerminationIssue	@6:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue5065.agda	TerminationIssue	@10:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue5065b.agda	TerminationIssue	@10:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue5823.agda	TerminationIssue	@27:1: typing: termination checking failed for isPropAcc: a recursive call does not decrease any argument
+Issue59.agda	TerminationIssue	@18:1: typing: termination checking failed for bad₂: a recursive call does not decrease any argument
+Issue6687.agda	TerminationIssue	@21:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue7495b.agda	TerminationIssue	@4:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue7796.agda	TerminationIssue	@14:4: typing: termination checking failed for u-out: a recursive call does not decrease any argument
+Issue787.agda	TerminationIssue	@14:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue801.agda	TerminationIssue	@16:1: typing: termination checking failed for lem: a recursive call does not decrease any argument
+Issue847.agda	TerminationIssue	@6:1: typing: termination checking failed for bad: a recursive call does not decrease any argument
+Issue970.agda	TerminationIssue	@43:1: typing: termination checking failed for bug: a recursive call does not decrease any argument
+TerminationAndUnivalence.agda	TerminationIssue	@32:1: typing: termination checking failed for noo: a recursive call does not decrease any argument
+TerminationLambda.agda	TerminationIssue	@9:1: typing: termination checking failed for F: a recursive call does not decrease any argument
+TerminationNoArgs.agda	TerminationIssue	@4:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+TerminationNoCoinductiveProjectionFromVariable.agda	TerminationIssue	@21:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+TerminationRecordPatternListAppend.agda	TerminationIssue	@40:1: typing: termination checking failed for append1: a recursive call does not decrease any argument
+TerminationWithInsufficientDepth.agda	TerminationIssue	@27:3: typing: termination checking failed for g: a recursive call does not decrease any argument
+TerminationWithMerge.agda	TerminationIssue	@18:1: typing: termination checking failed for merge: a recursive call does not decrease any argument
+
 # Conversion, universes, and inference
 Abstract.agda	UnequalTerms	typing: Bool !=< Answer
 InstanceArgumentsNotFound.agda	InstanceNoCandidate	typing: No instance of type A
@@ -157,12 +219,32 @@ ExistentialsProjections.agda	VariableIsIrrelevant	typing: fwitness is irrelevant
 MissingDefinition.agda	MissingDefinitions	typing: missing definition of T
 SafeFlagPostulate.agda	SafeFlagPostulate	typing: postulates are not allowed with --safe
 
+# Unsafe pragmas, options and imports
+Issue2250-2.agda	SafeFlagInjective	@24:5: typing: [SafeFlagInjective] Cannot use INJECTIVE pragma with safe flag.
+Issue2442-conflicting.agda	SafeFlagPragma	@1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --no-termination-check
+Issue2442-terminating.agda	SafeFlagNonTerminating	@5:1: typing: [SafeFlagNonTerminating] Cannot use NON_TERMINATING pragma with safe flag.
+Issue2790-b.agda	SafeFlagPragma	@1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K
+Issue3983.agda	SafeFlagTerminating	@8:3: typing: [SafeFlagTerminating] Cannot use TERMINATING pragma with safe flag.
+Issue4450.agda	SafeFlagEta	@15:1: typing: [SafeFlagEta] Cannot use ETA pragma with safe flag.
+Issue5029-2.agda	SafeFlagNoCoverageCheck	@8:1: typing: [SafeFlagNoCoverageCheck] Cannot use NON_COVERING pragma with safe flag.
+Issue6244.agda	SafeFlagPragma	@4:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --no-load-primitives
+Issue6654c.agda	SafeFlagPragma	@1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --large-indices and --forced-argument-recursion
+SafeFlagPrimTrustMe-1.agda	SafeFlagPostulate	@9:3: typing: postulates are not allowed with --safe
+SafeFlagPrimTrustMe-2.agda	CoInfectiveImport	@5:1: typing: [CoInfectiveImport] Importing module Agda.Builtin.TrustMe not using the --safe flag from a module which does.
+
 # Builtin signatures
 BuiltinFlatBadType.agda	UnequalTerms	typing: the builtin FLAT does not have the type Agda gives it
 BuiltinInfinityBadType.agda	UnequalSorts	typing: the builtin INFINITY does not have the type Agda gives it
 BuiltinSharpBadType.agda	UnequalTerms	typing: the builtin SHARP does not have the type Agda gives it
 
 # Cases that import supporting test modules
+Issue1015.agda	TerminationIssue	@18:8: typing: termination checking failed for inh: a recursive call does not decrease any argument	Common/Size.agda
+Issue1023-22.agda	TerminationIssue	@27:1: typing: termination checking failed for loop: a recursive call does not decrease any argument	Common/Coinduction.agda,Common/Equality.agda,Common/Level.agda
+Issue256.agda	TerminationIssue	@15:1: typing: termination checking failed for ℓ: a recursive call does not decrease any argument	Common/Level.agda
+Issue4.agda	NotStrictlyPositive	@26:9: typing: Bad is not strictly positive, because it occurs in the first argument of T	Common/Equality.agda,Common/Level.agda
+Issue636.agda	TerminationIssue	@17:1: typing: termination checking failed for not-d: a recursive call does not decrease any argument	Common/Coinduction.agda
+Issue852.agda	TerminationIssue	@10:1: typing: termination checking failed for ℓ: a recursive call does not decrease any argument	Common/Level.agda
+MixingCoPatternsAndCoConstructors.agda	TerminationIssue	@31:3: typing: termination checking failed for weird'': a recursive call does not decrease any argument	Common/Coinduction.agda,Common/Level.agda
 AbstractTypeProjectionLike.agda	UnequalTerms	typing: true ≡ true !=< true ≡ false	Common/Bool.agda,Common/Equality.agda,Common/Level.agda
 AbsurdPatternNotUnused.agda	UnequalTerms	typing: abort Bool x ≡ abort Bool x !=< abort Bool x ≡ abort Bool y	Common/Equality.agda,Common/Level.agda
 ClashingImport.agda	ClashingDefinition	typing: duplicate definition of A: the module already exports that name	Fail/Imports/A.agda
@@ -188,6 +270,14 @@ Issue555c.agda	ConstructorDoesNotFitInData	typing: a field does not fit in the u
 Issue738.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor mkb applies: λ x → a ≟ λ x → b	Common/Equality.agda,Common/Level.agda
 
 # Cases with command-line flags
+HoTTCompatibleWithSizeBasedTerminationMaximeDenes.agda	TerminationIssue	@44:3: typing: termination checking failed for loop: a recursive call does not decrease any argument	Common/Equality.agda,Common/Level.agda,Common/Size.agda
+Issue1209-2.agda	TerminationIssue	@23:1: typing: termination checking failed for iter: a recursive call does not decrease any argument
+Issue2941.agda	TerminationIssue	@18:1: typing: termination checking failed for concat: a recursive call does not decrease any argument
+Issue2985-1.agda	TerminationIssue	@22:1: typing: termination checking failed for u: a recursive call does not decrease any argument
+Issue2985-2.agda	TerminationIssue	@29:1: typing: termination checking failed for u: a recursive call does not decrease any argument
+SizedBTree.agda	TerminationIssue	@39:3: typing: termination checking failed for deep2-with-1: a recursive call does not decrease any argument	Common/Size.agda
+SizedTypesFunctionFromSuccSize.agda	TerminationIssue	@12:1: typing: termination checking failed for bad: a recursive call does not decrease any argument	Common/Size.agda
+SizedTypesVarSwap.agda	TerminationIssue	@12:1: typing: termination checking failed for bad: a recursive call does not decrease any argument	Common/Size.agda
 Issue1614a.agda	SafeFlagNoPositivityCheck	typing: [SafeFlagNoPositivityCheck] Cannot use NO_POSITIVITY_CHECK pragma with safe flag.
 Issue2993.agda	UnsolvedInteractionMetas	typing: unsolved goal
 Issue485.agda	UnequalSorts	typing: Set₁ !=< Set
