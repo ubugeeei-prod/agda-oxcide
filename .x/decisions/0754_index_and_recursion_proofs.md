@@ -35,3 +35,21 @@ including the implementation's limit of 32.
 
 Agda 2.8.0 and agx check these statements. Dependent fields and index
 refinement remain outside this search model.
+
+## Descent at forced higher constructors
+
+[0746](0746_forced_higher_constructors.md) hides a higher point when
+reading a forced shape. `ForcedShape.path-blocks` in `elab/termination.agda`
+proves that if the point equals its field, no natural-valued measure
+can make the field strictly smaller. The equality is a hypothesis.
+
+Model a single route through a forced shape, counting each ordinary
+constructor as one step and allowing an arbitrary function on sizes at
+a higher point. `sound` proves strict descent on every nonempty route
+the model can follow. `outer-descent` retains the ordinary steps around
+a point, while `protected` prevents crossing that point. The identity
+function on sizes refutes the unrestricted higher step.
+
+Agda 2.8.0 and agx check these results. Explicit splits, conversion,
+the construction of forced shapes and call graph closure are separate
+questions.
