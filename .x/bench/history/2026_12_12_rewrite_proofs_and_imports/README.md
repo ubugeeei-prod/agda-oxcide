@@ -122,3 +122,9 @@ left none incomplete. Twelve files changed from rejection to acceptance,
 including Foundations.Equiv and Functions.Fixpoint. No file regressed.
 819 checks stopped on the named implicit pattern synonym parameter in
 Reflection.Base.
+
+## Implicit labels and Glue projections
+
+The same 2,099-definition control took a median 379.82 ms at the
+motive build and 379.03 ms with implicit labels and Glue comparison.
+[Raw milliseconds](glue_faces_ms.csv)

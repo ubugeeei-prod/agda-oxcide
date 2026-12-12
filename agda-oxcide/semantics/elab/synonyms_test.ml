@@ -135,6 +135,18 @@ bad : Left
 bad = both
 |}
         "ambiguous constructor");
+  it "should accept a repeated implicit label in a synonym declaration"
+    (fun () ->
+      accepts
+        {|
+data D : Set where
+  c : {b : Bool} → D
+pattern yes {label = label} = c {label}
+d : D
+d = yes {label = true}
+test : D → Bool
+test (yes {label = a}) = a
+|});
   it "should ensure that hidden parameters may be left out" (fun () ->
       accepts
         (orders

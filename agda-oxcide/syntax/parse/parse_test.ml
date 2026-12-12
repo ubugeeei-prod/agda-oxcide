@@ -724,7 +724,9 @@ two = Set
       (match declarations "pattern two = suc (suc zero)" with
       | [ { decl = Parse.Pattern_synonym { parameters = []; _ }; _ } ] -> ()
       | _ -> fail "a synonym without parameters");
-      rejects "pattern p {x = y" "expected";
+      rejects "pattern p {x = y} = c y" "cannot be renamed";
+      rejects "pattern p {x = x" "expected";
+      rejects "pattern p {x = } = c x" "expected the name of a parameter";
       rejects "pattern p {} = q" "expected the name of a parameter");
   it "should keep syntax arguments apart from the notation" (fun () ->
       (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with

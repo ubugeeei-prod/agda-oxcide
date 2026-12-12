@@ -10,11 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let reflection =
+  let univalence =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Reflection/Base.agda:31:17: typing: \
-          expected right_brace\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/Univalence.agda:68:3: \
+          typing: unsupported: a generated projection pattern\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -120,12 +120,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Functions/Fixpoint.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 9) );
+    ( ".x/fixtures/git/cubical/Cubical/Reflection/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 9) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      reflection );
+      univalence );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      reflection );
+      univalence );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

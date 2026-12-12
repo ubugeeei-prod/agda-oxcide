@@ -903,6 +903,29 @@ intro n j = n
 elim : ∀ n → unpack i1 n ≡ n
 elim n j = n
 |});
+  it "should compare both projections of a Glue system on each face" (fun () ->
+      let system right =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+open import Agda.Builtin.Sigma
+postulate e f : Bool ≃ Bool
+G : (i : I) → Set
+G i = primGlue Bool {φ = ~ i ∨ i} (λ _ → Bool) (λ _ → e)
+H : (i : I) → Set
+H i = primGlue Bool {φ = ~ i ∨ i} (λ o → fst (pair o)) (λ o → snd (pair o))
+  where
+  pair : Partial (~ i ∨ i) (Σ Set (λ T → T ≃ Bool))
+  pair (i = i0) = Bool , e
+  pair (i = i1) = Bool , |}
+        ^ right ^ {|
+same : (i : I) → G i ≡p H i
+same i j = G i
+|}
+      in
+      accepts ~options:cubical (system "e");
+      rejects ~options:cubical (system "f") "at the endpoint i1");
   it "should transport through the two endpoint equivalences" (fun () ->
       let line =
         interval

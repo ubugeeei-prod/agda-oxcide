@@ -212,6 +212,17 @@ let pattern_synonym cursor first =
           if kind cursor <> Lex.Name then
             fail cursor "expected the name of a parameter";
           let parameter = take cursor in
+          (* A hidden parameter can repeat its own name as a label.
+             A pattern synonym cannot rename that parameter. *)
+          let parameter =
+            if visibility = Implicit && accept cursor Lex.Equals then (
+              if kind cursor <> Lex.Name then
+                fail cursor "expected the name of a parameter";
+              if not (word cursor (Lex.text cursor.tokens parameter)) then
+                fail cursor "a pattern synonym parameter cannot be renamed";
+              take cursor)
+            else parameter
+          in
           close_group cursor visibility;
           parameters := (parameter, visibility) :: !parameters
       | _ -> running := false

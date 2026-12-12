@@ -752,7 +752,10 @@ and unify st solving level left right =
             (apply st (VDef (left, left_spine)) fresh)
             (apply st (VDef (right, right_spine)) fresh)
         else if left <> erased then
-          unify_spine st solving level left_spine right_spine
+          match (global st left).definition with
+          | Primitive (Kan (Glue_type _, names)) ->
+              unify_glue st solving level names.endpoints left_spine right_spine
+          | _ -> unify_spine st solving level left_spine right_spine
         else if solving then
           reuse_erased_evidence st level left_spine right_spine
     | VDef (id, _), (VRigid _ | VBlocked _)
@@ -853,6 +856,44 @@ and substitute_faces st names level map value =
             | None -> VRigid (variable, []))
       in
       eval st env (quote st level value)
+
+(* The carrier and face of Glue are ordinary arguments. The side type
+   and equivalence are both partial elements over that same face. In
+   particular a projection of a system can compute on each face even
+   when the system itself is stuck at a generic point. *)
+and unify_glue st solving level names left right =
+  match (left, right) with
+  | ( EApp equiv :: EApp side :: (EApp face :: [ _; _; _ ] as prefix),
+      EApp equiv' :: EApp side' :: (EApp _ :: [ _; _; _ ] as prefix') ) -> (
+      unify_spine st solving level prefix prefix';
+      (* A missing partial argument can be inferred as a whole. Applying
+         it to an erased proof first would lose that pattern solution. *)
+      let flexible value =
+        match force st value with VFlex _ -> true | _ -> false
+      in
+      match
+        if
+          solving
+          && (flexible side || flexible side' || flexible equiv
+            || flexible equiv')
+        then None
+        else face_maps st face
+      with
+      | None ->
+          unify st solving level side side';
+          unify st solving level equiv equiv'
+      | Some maps ->
+          List.iter
+            (fun map ->
+              let at value =
+                apply st
+                  (substitute_faces st names level map value)
+                  (VDef (erased, []))
+              in
+              unify st solving level (at side) (at side');
+              unify st solving level (at equiv) (at equiv'))
+            maps)
+  | _ -> unify_spine st solving level left right
 
 and path_application st id =
   match (global st id).definition with
