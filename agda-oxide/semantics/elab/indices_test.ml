@@ -4,6 +4,35 @@ open Source_cases
 
 let () =
   describe "indices" @@ fun it ->
+  it "should preserve erasure when a split solves a run-time variable"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      accepts ~options
+        {|
+postulate tag : @0 ℕ → ℕ
+ok : (@0 n : ℕ) (m : ℕ) → tag n ≡ m → ℕ
+ok n m refl = m
+keep : (@0 n : ℕ) (m : ℕ) → n ≡ m → ℕ
+keep n m refl = m
+@0 erased : (@0 n : ℕ) (m : ℕ) → n + 0 ≡ m → ℕ
+erased n m refl = m
+|};
+      rejects ~options
+        "bad : (@0 n : ℕ) (m : ℕ) → n + 0 ≡ m → ℕ\nbad n m refl = m\n"
+        "cannot use n + 0 as a run-time solution for m");
+  it "should keep erased lambda binders until their uses are checked" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let family quantity =
+        "test : (f : " ^ quantity ^ "ℕ → ℕ) (g : @0 ℕ → ℕ)"
+        ^ {|
+       → @0 _≡_ {A = @0 ℕ → ℕ} g (λ (@0 x) → f x)
+       → @0 ℕ → ℕ
+test f g refl = g
+|}
+      in
+      accepts ~options (family "@0 ");
+      rejects ~options (family "")
+        "cannot use λ x → f x as a run-time solution for g");
   it "should reject cyclic dependencies through the types of index variables"
     (fun () ->
       let family =

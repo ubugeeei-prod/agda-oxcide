@@ -103,7 +103,6 @@
   agx-semantics.context
   agx-semantics.session
   agx-semantics.operators
-  agx-semantics.indices
   agx-semantics.sizes)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -288,6 +287,7 @@
  (public_name agx-semantics.indices)
  (modules indices)
  (libraries
+  agx-semantics.metas
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse

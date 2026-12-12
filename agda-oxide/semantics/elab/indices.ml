@@ -44,7 +44,9 @@ let eta_index_variable e ctx value =
     | _ -> false
   in
   let rec open_lambdas level = function
-    | VLam (_, closure) ->
+    (* Contracting an erased binder could hide an unrestricted use of
+       the argument before checking the proposed solution. *)
+    | VLam ({ erased = false; _ }, closure) ->
         Core.tick e.core;
         let body = Core.instantiate e.core closure (VRigid (level, [])) in
         open_lambdas (level + 1) (Core.force e.core body)
@@ -181,6 +183,12 @@ let rec unify_indices ~strict e ctx ~flexible equations =
                (Printf.sprintf "%s depends on %s through a variable type"
                   (show e ctx value)
                   (show e ctx (VRigid (slot, []))))
+        else if not (Metas.usable_index_solution e ctx slot value) then
+          blocked
+          @@ Stuck
+               (Printf.sprintf "cannot use %s as a run-time solution for %s"
+                  (show e ctx value)
+                  (show e ctx (VRigid (slot, []))))
         else
           unify_indices ~strict e
             (refine e ctx ~flexible slot value)
@@ -268,7 +276,14 @@ let rec unify_indices ~strict e ctx ~flexible equations =
       match (left, right) with
       | VRigid (x, []), VRigid (y, []) when x = y -> reflexive ()
       | VRigid (x, []), VRigid (y, []) when x >= flexible && y >= flexible ->
-          if x > y then solve x right else solve y left
+          let solve_left =
+            if
+              Options.erasure e.options && e.compile_time = 0
+              && (slot_binder ctx x).erased <> (slot_binder ctx y).erased
+            then (slot_binder ctx x).erased
+            else x > y
+          in
+          if solve_left then solve x right else solve y left
       | VRigid (x, []), _ when x >= flexible -> solve x right
       | _, VRigid (y, []) when y >= flexible -> solve y left
       | ( VRigid (x, [ EProj (field, projection) ]),

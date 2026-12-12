@@ -46,12 +46,13 @@ let weaken = function Strong -> Weak | position -> position
 (* Check the quantity of heads in an inferred solution. Explicit arguments
    are checked during elaboration, but inferred arguments can come from
    unification with a type, where erased names can appear freely. *)
-let check_solution_erasure e obligation solution =
+exception Erased_head
+
+let solution_erasure ~check_variables e ctx position expected solution =
   let core = e.core in
   let status = ref Usable in
   let wait () = if !status = Usable then status := Waiting in
   let depth = Core.depth core in
-  let exception Erased_head in
   let name ~position id =
     if Ids.mem e.session.erased id then
       match position with
@@ -103,7 +104,10 @@ let check_solution_erasure e obligation solution =
           (List.rev_map (fun field -> EApp field) fields)
     | VRigid (level, spine) ->
         let type_ =
-          if level >= 0 && level < ctx.level then Some (slot_type ctx level)
+          if level >= 0 && level < ctx.level then (
+            if check_variables && (slot_binder ctx level).erased then
+              raise Erased_head;
+            Some (slot_type ctx level))
           else None
         in
         check_spine ctx ~position:(weaken position)
@@ -161,20 +165,34 @@ let check_solution_erasure e obligation solution =
           in
           check_spine ctx ~position (Core.apply_elim core head field) type_ rest
   in
+  Fun.protect
+    ~finally:(fun () -> Core.restore_depth core depth)
+    (fun () -> check ctx ~position (Some expected) solution);
+  !status
+
+let usable_index_solution e ctx slot value =
+  e.compile_time > 0
+  || (not (Options.erasure e.options))
+  || (slot_binder ctx slot).erased
+  ||
+  try
+    solution_erasure ~check_variables:true e ctx Strong (slot_type ctx slot)
+      value
+    = Usable
+  with Erased_head -> false
+
+let check_solution_erasure e obligation solution =
   let ctx = obligation.obligation_ctx in
   let position = if obligation.obligation_irrelevant then Weak else Strong in
-  match
-    Fun.protect
-      ~finally:(fun () -> Core.restore_depth core depth)
-      (fun () -> check ctx ~position (Some obligation.obligation_type) solution)
-  with
-  | () -> !status
-  | exception Erased_head ->
-      fail e obligation.obligation_token
-        (Printf.sprintf
-           "[MetaErasedSolution] Cannot instantiate a run-time metavariable to \
-            %s because the solution uses an erased definition"
-           (show e ctx solution))
+  try
+    solution_erasure ~check_variables:false e ctx position
+      obligation.obligation_type solution
+  with Erased_head ->
+    fail e obligation.obligation_token
+      (Printf.sprintf
+         "[MetaErasedSolution] Cannot instantiate a run-time metavariable to \
+          %s because the solution uses an erased definition"
+         (show e ctx solution))
 
 let finish_solution_erasure e obligation =
   let solution = obligation.obligation_meta in

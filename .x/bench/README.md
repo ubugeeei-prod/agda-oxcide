@@ -934,3 +934,12 @@ alternating fresh-process pairs after two warmups was 413.03 ms for
 The pinned OxCaml dev builds both checked 2,099 Data.Nat.Properties
 definitions with identical output. [Raw times](history/2026_12_12_index_dependencies/samples.csv)
 show overlapping ranges during concurrent builds.
+
+## Index erasure
+
+[Decision 0793](../decisions/0793_index_erasure.md) checks inferred
+index solutions under erasure. The pinned dev builds checked 149
+Haskell.Prim.Enum definitions with byte-identical output. On Darwin
+arm64, median fresh-process wall time went from 43.53 ms at `5056ebcc`
+to 43.64 ms (+0.25%) over ten alternating pairs after two warmups.
+[Raw times in milliseconds](history/2026_12_12_index_erasure/samples.csv).
