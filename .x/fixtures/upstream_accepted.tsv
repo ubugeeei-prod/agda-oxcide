@@ -174,6 +174,59 @@ ProjectionsPreserveGuardednessTrivialExample.agda	Common/Coinduction.agda,Common
 StreamProcEat.agda	Common/Coinduction.agda
 TerminationSubExpression.agda
 
+# Equality, injectivity and dependent pattern proofs
+AbsurdLam.agda
+DefinitionalEquality.agda
+DontPruneBlocked.agda	Common/Equality.agda,Common/Level.agda,Common/Product.agda
+FreezingTest.agda
+FunExt.agda	Common/Equality.agda,Common/Level.agda
+InertFailure.agda
+Injectivity.agda
+InjectivityHITs.agda
+Issue291-1775.agda
+Issue6005.agda
+Issue6593.agda
+Issue712.agda
+JMEq.agda
+NewWithoutK.agda
+Point.agda
+PruneLHS.agda
+QualifiedConstructors.agda
+Rewrite.agda	Common/Equality.agda,Common/Level.agda
+RewriteAndUniversePolymorphism.agda	Common/Equality.agda,Common/Level.agda
+WhyWeNeedUntypedLambda.agda
+WithoutK.agda	Common/Level.agda
+WithoutKDisjointSum.agda	Common/Equality.agda,Common/Level.agda
+WithoutKRestrictive.agda	Common/Equality.agda,Common/Level.agda,Common/Product.agda
+implicit-with.agda
+uncons.agda
+
+# Projections, records and copattern equations
+Copatterns.agda	Common/Equality.agda,Common/Level.agda
+EtaContractionDefBody.agda
+EtaInductiveRecord.agda	Common/Equality.agda,Common/Level.agda
+InfixRecordFields.agda
+IrrelevantRecordFields.agda	Common/Equality.agda,Common/Level.agda
+NestedRecConstrInline.agda
+ProjectionNotNormalized.agda	Common/Equality.agda,Common/Level.agda,Common/Product.agda
+RecordInMutual.agda	Common/Equality.agda,Common/Level.agda
+RecordPatternMatching.agda
+
+# Proofs with local definitions, abstractions and implicit arguments
+AnonymousDecl.agda
+ConInlineTypeAlias.agda
+ImplicitsAndWhere.agda	Common/Equality.agda,Common/Level.agda
+InferrableFields.agda
+NamedWhere.agda
+OpaqueCopy.agda
+OpaqueNested.agda
+OpaqueParent.agda
+OpaqueParentAfter.agda
+OpaqueUnfoldLiftType.agda
+ReflectionGetDef.agda
+TacticModality.agda
+UnusedNamedImplicits.agda
+
 # Cases with command-line flags
 Issue4907.agda
 Issue586.agda

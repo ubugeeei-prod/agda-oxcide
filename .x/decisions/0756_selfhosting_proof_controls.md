@@ -19,3 +19,16 @@ a hole, `TerminationIssue` for a repeated call on the same value and
 
 These tests check the checker on selected proof obligations. They do not
 prove that the implementation refines the specifications.
+
+## Check successful derivations from the pinned Agda suite
+
+Add 47 unchanged `test/Succeed` modules covering equality, dependent
+patterns, universe-polymorphic rewriting, injectivity, record equations
+and opaque definitions. The inventory declares the transitive imports
+for the sandbox and oracle. All 216 entries passed the normal agx
+acceptance rules and the Agda 2.8.0 oracle.
+
+As a separate check, run the 47 additions with `agx check --safe --jobs 2`
+and include roots `test` and `test/Succeed` from the pinned checkout.
+All four evaluator modes produced byte-identical summaries. The normal
+upstream rules retain each module's own flags.
