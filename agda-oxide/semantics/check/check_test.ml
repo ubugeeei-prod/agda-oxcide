@@ -229,7 +229,7 @@ bad = '\xd800'
       let source =
         {|open import Agda.Builtin.Word
 w : Word64
-w = primWord64FromNat 4611686018427387904
+w = primWord64FromNat 340282366920938463463374607431768211456
 |}
       in
       match check source with
@@ -254,14 +254,42 @@ w = primWord64FromNat 4611686018427387904
                 diagnostic.message
           | Ok _ -> fail ("a wrapped natural proved " ^ claim))
         [
-          "4611686018427387903 + 1 ≡ 0";
-          "suc 4611686018427387903 ≡ 0";
-          "4294967296 * 4294967296 ≡ 0";
-          "(4611686018427387904 < 1) ≡ true";
+          "340282366920938463463374607431768211455 + 1 ≡ 0";
+          "suc 340282366920938463463374607431768211455 ≡ 0";
+          "18446744073709551616 * 18446744073709551616 ≡ 0";
+          "(340282366920938463463374607431768211456 < 1) ≡ true";
         ];
       match check (prelude ^ "floor : 0 - 1 ≡ 0\nfloor = refl\n") with
       | Ok _ -> ()
       | Error diagnostic -> fail diagnostic.message);
+  it "should distinguish wide natural arithmetic from word truncation"
+    (fun () ->
+      let prelude =
+        "open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Word\n\
+         open import Agda.Builtin.Equality\n"
+      in
+      let claim lhs rhs =
+        check (prelude ^ "p : " ^ lhs ^ " ≡ " ^ rhs ^ "\np = refl\n")
+      in
+      List.iter
+        (fun (lhs, rhs) ->
+          (match claim lhs rhs with
+          | Ok _ -> ()
+          | Error diagnostic -> fail diagnostic.message);
+          match claim lhs "0" with
+          | Error { kind = Check.Resource; _ } ->
+              fail "unexpected resource failure"
+          | Error _ -> ()
+          | Ok _ -> fail ("natural wrapped: " ^ lhs))
+        [
+          ("4611686018427387903 + 1", "4611686018427387904");
+          ("suc 4611686018427387903", "4611686018427387904");
+          ("4294967296 * 4294967296", "18446744073709551616");
+          ( "0b10000000000000000000000000000000000000000000000000000000000000000",
+            "0x1_0000_0000_0000_0000" );
+          ("primWord64ToNat (primWord64FromNat 18446744073709551617)", "1");
+        ]);
   it "should charge string primitive work against the step budget" (fun () ->
       let text =
         "open import Agda.Builtin.String\n" ^ "payload : String\npayload = \""

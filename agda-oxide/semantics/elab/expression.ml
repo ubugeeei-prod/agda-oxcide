@@ -1055,11 +1055,13 @@ and infer e ctx (expr : Parse.expr) =
           match builtin e "NATURAL" with
           | Some nat ->
               let magnitude = nat_literal e expr.first in
-              let negative = kind = Lex.Negative && magnitude <> 0 in
+              let negative =
+                kind = Lex.Negative && not (natural_zero magnitude)
+              in
               let converter =
                 if negative then Interface.From_neg else Interface.From_nat
               in
-              literal_application e ctx expr converter (Lit (Nat magnitude))
+              literal_application e ctx expr converter (Lit magnitude)
                 (VDef (nat, []))
           | None ->
               fail e expr.first

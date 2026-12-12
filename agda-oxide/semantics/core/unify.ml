@@ -352,8 +352,8 @@ let freeze_clause arguments =
   (patterns, !count)
 
 let literal_head st = function
-  | Nat number when st.nat_zero >= 0 ->
-      Head_constant (if number = 0 then st.nat_zero else st.nat_suc)
+  | (Nat _ | Wide_nat _) as number when st.nat_zero >= 0 ->
+      Head_constant (if natural_zero number then st.nat_zero else st.nat_suc)
   | _ -> Head_unknown
 
 (* A function with one clause and no match only renames its result; upstream
@@ -660,18 +660,18 @@ and unify st solving level left right =
         unify_level st solving level left right
     | VLit left, VLit right ->
         if not (equal_literals left right) then raise Mismatch
-    | VLit (Nat number), VCon (constructor, [ argument ])
+    | VLit ((Nat _ | Wide_nat _) as number), VCon (constructor, [ argument ])
       when constructor = st.nat_suc ->
-        if number = 0 then raise Mismatch;
-        unify st solving level (VLit (Nat (number - 1))) argument
-    | VCon (constructor, [ argument ]), VLit (Nat number)
+        if natural_zero number then raise Mismatch;
+        unify st solving level (VLit (natural_pred number)) argument
+    | VCon (constructor, [ argument ]), VLit ((Nat _ | Wide_nat _) as number)
       when constructor = st.nat_suc ->
-        if number = 0 then raise Mismatch;
-        unify st solving level argument (VLit (Nat (number - 1)))
-    | VLit (Nat number), VCon (constructor, [])
-    | VCon (constructor, []), VLit (Nat number)
+        if natural_zero number then raise Mismatch;
+        unify st solving level argument (VLit (natural_pred number))
+    | VLit ((Nat _ | Wide_nat _) as number), VCon (constructor, [])
+    | VCon (constructor, []), VLit ((Nat _ | Wide_nat _) as number)
       when constructor = st.nat_zero ->
-        if number <> 0 then raise Mismatch
+        if not (natural_zero number) then raise Mismatch
     | VCon (left, left_fields), VCon (right, right_fields) ->
         if left <> right then raise Mismatch;
         unify_values st solving level left_fields right_fields

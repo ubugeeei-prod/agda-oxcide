@@ -45,10 +45,12 @@ let rec pattern_of e ctx (expr : Parse.expr) =
       match (Lex.token e.tokens expr.first).#kind with
       | Lex.Decimal | Lex.Natural | Lex.Negative -> (
           let number = nat_literal e expr.first in
-          if Lex.kind e.tokens expr.first = Lex.Negative && number <> 0 then
-            fail e expr.first "negative literals cannot be used in patterns";
-          match (builtin e "ZERO", builtin e "SUC") with
-          | Some zero, Some suc when number <= 256 ->
+          if
+            Lex.kind e.tokens expr.first = Lex.Negative
+            && not (natural_zero number)
+          then fail e expr.first "negative literals cannot be used in patterns";
+          match (builtin e "ZERO", builtin e "SUC", number) with
+          | Some zero, Some suc, Nat number when number <= 256 ->
               let rec build count =
                 if count = 0 then P_con ([ zero ], [], expr.first)
                 else
@@ -618,10 +620,10 @@ let canonical e ctx slot =
       | Some (constructor, fields, point, _, _) ->
           Some (constructor, List.rev (point :: fields))
       | None -> None)
-  | VLit (Nat number) -> (
+  | VLit ((Nat _ | Wide_nat _) as number) -> (
       match (builtin e "ZERO", builtin e "SUC") with
       | Some zero, Some suc ->
-          if number = 0 then Some (zero, [])
-          else Some (suc, [ VLit (Nat (number - 1)) ])
+          if natural_zero number then Some (zero, [])
+          else Some (suc, [ VLit (natural_pred number) ])
       | _ -> None)
   | _ -> None

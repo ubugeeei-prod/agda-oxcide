@@ -52,7 +52,7 @@ let rec core_infer e ctx term =
   | Sort Interval_universe ->
       VSort (Core.successor_sort e.core VInterval_universe)
   | Sort Level_universe -> VSort (Core.successor_sort e.core VLevel_universe)
-  | Lit (Nat _) -> (
+  | Lit (Nat _ | Wide_nat _) -> (
       match builtin e "NATURAL" with
       | Some nat -> VDef (nat, [])
       | None ->

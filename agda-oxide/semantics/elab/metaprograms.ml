@@ -137,6 +137,7 @@ let rec items r value =
 let natural r value =
   match view r value with
   | VLit (Nat number) -> number
+  | VLit (Wide_nat _) -> raise (Resource_exhausted Literal)
   | value -> non_canonical r ~value "natural number"
 
 (* A name literal's definition, which need not be declared yet. *)
@@ -407,7 +408,7 @@ let rec unreflect r ctx value expected =
       match view r literal with
       | VCon (id, [ value ]) -> (
           match view r value with
-          | VLit (Nat _ as literal) when id = kit.literal_nat ->
+          | VLit ((Nat _ | Wide_nat _) as literal) when id = kit.literal_nat ->
               typed (Lit literal) (literal_type "NATURAL")
           | VLit (Text _ as literal) when id = kit.literal_string ->
               typed (Lit literal) (literal_type "STRING")

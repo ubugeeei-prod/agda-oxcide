@@ -297,7 +297,7 @@ let linear_index_fields e (info : datatype) fields type_ =
       | Var index, [] when index < fields && not seen.(index) ->
           seen.(index) <- true;
           true
-      | Lit (Nat _), [] -> true
+      | Lit (Nat _ | Wide_nat _), [] -> true
       | Con id, arguments -> (
           let constructor = constructor_of e id in
           let count = List.length arguments in

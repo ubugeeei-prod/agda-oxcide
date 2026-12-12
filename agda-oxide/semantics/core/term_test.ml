@@ -20,6 +20,8 @@ let () =
         [
           (Nat 0, (0, 0, ""));
           (Nat max_int, (0, max_int, ""));
+          (natural_add (Nat max_int) (Nat 1), (0, max_int, "a"));
+          (natural_add (Nat max_int) (Nat 2), (0, max_int, "b"));
           (text "", (1, 0, ""));
           (Text ("prefix", 6), (1, 0, ""));
           (text "a", (1, 1, "a"));

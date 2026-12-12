@@ -159,6 +159,7 @@ let binding out (binder : Core.binder) annotation =
 let literal out (node : Core.literal) =
   match node with
   | Nat number -> int out number
+  | Wide_nat number -> add out (Core.Wide.to_string number)
   | Text (bytes, start) -> quote out (Core.text_contents bytes start)
   | Character code ->
       add out "char[";

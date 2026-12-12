@@ -15,3 +15,16 @@ Only the low-word operation discards high bits.
 The safe Agda model proves the two outcomes of a bound check. Executable
 tests cover arithmetic at the word and 128-bit boundaries and compare with
 machine arithmetic on small values. Refinement of byte arithmetic remains open.
+
+## Kernel integration
+
+Promote on input or arithmetic overflow and narrow after each wide operation.
+This gives every natural one representation. The evaluator, constructor
+matching, conversion, index splitting and termination all use the same
+predecessor operation. Only conversion to Word64 reduces modulo 2⁶⁴.
+Division helpers compare the remaining dividend with the predecessor of
+the divisor before forming a successor, including at the 128-bit limit.
+Out-of-range results remain resource failures. Literal pattern expansion
+still stops at 256 and native scalar lowering still requires machine values.
+
+[Timed control](../bench/history/2026_12_12_wide_naturals/README.md)

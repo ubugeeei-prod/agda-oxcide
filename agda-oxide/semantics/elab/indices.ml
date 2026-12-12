@@ -279,20 +279,21 @@ let rec unify_indices ~strict e ctx ~flexible equations =
           then Impossible
           else
             match left with
-            | Nat _ -> unify_indices ~strict e ctx ~flexible rest
+            | Nat _ | Wide_nat _ -> unify_indices ~strict e ctx ~flexible rest
             | Text _ | Character _ | Word _ | Name _ | Metavariable _ ->
                 reflexive ())
-      | VLit (Nat number), VCon (constructor, fields)
-      | VCon (constructor, fields), VLit (Nat number) -> (
+      | VLit ((Nat _ | Wide_nat _) as number), VCon (constructor, fields)
+      | VCon (constructor, fields), VLit ((Nat _ | Wide_nat _) as number) -> (
           match (builtin e "ZERO", builtin e "SUC", fields) with
           | Some zero, _, [] when constructor = zero ->
-              if number = 0 then unify_indices ~strict e ctx ~flexible rest
+              if natural_zero number then
+                unify_indices ~strict e ctx ~flexible rest
               else Impossible
           | _, Some suc, [ field ] when constructor = suc ->
-              if number = 0 then Impossible
+              if natural_zero number then Impossible
               else
                 unify_indices ~strict e ctx ~flexible
-                  ((VLit (Nat (number - 1)), field) :: rest)
+                  ((VLit (natural_pred number), field) :: rest)
           | _ -> Impossible)
       | _ -> (
           let fallback () =
@@ -356,7 +357,8 @@ let open_constructor e (outer : ctx) constructor parameters =
    solve any metavariables in the declaration being split. *)
 let rec checks_symbolic e (ctx : ctx) value expected =
   match (value, Core.force e.core expected) with
-  | VLit (Nat _), VDef (data, []) -> builtin e "NATURAL" = Some data
+  | VLit (Nat _ | Wide_nat _), VDef (data, []) ->
+      builtin e "NATURAL" = Some data
   | VRigid (slot, []), expected ->
       Core.convertible e.core ctx.level (slot_type ctx slot) expected
   | VCon (constructor, fields), (VDef (data, spine) as expected) ->
@@ -396,7 +398,7 @@ let rec solve_symbolic e (ctx : ctx) base = function
         else solve_symbolic e (refine e ctx ~flexible:base slot value) base rest
       in
       match (read left, read right) with
-      | VLit (Nat x), VLit (Nat y) when x = y ->
+      | VLit ((Nat _ | Wide_nat _) as x), VLit y when Core.equal_literals x y ->
           (* Natural literals denote closed constructor trees. *)
           solve_symbolic e ctx base rest
       | VRigid (x, []), VRigid (y, []) when x = y -> None

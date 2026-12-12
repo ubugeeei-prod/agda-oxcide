@@ -61,8 +61,9 @@ let shape context value =
       Variable (level, value)
   | VCon (constructor, fields) -> Constructor (constructor, List.rev fields)
   | VLit (Nat 0) when context.zero >= 0 -> Constructor (context.zero, [])
-  | VLit (Nat number) when context.suc >= 0 && number > 0 ->
-      Constructor (context.suc, [ VLit (Nat (number - 1)) ])
+  | VLit ((Nat _ | Wide_nat _) as number)
+    when context.suc >= 0 && not (natural_zero number) ->
+      Constructor (context.suc, [ VLit (natural_pred number) ])
   | VDef (id, [ EApp inner ]) when id = context.sizes.successor ->
       Successor inner
   | _ -> Other
@@ -1406,13 +1407,13 @@ let check e group =
               match scrutinee with
               | VCon (constructor, fields) ->
                   branch (Core.constructor_info core constructor).ordinal fields
-              | VLit (Nat number) -> (
+              | VLit ((Nat _ | Wide_nat _) as number) -> (
                   match (builtin e "ZERO", builtin e "SUC") with
-                  | Some zero, _ when number = 0 ->
+                  | Some zero, _ when natural_zero number ->
                       branch (Core.constructor_info core zero).ordinal []
-                  | _, Some suc when number > 0 ->
+                  | _, Some suc when not (natural_zero number) ->
                       branch (Core.constructor_info core suc).ordinal
-                        [ VLit (Nat (number - 1)) ]
+                        [ VLit (natural_pred number) ]
                   | _ -> None)
               | (VRigid _ | VDef _) when Core.eta_record core data ->
                   let info = Core.datatype_info core data in
@@ -1908,13 +1909,15 @@ let check e group =
                 | VCon (found, fields) when found = constructor ->
                     descend ordinal subtree ~refresh:false (fields @ env)
                       (size + count)
-                | VLit (Nat number) -> (
+                | VLit ((Nat _ | Wide_nat _) as number) -> (
                     match (builtin e "ZERO", builtin e "SUC") with
-                    | Some zero, _ when constructor = zero && number = 0 ->
+                    | Some zero, _
+                      when constructor = zero && natural_zero number ->
                         descend ordinal subtree ~refresh:false env size
-                    | _, Some suc when constructor = suc && number > 0 ->
+                    | _, Some suc
+                      when constructor = suc && not (natural_zero number) ->
                         descend ordinal subtree ~refresh:false
-                          (VLit (Nat (number - 1)) :: env)
+                          (VLit (natural_pred number) :: env)
                           (size + 1)
                     | _ -> ())
                 | _ ->

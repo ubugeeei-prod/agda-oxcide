@@ -152,7 +152,7 @@ let agx_index level env index =
   find index 0 env
 
 let rec mentions_number = function
-  | Lit (Nat _) -> true
+  | Lit (Nat _ | Wide_nat _) -> true
   | Var _ | Def _ | Con _ | Meta _ | Lit _ -> false
   | Lam (_, body) -> mentions_number body
   | Pi (_, domain, body) | App (domain, body) ->
@@ -423,7 +423,7 @@ let rec reflect e kit level env types term expected =
   | Lit literal when arguments = [] ->
       let constructor =
         match literal with
-        | Nat _ -> kit.literal_nat
+        | Nat _ | Wide_nat _ -> kit.literal_nat
         | Word _ -> kit.literal_word
         | Character _ -> kit.literal_char
         | Text _ -> kit.literal_string

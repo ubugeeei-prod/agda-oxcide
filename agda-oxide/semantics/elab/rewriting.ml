@@ -331,7 +331,7 @@ let check_rule e token written id =
   if contains_meta lhs || contains_meta rhs then
     unsupported e token "a rewrite rule with metavariables";
   let rec natural_literal = function
-    | Lit (Nat _) -> true
+    | Lit (Nat _ | Wide_nat _) -> true
     | Con id -> id = core.nat_zero
     | App (Con id, argument) when id = core.nat_suc -> natural_literal argument
     | _ -> false

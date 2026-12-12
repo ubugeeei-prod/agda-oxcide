@@ -33,8 +33,36 @@ word-low-boundary = refl
 word-high-boundary : primWord64ToNat (primWord64FromNat 4294967296) ≡ 4294967296
 word-high-boundary = refl
 
-word-largest-nat : primWord64ToNat (primWord64FromNat 4611686018427387903) ≡ 4611686018427387903
-word-largest-nat = refl
+word-tagged-maximum : primWord64ToNat (primWord64FromNat 4611686018427387903) ≡ 4611686018427387903
+word-tagged-maximum = refl
+
+module WideNaturals where
+  open import Agda.Builtin.Nat using (_*_; div-helper; mod-helper)
+  open import Agda.Builtin.String using (primShowNat)
+
+  carry : suc 4611686018427387903 ≡ 4611686018427387904
+  carry = refl
+  back : 4611686018427387904 - 1 ≡ 4611686018427387903
+  back = refl
+  product : 4294967296 * 4294967296 ≡ 18446744073709551616
+  product = refl
+  hex : 0x1_0000_0000_0000_0000 ≡ 18446744073709551616
+  hex = refl
+  word : primWord64ToNat (primWord64FromNat 18446744073709551615) ≡ 18446744073709551615
+  word = refl
+  wrap : primWord64ToNat (primWord64FromNat 18446744073709551617) ≡ 1
+  wrap = refl
+  decimal : primShowNat 18446744073709551616 ≡ "18446744073709551616"
+  decimal = refl
+  quotient : div-helper 0 2 18446744073709551616 2 ≡ 6148914691236517205
+  quotient = refl
+  remainder : mod-helper 0 2 18446744073709551616 2 ≡ 1
+  remainder = refl
+  pred : ℕ → ℕ
+  pred zero = zero
+  pred (suc n) = n
+  boundary : pred 4611686018427387904 ≡ 4611686018427387903
+  boundary = refl
 
 word-injective-refl : ∀ (word : Word64) →
   primWord64ToNatInjective word word refl ≡ refl

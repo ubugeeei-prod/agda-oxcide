@@ -495,13 +495,15 @@ let () =
            (App (App (Def plus, Lit (Nat 1_000_000)), Lit (Nat 1_000_000)))
         = Lit (Nat 2_000_000))
         "the literal fast path disagrees";
+      let largest =
+        natural_result (Wide.of_digits ~radix:16 (String.make 32 'f'))
+      in
       raises ~expected:"literal overflow"
         ~matches:(function Resource_exhausted Literal -> true | _ -> false)
         (fun () ->
           ignore
-            (Eval.eval st []
-               (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1))))));
-  it "should convert words exactly and refuse overflow into Nat" (fun () ->
+            (Eval.eval st [] (App (App (Def plus, Lit largest), Lit (Nat 1))))));
+  it "should convert words exactly and keep the low 64 bits of a Nat" (fun () ->
       let st = create () in
       let from_nat =
         add st "fromNat" set (Primitive (Word_operation Word_from_nat))
@@ -523,9 +525,9 @@ let () =
           (max_int, max_int lsr 32, 0xffff_ffff);
         ];
       let word = Lit (Word { high = (max_int lsr 32) + 1; low = 0 }) in
-      raises ~expected:"word value outside Nat"
-        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
-        (fun () -> ignore (normal st (App (Def to_nat, word)))));
+      let wide = normal st (App (Def to_nat, word)) in
+      assert_eq ~expected:(Lit (natural_add (Nat max_int) (Nat 1))) wide;
+      assert_eq ~expected:word (normal st (App (Def from_nat, wide))));
   it "should retry word conversion when its input metavariable is solved"
     (fun () ->
       let st = create () in
@@ -626,9 +628,9 @@ let () =
       let times = binary Nat_times in
       assert_eq ~expected:(Lit (Nat 15)) (normal st (times [ 5; 3 ]));
       assert_eq ~expected:(Lit (Nat 0)) (normal st (times [ 0; max_int ]));
-      raises ~expected:"literal overflow"
-        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
-        (fun () -> ignore (normal st (times [ max_int; 2 ]))));
+      assert_eq
+        ~expected:(Lit (natural_add (Nat max_int) (Nat max_int)))
+        (normal st (times [ max_int; 2 ])));
   it "should use registered Boolean constructors for natural comparisons"
     (fun () ->
       let st = create () in
@@ -666,15 +668,15 @@ let () =
       assert_eq ~expected:(Lit (Nat 7)) (normal st (modulo [ 5; 2; 2; 2 ]));
       assert_eq ~expected:(Lit (Nat 0)) (normal st (modulo [ 5; 2; 3; 2 ]));
       assert_eq ~expected:(Lit (Nat 2)) (normal st (modulo [ 5; 2; 8; 2 ]));
-      let overflows term =
-        raises ~expected:"literal overflow"
-          ~matches:(function Resource_exhausted Literal -> true | _ -> false)
-          (fun () -> ignore (normal st term))
-      in
-      overflows (div [ 5; max_int; 2; 2 ]);
-      overflows (div [ 5; max_int - 1; 2; 0 ]);
-      overflows (div [ max_int; 2; 3; 2 ]);
-      overflows (modulo [ max_int; 2; 2; 2 ]));
+      assert_eq ~expected:(Lit (Nat 5)) (normal st (div [ 5; max_int; 2; 2 ]));
+      assert_eq ~expected:(Lit (Nat 6))
+        (normal st (div [ 5; max_int - 1; 2; 0 ]));
+      assert_eq
+        ~expected:(Lit (natural_add (Nat max_int) (Nat 1)))
+        (normal st (div [ max_int; 2; 3; 2 ]));
+      assert_eq
+        ~expected:(Lit (natural_add (Nat max_int) (Nat 2)))
+        (normal st (modulo [ max_int; 2; 2; 2 ])));
   it "should ensure that an eta record split never blocks" (fun () ->
       let st = create () in
       let pair = add st "Pair" set (datatype ~record:true ~eta:true ()) in

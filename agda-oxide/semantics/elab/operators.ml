@@ -511,8 +511,22 @@ let tree_token e (tree : Parse.expr Mixfix.tree) = first_token e tree
 
 let nat_literal e token =
   let number = Lex.natural e.tokens token in
-  if number < 0 then raise (Resource_exhausted Literal);
-  number
+  if number >= 0 then Nat number
+  else
+    let s = text e token in
+    let start = if Lex.kind e.tokens token = Lex.Negative then 1 else 0 in
+    let radix, first =
+      if String.length s > start + 2 && s.[start] = '0' then
+        match s.[start + 1] with
+        | 'x' -> (16, start + 2)
+        | 'b' -> (2, start + 2)
+        | _ -> (10, start)
+      else (10, start)
+    in
+    let digits =
+      if first = 0 then s else String.sub s first (String.length s - first)
+    in
+    natural_result (Wide.of_digits ~radix digits)
 
 type argument = {
   arg_visibility : visibility;

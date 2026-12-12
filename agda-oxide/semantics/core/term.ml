@@ -28,6 +28,8 @@ let[@zero_alloc strict] compare_names left right =
    stored as tagged integers so checked import snapshots can serialize them.
    A name literal, Agda's [quote x], identifies a global or a copy. A metavariable
    literal names a metavariable to a running metaprogram. *)
+module Wide = Nat128
+
 type literal =
   | Nat of int
   | Text of string * int
@@ -35,6 +37,7 @@ type literal =
   | Word of { high : int; low : int }
   | Name of name
   | Metavariable of int
+  | Wide_nat of Wide.t
 
 let text bytes = Text (bytes, 0)
 
@@ -57,6 +60,7 @@ let[@zero_alloc strict] equal_text left left_start right right_start =
 
 let equal_literals left right =
   match (left, right) with
+  | Wide_nat left, Wide_nat right -> Wide.compare left right = 0
   | Nat left, Nat right
   | Character left, Character right
   | Metavariable left, Metavariable right ->
@@ -69,6 +73,7 @@ let equal_literals left right =
 
 let[@zero_alloc strict] (compare_literals @ portable) left right =
   match (left, right) with
+  | Wide_nat left, Wide_nat right -> Wide.compare left right
   | Nat left, Nat right
   | Character left, Character right
   | Metavariable left, Metavariable right ->
@@ -98,8 +103,10 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | _, Name _ -> -1
   | Word _, _ -> 1
   | _, Word _ -> -1
-  | Nat _, _ | Text _, Character _ -> -1
-  | _, Nat _ | Character _, Text _ -> 1
+  | Nat _, _ -> -1
+  | _, Nat _ -> 1
+  | Wide_nat _, _ | Text _, Character _ -> -1
+  | _, Wide_nat _ | Character _, Text _ -> 1
 
 (* Closed Set levels of a Pi's domain and codomain for cubical transport.
    They survive substitution and quotation without introducing free variables. *)
@@ -1002,6 +1009,54 @@ let eta_record st data =
   match st.globals.(data).definition with
   | Datatype { record = true; eta = true; _ } -> true
   | _ -> false
+
+(* Always narrow a result that fits. Literal equality and ordering can then
+   distinguish the two representations by their tags alone. *)
+let natural_of_wide n =
+  match Wide.to_int n with Some n -> Nat n | None -> Wide_nat n
+
+let widen = function
+  | Nat n when n >= 0 -> Wide.of_int n
+  | Wide_nat n -> n
+  | _ -> raise (Internal "expected a natural literal")
+
+let natural_result = function
+  | Some n -> natural_of_wide n
+  | None -> raise (Resource_exhausted Literal)
+
+let natural_zero = function Nat 0 -> true | _ -> false
+let one = Wide.of_int 1
+
+let natural_pred = function
+  | Nat n when n > 0 -> Nat (n - 1)
+  | Wide_nat n -> natural_of_wide (Wide.sub n one)
+  | _ -> raise (Internal "expected a positive natural literal")
+
+let natural_add a b =
+  match (a, b) with
+  | Nat x, Nat y when x <= max_int - y -> Nat (x + y)
+  | _ -> natural_result (Wide.add (widen a) (widen b))
+
+let natural_sub a b =
+  match (a, b) with
+  | Nat x, Nat y -> Nat (max 0 (x - y))
+  | _ -> natural_of_wide (Wide.sub (widen a) (widen b))
+
+let natural_mul a b =
+  match (a, b) with
+  | Nat x, Nat y when x = 0 || y <= max_int / x -> Nat (x * y)
+  | _ -> natural_result (Wide.mul (widen a) (widen b))
+
+let natural_div_mod n m =
+  (* The divisor is suc m. Avoid constructing it when it exceeds n. *)
+  if compare_literals n m <= 0 then (Nat 0, n)
+  else
+    match (n, m) with
+    | Nat n, Nat m -> (Nat (n / (m + 1)), Nat (n mod (m + 1)))
+    | _ -> (
+        match Wide.div_mod (widen n) (widen (natural_add m (Nat 1))) with
+        | Some (q, r) -> (natural_of_wide q, natural_of_wide r)
+        | None -> raise (Internal "zero successor"))
 
 let checked_add left right =
   if left > max_int - right then raise (Resource_exhausted Literal);

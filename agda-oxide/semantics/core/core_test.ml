@@ -152,11 +152,12 @@ let () =
         (convertible st 0 (eval st [] (Lit (Nat 1)))
            (eval st [] (numeral zero suc 1)))
         "a literal and its constructor form differ";
-      raises ~expected:"literal overflow"
-        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
-        (fun () ->
-          ignore
-            (eval st [] (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1))))));
+      let promoted =
+        eval st [] (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1)))
+      in
+      require
+        (convertible st 0 promoted (VCon (suc, [ VLit (Nat max_int) ])))
+        "promotion lost the successor equation");
   it "should ensure that metavariables solve by pattern unification" (fun () ->
       let st = create () in
       let meta = fresh_meta st in

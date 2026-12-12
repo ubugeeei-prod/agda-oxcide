@@ -626,7 +626,7 @@ let index_refinements e (before : ctx) split (after : ctx) =
   let rec structural value =
     Core.tick e.core;
     match Core.force e.core value with
-    | VLit (Nat _) | VRigid (_, []) -> true
+    | VLit (Nat _ | Wide_nat _) | VRigid (_, []) -> true
     | VDef (id, [ EApp inner ]) when id = successor -> structural inner
     | VCon (id, args) -> (
         let constructor = constructor_of e id in
@@ -645,7 +645,8 @@ let index_refinements e (before : ctx) split (after : ctx) =
         let found =
           if was_bound && (not bound) && index <> split then
             match Core.force e.core value with
-            | (VLit (Nat _) | VCon _ | VDef _) as shape when structural shape ->
+            | (VLit (Nat _ | Wide_nat _) | VCon _ | VDef _) as shape
+              when structural shape ->
                 (index, quote e after shape) :: found
             (* An index equation can also identify two variables. *)
             | VRigid (_, []) as alias -> (index, quote e after alias) :: found

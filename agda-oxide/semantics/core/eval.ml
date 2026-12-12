@@ -450,16 +450,16 @@ module Case_projection = struct
                   | Argument i -> This (List.nth arguments i)
                   | Constructor_field i -> This (List.nth fields i))
               | _ -> Null)
-          | This (VLit (Nat n))
-            when n >= 0 && st.nat_zero >= 0 && st.nat_suc >= 0 -> (
-              let zero = n = 0 in
+          | This (VLit ((Nat _ | Wide_nat _) as n))
+            when st.nat_zero >= 0 && st.nat_suc >= 0 -> (
+              let zero = natural_zero n in
               match
                 arm st plan arguments (if zero then st.nat_zero else st.nat_suc)
               with
               | This arm when arm.fields = if zero then 0 else 1 -> (
                   match arm.result with
                   | Argument i -> This (List.nth arguments i)
-                  | Constructor_field _ -> This (VLit (Nat (n - 1))))
+                  | Constructor_field _ -> This (VLit (natural_pred n)))
               | _ -> Null)
           | _ -> Null)
 end
@@ -758,12 +758,14 @@ and match_rewrite st bound pattern value =
             match_all st bound patterns (applied [] spine)
         | VCon (constructor, fields) when constructor = head ->
             match_all st bound patterns (Some (List.rev fields))
-        | VLit (Nat number) when head = st.nat_zero && st.nat_zero >= 0 ->
-            if number = 0 then match_all st bound patterns (Some [])
+        | VLit ((Nat _ | Wide_nat _) as number)
+          when head = st.nat_zero && st.nat_zero >= 0 ->
+            if natural_zero number then match_all st bound patterns (Some [])
             else Unmatched
-        | VLit (Nat number) when head = st.nat_suc && st.nat_suc >= 0 ->
-            if number > 0 then
-              match_all st bound patterns (Some [ VLit (Nat (number - 1)) ])
+        | VLit ((Nat _ | Wide_nat _) as number)
+          when head = st.nat_suc && st.nat_suc >= 0 ->
+            if not (natural_zero number) then
+              match_all st bound patterns (Some [ VLit (natural_pred number) ])
             else Unmatched
         | forced -> (
             match st.globals.(head).definition with
@@ -864,11 +866,13 @@ and same_value st first_order left right =
           Waiting blocker
       | VLit left, VLit right ->
           if equal_literals left right then Matched else Unmatched
-      | VLit (Nat number), VCon (constructor, [ predecessor ])
-      | VCon (constructor, [ predecessor ]), VLit (Nat number)
+      | ( VLit ((Nat _ | Wide_nat _) as number),
+          VCon (constructor, [ predecessor ]) )
+      | ( VCon (constructor, [ predecessor ]),
+          VLit ((Nat _ | Wide_nat _) as number) )
         when constructor = st.nat_suc ->
-          if number = 0 then Unmatched
-          else same_value st true (VLit (Nat (number - 1))) predecessor
+          if natural_zero number then Unmatched
+          else same_value st true (VLit (natural_pred number)) predecessor
       (* Distinct constructors at one type belong to a datatype, since a
          record has one. *)
       | VCon (left, lefts), VCon (right, rights) ->
@@ -918,10 +922,10 @@ and match_literal st literal value =
   tick st;
   match (literal, force st value) with
   | _, VLit other -> if equal_literals literal other then Matched else Unmatched
-  | Nat number, VCon (constructor, [ predecessor ])
+  | ((Nat _ | Wide_nat _) as number), VCon (constructor, [ predecessor ])
     when constructor = st.nat_suc && st.nat_suc >= 0 ->
-      if number = 0 then Unmatched
-      else match_literal st (Nat (number - 1)) predecessor
+      if natural_zero number then Unmatched
+      else match_literal st (natural_pred number) predecessor
   | _, VFlex (meta, _) -> Waiting meta
   | _, VBlocked (_, _, blocker) when blocker <> rigid -> Waiting blocker
   | _ -> Unmatched
@@ -981,12 +985,20 @@ and apply_text st id operation arguments =
       let input = force st input in
       match (operation, input) with
       | Char_to_nat, VLit (Character scalar) -> VLit (Nat scalar)
-      | Nat_to_char, VLit (Nat number) ->
-          let scalar = number mod 0x110000 in
+      | Nat_to_char, VLit ((Nat _ | Wide_nat _) as number) ->
+          let scalar =
+            match number with
+            | Nat n -> n mod 0x110000
+            | _ -> (
+                match natural_div_mod number (Nat 0x10ffff) with
+                | _, Nat n -> n
+                | _ -> raise (Internal "character remainder"))
+          in
           VLit
             (Character
                (if scalar >= 0xd800 && scalar <= 0xdfff then 0xfffd else scalar))
       | Show_nat, VLit (Nat number) -> VLit (text (string_of_int number))
+      | Show_nat, VLit (Wide_nat number) -> VLit (text (Wide.to_string number))
       | Char_property property, VLit (Character scalar) ->
           boolean (character_property property scalar)
       | Char_upper, VLit (Character scalar) ->
@@ -1026,6 +1038,15 @@ and apply_text st id operation arguments =
                 if constructor = positive then number else -1 - number
               in
               VLit (text (string_of_int value))
+          | VLit (Wide_nat number) ->
+              let value =
+                if constructor = positive then Wide.to_string number
+                else
+                  "-"
+                  ^ Wide.to_string
+                      (widen (natural_result (Wide.add number one)))
+              in
+              VLit (text value)
           | magnitude -> blocked magnitude magnitude)
       | _ -> blocked input input)
   | (Char_equal | String_append | String_equal), [ left; right ] -> (
@@ -1113,9 +1134,13 @@ and apply_word st id operation arguments =
       | Word_from_nat, VLit (Nat number) ->
           if number < 0 then raise (Resource_exhausted Literal);
           VLit (Word { high = number lsr 32; low = number land 0xffff_ffff })
+      | Word_from_nat, VLit (Wide_nat number) ->
+          let high, low = Wide.low_word number in
+          VLit (Word { high; low })
       | Word_to_nat, VLit (Word { high; low }) ->
-          if high > max_int lsr 32 then raise (Resource_exhausted Literal);
-          VLit (Nat ((high lsl 32) lor low))
+          if high > max_int lsr 32 then
+            VLit (natural_of_wide (Wide.of_word ~high ~low))
+          else VLit (Nat ((high lsl 32) lor low))
       | _, input -> blocked_primitive id arguments input)
   | _ -> VDef (id, spine_of arguments)
 
@@ -1782,29 +1807,33 @@ and builtin_nat st builtin arguments =
   | (Nat_plus | Nat_minus | Nat_times | Nat_equal | Nat_less), [ left; right ]
     -> (
       match (force st left, force st right) with
-      | VLit (Nat left), VLit (Nat right) -> (
+      | ( VLit ((Nat _ | Wide_nat _) as left),
+          VLit ((Nat _ | Wide_nat _) as right) ) -> (
           match builtin with
-          | Nat_plus -> This (VLit (Nat (checked_add left right)))
-          | Nat_minus -> This (VLit (Nat (max 0 (left - right))))
-          | Nat_times -> This (VLit (Nat (checked_mul left right)))
-          | Nat_equal -> boolean (left = right)
-          | Nat_less -> boolean (left < right)
+          | Nat_plus -> This (VLit (natural_add left right))
+          | Nat_minus -> This (VLit (natural_sub left right))
+          | Nat_times -> This (VLit (natural_mul left right))
+          | Nat_equal -> boolean (equal_literals left right)
+          | Nat_less -> boolean (compare_literals left right < 0)
           | Nat_div_helper | Nat_mod_helper -> Null)
       | _ -> Null)
   | (Nat_div_helper | Nat_mod_helper), [ k; m; n; j ] -> (
       match (force st k, force st m, force st n, force st j) with
-      | VLit (Nat k), VLit (Nat m), VLit (Nat n), VLit (Nat j) ->
-          let divisor = checked_add m 1 in
+      | ( VLit ((Nat _ | Wide_nat _) as k),
+          VLit ((Nat _ | Wide_nat _) as m),
+          VLit ((Nat _ | Wide_nat _) as n),
+          VLit ((Nat _ | Wide_nat _) as j) ) ->
           let result =
-            if n > j then
-              let remaining = n - j - 1 in
+            if compare_literals n j > 0 then
+              let remaining = natural_pred (natural_sub n j) in
+              let quotient, remainder = natural_div_mod remaining m in
               if builtin = Nat_div_helper then
-                checked_add k (checked_add remaining divisor / divisor)
-              else remaining mod divisor
+                natural_add k (natural_add quotient (Nat 1))
+              else remainder
             else if builtin = Nat_div_helper then k
-            else checked_add k n
+            else natural_add k n
           in
-          This (VLit (Nat result))
+          This (VLit result)
       | _ -> Null)
   | _ -> Null
 
@@ -1836,11 +1865,12 @@ and run st id tree env size arguments all =
       match scrutinee with
       | VCon (constructor, fields) ->
           branch (constructor_info st constructor).ordinal fields
-      | VLit (Nat number) when st.nat_zero >= 0 ->
-          if number = 0 then branch (constructor_info st st.nat_zero).ordinal []
+      | VLit ((Nat _ | Wide_nat _) as number) when st.nat_zero >= 0 ->
+          if natural_zero number then
+            branch (constructor_info st st.nat_zero).ordinal []
           else
             branch (constructor_info st st.nat_suc).ordinal
-              [ VLit (Nat (number - 1)) ]
+              [ VLit (natural_pred number) ]
       | _ when eta_record st data ->
           let info = datatype_info st data in
           let fields = ref [] in
@@ -1935,7 +1965,7 @@ and apply st fn argument =
   | VCon (constructor, fields) ->
       if constructor = st.nat_suc then
         match force st argument with
-        | VLit (Nat number) -> VLit (Nat (checked_add number 1))
+        | VLit ((Nat _ | Wide_nat _) as n) -> VLit (natural_add n (Nat 1))
         | _ -> VCon (constructor, [ argument ])
       else VCon (constructor, argument :: fields)
   | VDef (id, spine) -> (

@@ -422,7 +422,8 @@ c = Set₁₀
       rejects "a : Setₓ\na = Set\n" "not in scope: Setₓ";
       (* A local name shadows the sort. *)
       accepts "shadow : (Set : Set₁) → Set₁\nshadow Set = Set\n");
-  it "should ensure that literals must fit a machine integer" (fun () ->
+  it "should check natural literals up to 128 bits" (fun () ->
       accepts "x : ℕ\nx = 4611686018427387903\n";
-      rejects "x : ℕ\nx = 99999999999999999999999999\n"
+      accepts "x : ℕ\nx = 99999999999999999999999999\n";
+      rejects "x : ℕ\nx = 340282366920938463463374607431768211456\n"
         "outside the supported range")

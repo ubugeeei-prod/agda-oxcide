@@ -1,3 +1,5 @@
+@@ portable
+
 (** Unsigned 128-bit naturals. Each value owns a fixed-size immutable encoding.
     All arithmetic is exact within the bound. *)
 
@@ -13,7 +15,7 @@ val of_digits : radix:int -> string -> t option
     [None] for malformed or out-of-range input. *)
 
 val to_string : t -> string
-val compare : t -> t -> int @@ portable [@@zero_alloc strict]
+val compare : t -> t -> int [@@zero_alloc strict]
 val add : t -> t -> t option
 
 val mul : t -> t -> t option

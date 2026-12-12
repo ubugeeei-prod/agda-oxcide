@@ -1757,7 +1757,8 @@ let rec type_of e ctx value =
         (List.rev spine)
   | VSort sort -> Some (VSort (Core.successor_sort e.core sort))
   | VLevel _ -> Some (VDef (Core.level_type, []))
-  | VLit (Nat _) -> Option.map (fun nat -> VDef (nat, [])) (builtin e "NATURAL")
+  | VLit (Nat _ | Wide_nat _) ->
+      Option.map (fun nat -> VDef (nat, [])) (builtin e "NATURAL")
   | VLit (Text _) -> Option.map (fun id -> VDef (id, [])) (builtin e "STRING")
   | VLit (Character _) ->
       Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
