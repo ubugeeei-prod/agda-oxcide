@@ -46,8 +46,7 @@ val two_level : t -> bool
 
 val cubical : t -> [ `None | `Full | `Erased ]
 (** Which variant of Cubical Agda the module uses. Either variant turns on
-    [--two-level] by default. agx honours that setting under Cubical Agda only,
-    because it refuses the strict universes, which are its only effect. *)
+    [--two-level] by default. *)
 
 val without_k : t -> bool
 val guardedness : t -> bool

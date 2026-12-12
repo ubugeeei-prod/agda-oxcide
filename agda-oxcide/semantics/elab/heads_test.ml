@@ -1236,6 +1236,26 @@ h |}
           "_ () = ∀ {@(tactic M.p) z : ℕ} → ℕ";
         ];
       rejects (absurd "_ () = Set\n  where x = 1") "auxiliary declarations");
+  it "should keep the strict hierarchy separate without cumulativity" (fun () ->
+      let options = "{-# OPTIONS --two-level #-}\n" in
+      accepts ~options
+        {|
+open import Agda.Primitive
+Small : SSet₁
+Small = SSet
+Large : SSetω₁
+Large = SSetω
+Family : SSetω
+Family = (ℓ : Level) → SSet ℓ
+|};
+      rejects ~options "bad : Set → SSet\nbad A = A\n" "Set !=< SSet";
+      rejects ~options
+        "bad : ℕ → SSet → ℕ\nbad zero _ = zero\nbad (suc n) _ = n\n"
+        "Cannot eliminate fibrant type";
+      rejects ~bare:true
+        ~options:"{-# OPTIONS --two-level --no-universe-polymorphism #-}\n"
+        "module test where\nopen import Agda.Primitive\nX = SSet lzero\n"
+        "Universe polymorphism is disabled");
   it "should refuse sorts and record values that the scope withholds" (fun () ->
       (* Pinned Agda 2.8.0 rejects both modules. *)
       rejects "open import Agda.Primitive\nX : SSet₁\nX = SSet\n"

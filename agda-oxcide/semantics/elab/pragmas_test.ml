@@ -199,7 +199,6 @@ open Pack
   it "should ensure that options that cannot be honoured are refused" (fun () ->
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";
-      rejects ~options:"{-# OPTIONS --two-level #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --rewriting --confluence-check #-}\n" ""
         "unsupported: option --confluence-check";
       rejects ~options:"{-# OPTIONS --no-load-primitives #-}\n" ""

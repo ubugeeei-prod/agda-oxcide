@@ -239,20 +239,18 @@ let data_sort e (inner : ctx) id =
     type_ := instantiate_pi e !type_ (VRigid (!level, []));
     incr level
   done;
+  let drop_indices sort =
+    let term = Core.quote e.core !level sort in
+    let rec dummies count env =
+      if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
+    in
+    Core.eval e.core (dummies info.indices inner.env) term
+  in
   match Core.force e.core !type_ with
-  | VSort (VUniverse sort) ->
-      let term = Core.quote e.core !level sort in
-      let rec dummies count env =
-        if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
-      in
-      VUniverse (Core.eval e.core (dummies info.indices inner.env) term)
-  | VSort (VProposition sort) ->
-      let term = Core.quote e.core !level sort in
-      let rec dummies count env =
-        if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
-      in
-      VProposition (Core.eval e.core (dummies info.indices inner.env) term)
-  | VSort ((VOmega _ | VProposition_omega _) as sort) -> sort
+  | VSort (VUniverse sort) -> VUniverse (drop_indices sort)
+  | VSort (VProposition sort) -> VProposition (drop_indices sort)
+  | VSort (VStrict sort) -> VStrict (drop_indices sort)
+  | VSort ((VOmega _ | VProposition_omega _ | VStrict_omega _) as sort) -> sort
   | _ -> raise (Internal "datatype sort")
 
 let existing_datatype e name =

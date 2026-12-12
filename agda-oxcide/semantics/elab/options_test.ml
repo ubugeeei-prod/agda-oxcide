@@ -159,11 +159,9 @@ let () =
         (unsupported [ "--no-load-primitives" ]);
       assert_eq ~expected:(Some "--lossy-unification")
         (unsupported [ "--experimental-lossy-unification" ]);
-      (* Cubical Agda's implied --two-level is honoured, an explicit one is
-         not. *)
       assert_eq ~expected:None (unsupported [ "--cubical" ]);
       assert_eq ~expected:None (unsupported [ "--erased-cubical --two-level" ]);
-      assert_eq ~expected:(Some "--two-level") (unsupported [ "--two-level" ]);
+      assert_eq ~expected:None (unsupported [ "--two-level" ]);
       (* Pinned Agda 2.8.0 accepts each of these; their effects are not
          implemented. *)
       assert_eq ~expected:(Some "--confluence-check")
@@ -236,6 +234,7 @@ let () =
           ("print-pattern-synonyms", true);
           ("projection-like", true);
           ("rewriting", false);
+          ("two-level", false);
         ]
       and refused =
         [
@@ -248,7 +247,6 @@ let () =
           ("type-in-type", false);
           ("omega-in-omega", false);
           ("cumulativity", false);
-          ("two-level", false);
           ("cohesion", false);
           ("polarity", false);
           ("injective-type-constructors", false);

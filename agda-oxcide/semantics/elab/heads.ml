@@ -197,11 +197,10 @@ let head_of_use ?last e ctx token entity =
   warn_entity_use e token entity;
   head_of_entity ?last e ctx token entity
 
-let strict_universe e token =
+let require_two_level e token =
   if not (Options.two_level e.options) then
     fail e token
-      "Universe SSet is disabled (use option --two-level to enable SSet)";
-  unsupported e token "the strict universes SSet and SSetω"
+      "Universe SSet is disabled (use option --two-level to enable SSet)"
 
 let fixed_sort e token universe level =
   if level > max_sort_suffix then
@@ -220,7 +219,14 @@ let fixed_sort e token universe level =
   | Prop_omega_name ->
       require_prop e token;
       Head_term (Sort (Proposition_omega level), VSort (VOmega (level + 1)))
-  | Strict_name | Strict_omega_name -> strict_universe e token
+  | Strict_name ->
+      require_two_level e token;
+      Head_term
+        ( Sort (Strict (closed_level_term level)),
+          VSort (VStrict (closed_level (level + 1))) )
+  | Strict_omega_name ->
+      require_two_level e token;
+      Head_term (Sort (Strict_omega level), VSort (VStrict_omega (level + 1)))
   | Level_universe_name | Interval_universe_name ->
       raise (Internal "suffix on a special sort")
 
@@ -1770,20 +1776,28 @@ let sort_application ~check e ctx token universe arguments =
   | Level_universe_name, _ -> fail e token "LevelUniv takes no arguments"
   | Interval_universe_name, [] ->
       (Sort Interval_universe, VSort (VStrict (closed_level 1)))
-  | (Strict_name | Strict_omega_name), _ -> strict_universe e token
+  | Strict_name, [] ->
+      require_two_level e token;
+      (Sort (Strict (Def Core.level_zero)), VSort (VStrict (closed_level 1)))
+  | Strict_omega_name, [] ->
+      require_two_level e token;
+      (Sort (Strict_omega 0), VSort (VStrict_omega 1))
   | Prop_omega_name, [] ->
       require_prop e token;
       (Sort (Proposition_omega 0), VSort (VOmega 1))
-  | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
+  | ( (Set_name | Prop_name | Strict_name),
+      [ { arg_visibility = Explicit; arg_tree; _ } ] ) ->
       if universe = Prop_name then require_prop e token;
+      if universe = Strict_name then require_two_level e token;
       if not (Options.universe_polymorphism e.options) then
         fail e token
           "Universe polymorphism is disabled (use option \
            --universe-polymorphism to allow level arguments to sorts)";
       let level = check e ctx arg_tree (VDef (Core.level_type, [])) in
-      let successor =
-        VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))
-      in
-      if universe = Set_name then (Sort (Universe level), successor)
-      else (Sort (Proposition level), successor)
+      let successor = Core.level_successor e.core (eval e ctx level) in
+      if universe = Strict_name then
+        (Sort (Strict level), VSort (VStrict successor))
+      else if universe = Set_name then
+        (Sort (Universe level), VSort (VUniverse successor))
+      else (Sort (Proposition level), VSort (VUniverse successor))
   | _ -> fail e token "a sort takes at most one explicit level argument"

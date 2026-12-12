@@ -34,7 +34,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 26 | 15 | 11 | 15 | 11 |  |  |  |  |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 6 | 6 |  |  |  |  |  |
-| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 43 | 27 | 16 | 18 | 14 | 8 | 1 |  | 2 |  |
+| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 43 | 27 | 16 | 19 | 14 | 7 | 1 |  | 2 |  |
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 21 | 10 | 11 | 10 | 11 |  |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 8 |  |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 15 | 5 | 1 |  |  | 1 |  |
@@ -60,13 +60,13 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch42_coinduction`](ch42_coinduction/README.md) — Coinduction | 20 | 12 | 8 | 12 | 8 |  |  |  |  |  |
 | [`ch43_sized_types`](ch43_sized_types/README.md) — Sized Types | 16 | 9 | 7 | 9 | 7 |  |  |  |  |  |
 | [`ch44_guarded`](ch44_guarded/README.md) — Guarded Type Theory | 10 | 5 | 5 |  |  | 10 |  |  |  |  |
-| [`ch45_cubical`](ch45_cubical/README.md) — Cubical | 53 | 24 | 29 | 16 | 27 | 6 |  |  | 4 |  |
+| [`ch45_cubical`](ch45_cubical/README.md) — Cubical | 53 | 24 | 29 | 18 | 27 | 4 |  |  | 4 |  |
 | [`ch46_cubical_compatible`](ch46_cubical_compatible/README.md) — Cubical compatible | 9 | 5 | 4 | 5 | 4 |  |  |  |  |  |
-| [`ch47_two_level`](ch47_two_level/README.md) — Two-Level Type Theory | 14 | 8 | 6 |  | 1 | 13 |  |  |  |  |
+| [`ch47_two_level`](ch47_two_level/README.md) — Two-Level Type Theory | 14 | 8 | 6 | 7 | 6 | 1 |  |  |  |  |
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 503 | 411 | 130 | 1 |  | 22 |  |
+| **Total** | 1067 | 606 | 461 | 513 | 416 | 115 | 1 |  | 22 |  |
 
 ## Wrongly accepted (known)
 

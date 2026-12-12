@@ -398,16 +398,45 @@ exception Undecided_split of int * string
    it. *)
 exception Stuck_split of int * string
 
-(* Parameters and indices can change the level, but the sort keeps its kind. *)
-let datatype_sort_is e data matches =
-  let rec sort level type_ =
-    match Core.force e.core type_ with
-    | VPi (_, _, closure) ->
-        sort (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
-    | VSort sort -> matches sort
-    | _ -> false
-  in
-  sort 0 (Core.global e.core data).type_value
+(* Agda checks both the motive and the telescope after the scrutinee.
+   A pending argument is still part of the motive's function type. *)
+let check_fibrant_split e (p : problem) variable data token =
+  if
+    Options.two_level e.options
+    && (match datatype_of e data with
+       | Some { record = false; _ } -> true
+       | _ -> false)
+    && datatype_sort_is e data (function
+         | VUniverse _ | VOmega _ -> true
+         | _ -> false)
+  then (
+    let permitted ~domain type_ =
+      match Option.map (Core.force e.core) (type_of e p.ctx type_) with
+      | Some
+          (VSort
+            (VUniverse _ | VOmega _ | VProposition _ | VProposition_omega _)) ->
+          true
+      | Some (VSort VInterval_universe) -> domain
+      | _ -> false
+    in
+    let reject target =
+      raise
+        (Undecided_split
+           ( token,
+             "Cannot eliminate fibrant type "
+             ^ show e p.ctx (slot_type p.ctx variable)
+             ^ " unless " ^ target ^ " is also fibrant" ))
+    in
+    if not (permitted ~domain:false p.target) then reject "target type";
+    let rec check count = function
+      | ty :: rest when count > 0 ->
+          Core.tick e.core;
+          if not (permitted ~domain:true ty) then
+            reject ("context type " ^ show e p.ctx ty);
+          check (count - 1) rest
+      | _ -> ()
+    in
+    check (p.ctx.level - variable - 1) p.ctx.types)
 
 let proposition_datatype e data =
   datatype_sort_is e data (function
@@ -1133,6 +1162,7 @@ and split e p (row : row) variable absurd token =
         ^ Core.short_name (Core.global e.core data).name
         ^ ": it has no eta-equality and no pattern directive")
   | Some (data, cases) ->
+      if not absurd then check_fibrant_split e p variable data token;
       let name constructor =
         Core.short_name (Core.global e.core constructor).name
       in

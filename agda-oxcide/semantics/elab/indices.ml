@@ -80,7 +80,7 @@ let occurs_strongly_rigid e slot value =
   | None -> false
 
 (* First-order unification of datatype indices over the flexible slots. *)
-let rec unify_indices e ctx ~flexible equations =
+let rec unify_indices ~strict e ctx ~flexible equations =
   match equations with
   | [] -> Unified ctx
   | (left, right) :: rest -> (
@@ -93,7 +93,7 @@ let rec unify_indices e ctx ~flexible equations =
          Agda's unifier tries the later equations, a constructor clash
          among them still makes the constructor inapplicable. *)
       let blocked outcome =
-        match unify_indices e ctx ~flexible rest with
+        match unify_indices ~strict e ctx ~flexible rest with
         | Impossible -> Impossible
         | _ -> outcome
       in
@@ -106,7 +106,10 @@ let rec unify_indices e ctx ~flexible equations =
                  (Printf.sprintf "%s occurs in %s"
                     (show e ctx (VRigid (slot, [])))
                     (show e ctx value))
-        else unify_indices e (refine e ctx ~flexible slot value) ~flexible rest
+        else
+          unify_indices ~strict e
+            (refine e ctx ~flexible slot value)
+            ~flexible rest
       in
       let undecided () =
         blocked
@@ -165,18 +168,18 @@ let rec unify_indices e ctx ~flexible equations =
                     ~keep_bound:(mentions e ctx slot value)
                     ~flexible slot value
                 in
-                unify_indices e ctx ~flexible rest
+                unify_indices ~strict e ctx ~flexible rest
             | _ -> undecided ())
         | _ -> undecided ()
       in
       let reflexive () =
-        if Options.without_k e.options then
+        if (not strict) && Options.without_k e.options then
           blocked
           @@ Reflexive
                (Printf.sprintf
                   "cannot eliminate the reflexive equation %s = %s without K"
                   (show e ctx left) (show e ctx right))
-        else unify_indices e ctx ~flexible rest
+        else unify_indices ~strict e ctx ~flexible rest
       in
       match (left, right) with
       | VRigid (x, []), VRigid (y, []) when x = y -> reflexive ()
@@ -199,7 +202,7 @@ let rec unify_indices e ctx ~flexible equations =
                 constructor_equations e ctx left left_fields right_fields rest
               else List.rev_append (List.combine left_fields right_fields) rest
             in
-            unify_indices e ctx ~flexible equations
+            unify_indices ~strict e ctx ~flexible equations
       | VLit left, VLit right -> (
           if
             (* A text literal can be a slice of a longer string, so equal
@@ -210,19 +213,19 @@ let rec unify_indices e ctx ~flexible equations =
           then Impossible
           else
             match left with
-            | Nat _ -> unify_indices e ctx ~flexible rest
+            | Nat _ -> unify_indices ~strict e ctx ~flexible rest
             | Text _ | Character _ | Word _ | Name _ | Metavariable _ ->
                 reflexive ())
       | VLit (Nat number), VCon (constructor, fields)
       | VCon (constructor, fields), VLit (Nat number) -> (
           match (builtin e "ZERO", builtin e "SUC", fields) with
           | Some zero, _, [] when constructor = zero ->
-              if number = 0 then unify_indices e ctx ~flexible rest
+              if number = 0 then unify_indices ~strict e ctx ~flexible rest
               else Impossible
           | _, Some suc, [ field ] when constructor = suc ->
               if number = 0 then Impossible
               else
-                unify_indices e ctx ~flexible
+                unify_indices ~strict e ctx ~flexible
                   ((VLit (Nat (number - 1)), field) :: rest)
           | _ -> Impossible)
       | _ -> (
@@ -247,11 +250,11 @@ let rec unify_indices e ctx ~flexible equations =
           else
             match (successor left, successor right) with
             | Some left, Some right ->
-                unify_indices e ctx ~flexible ((left, right) :: rest)
+                unify_indices ~strict e ctx ~flexible ((left, right) :: rest)
             | Some left, None when infinity right ->
-                unify_indices e ctx ~flexible ((left, right) :: rest)
+                unify_indices ~strict e ctx ~flexible ((left, right) :: rest)
             | None, Some right when infinity left ->
-                unify_indices e ctx ~flexible ((left, right) :: rest)
+                unify_indices ~strict e ctx ~flexible ((left, right) :: rest)
             | _ -> fallback ()))
 
 let open_constructor e (outer : ctx) constructor parameters =
@@ -472,6 +475,17 @@ type outcome =
       (** The context after unification and the constructor applied to its fresh
           fields. *)
 
+(* Parameters and indices can change the level, but the sort keeps its kind. *)
+let datatype_sort_is e data matches =
+  let rec sort level type_ =
+    match Core.force e.core type_ with
+    | VPi (_, _, closure) ->
+        sort (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
+    | VSort sort -> matches sort
+    | _ -> false
+  in
+  sort 0 (Core.global e.core data).type_value
+
 (* What a split of [variable] would give for each constructor of its
    datatype: [None] when its type is not a defined datatype. This only
    unifies indices; it has no effect on the state. *)
@@ -483,6 +497,15 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
           let arguments = arguments_of_spine spine in
           let parameters = take info.parameters arguments in
           let indices = drop info.parameters arguments in
+          (* Agda's envSplitOnStrict permits deleting reflexive equations
+             only while unifying the indices of this strict datatype. *)
+          let strict =
+            info.indices > 0
+            && Options.two_level e.options
+            && datatype_sort_is e data (function
+                 | VStrict _ | VStrict_omega _ -> true
+                 | _ -> false)
+          in
           let case constructor =
             let fields = (constructor_of e constructor).fields in
             let ctx, values, type_ =
@@ -495,7 +518,9 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                     drop info.parameters (arguments_of_spine spine)
                   in
                   let equations = List.combine indices targets in
-                  let outcome = unify_indices e ctx ~flexible equations in
+                  let outcome =
+                    unify_indices ~strict e ctx ~flexible equations
+                  in
                   let outcome =
                     match outcome with
                     | Reflexive _ -> (
@@ -503,7 +528,9 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                           dependent_equations e ctx data parameters equations
                         with
                         | Some remaining -> (
-                            match unify_indices e ctx ~flexible remaining with
+                            match
+                              unify_indices ~strict e ctx ~flexible remaining
+                            with
                             | Unified _ as solved -> solved
                             | _ -> outcome)
                         | None -> outcome)

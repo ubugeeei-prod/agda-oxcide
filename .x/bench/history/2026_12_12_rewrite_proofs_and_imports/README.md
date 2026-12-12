@@ -32,3 +32,20 @@ With the original three-way protocol and the same 2,099 definitions, the
 medians were 388.39 ms at `297313c6`, 385.70 ms at `b18ce99b`, and 389.27 ms
 with decision 0674. The last median rose 0.93% over the equivalence build.
 The ranges overlap. [Raw milliseconds](glue_ms.csv)
+
+## Strict universes
+
+Two warm-up pairs and ten alternating measured pairs checked the same
+2,099 definitions. Median times were 386.35 ms for the Glue build from
+the preceding experiment and 385.33 ms with decision 0675. Their ranges
+overlap (378.68–403.93 and 379.74–398.01 ms). This controls for changes
+to ordinary datatype and pattern checking. [Raw milliseconds](strict_ms.csv)
+
+## Standard library comparison
+
+Using the same compiler and fixture, the corpus runner checked each file
+with eight workers. The baseline at `4ea3a26e` accepted 1,074 of 1,187.
+The rewrite change added `Data.Nat.Bounded.Base`. The import change added
+`Codata.Musical.Colist`, `Conversion`, `Covec` and `Stream` under the
+same namespace, for 1,079 accepted at `d5068795`. File-by-file outcome
+comparison found no lost acceptances.

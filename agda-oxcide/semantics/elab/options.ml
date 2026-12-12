@@ -548,7 +548,7 @@ let honoured = function
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
   | Backtracking_instance_search | Prop | Erasure | Erased_matches
-  | Projection_like | Rewriting ->
+  | Projection_like | Rewriting | Two_level ->
       true
   | _ -> false
 
@@ -556,19 +556,13 @@ let honoured = function
 let spelling name value = (if value then "--" else "--no-") ^ name
 let value_default flag = value default flag
 
-(* Cubical Agda implies --two-level, whose strict universes agx refuses where
-   they are used. *)
 let unsupported options =
   let changed () =
     List.find_map
       (fun (name, flag, _) ->
         let value = value options flag in
         (* Compare with the default as Agda's accessor reports it. *)
-        if
-          value = value_default flag
-          || honoured flag
-          || (flag = Two_level && options.cubical <> None)
-        then None
+        if value = value_default flag || honoured flag then None
         else Some (spelling name value))
       switches
   in

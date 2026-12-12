@@ -90,18 +90,23 @@ let cases =
         ".x/fixtures/git/standard_library/src";
       ],
       Check (Ok 202) );
+    ( ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 11) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda:23:1: typing: \
-            unsupported: the builtin module Agda.Builtin.Cubical.Glue\n") );
+           ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:246:80: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda:23:1: typing: \
-            unsupported: the builtin module Agda.Builtin.Cubical.Glue\n") );
+           ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:246:80: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
