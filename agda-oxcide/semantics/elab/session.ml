@@ -1414,6 +1414,11 @@ let copied_field e ctx (atom : Parse.expr) =
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
 
+let interval_type e token =
+  match builtin e "INTERVAL" with
+  | Some id -> VDef (id, [])
+  | None -> fail e token "this needs the INTERVAL builtin"
+
 (* [PathP A x y] as its arguments [(ℓ, A, x, y)]. *)
 let path_type e value =
   match Core.force e.core value with

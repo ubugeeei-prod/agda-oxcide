@@ -56,3 +56,11 @@ With the same two warm-up pairs and ten alternating measured pairs,
 checking 2,099 definitions took a median 389.26 ms at `c2b54f2a` and
 390.16 ms with decision 0676 (+0.23%). This controls for ordinary
 unification. The ranges overlap. [Raw milliseconds](path_ms.csv)
+
+## Copattern paths
+
+The two-way protocol on 2,099 definitions measured 388.50 ms at
+`62a89679` and 392.53 ms with decision 0677 (+1.04%). The latter range
+was wider (382.37–403.39 ms versus 386.33–393.21 ms). The Cubical
+Prelude has no accepted baseline in the preceding build.
+[Raw milliseconds](pair_ms.csv)

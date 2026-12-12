@@ -524,11 +524,12 @@ let rec define_group ?(allow_named = true) e ctx id name head mine =
       (build_nodes ~allow_named e ctx name mine None)
   else
     let mark = Core.meta_count e.core in
-    let missing, parts = Copatterns.plan e ctx id name head mine in
+    let missing, boundary, parts = Copatterns.plan e ctx id name head mine in
     Copatterns.define e parts (fun (part : Copatterns.part) ->
         define_group ~allow_named:false e ctx part.auxiliary part.name
           part.token part.clauses);
     Copatterns.refute_missing e head missing;
+    Option.iter (Copatterns.check_boundary e head) boundary;
     let own, others =
       List.partition (fun (other, _, _) -> other = id) e.deferred
     in

@@ -291,12 +291,6 @@ and annotation_type e ctx annotation =
   erased_position e true (fun () ->
       eval e ctx (fst (check_type e ctx annotation)))
 
-(* The interval [I]. *)
-and interval_type e token =
-  match builtin e "INTERVAL" with
-  | Some id -> VDef (id, [])
-  | None -> fail e token "this needs the INTERVAL builtin"
-
 (* A path lambda's body, under its interval variable, must be [x] at [i0]
    and [y] at [i1]. *)
 and path_boundary e ctx token family body x y =

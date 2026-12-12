@@ -37,6 +37,23 @@ record Irr (A : Set) : Set where
 open Irr
 |}
   in
+  it "should check both endpoints of a path defined by projections" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let path last =
+        pair
+        ^ {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+postulate rise : zero ≡p 1
+line : (p : zero ≡p zero) → (zero , zero) ≡p (zero , zero)
+line p i .fst = p i
+line p i .snd = |}
+        ^ last ^ "\n"
+      in
+      accepts ~options (path "zero");
+      rejects ~options (path "suc zero") "at the endpoint i0";
+      rejects ~options (path "rise i") "at the endpoint i1";
+      rejects ~options (path "primIMax i i0") "!=<");
   it "should ensure that a function is defined by the fields of its result"
     (fun () ->
       (* Written before the function or after it, the projection is the same. *)

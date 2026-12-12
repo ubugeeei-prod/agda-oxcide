@@ -10,13 +10,15 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let prelude =
+  let glue =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda:493:17: \
-          typing: isContrSingl-snd cannot be defined by projections: its \
-          result type PathP A.ℓ (λ i → Σ A.ℓ A.ℓ A (λ x → PathP A.ℓ (λ _ → A) \
-          a x)) (a , refl A.ℓ A a) y is not a record type\n")
+         ".x/fixtures/git/cubical/Cubical/Core/Glue.agda:137:19: typing: Sub \
+          ℓ' (Te i1 _ .fst) i1 (λ _ → primTransp (λ x → ℓ') (λ i → primGlue ℓ \
+          ℓ' (A i) (primIMax i (primINeg i)) (λ x → Te i _ .fst) (λ x → Te i _ \
+          .snd)) i0 t0) !=< Sub ℓ' (Te i1 _ .fst) i1 (λ _ → Te i1 _ .snd .snd \
+          .equiv-proof (primTransp (λ x → ℓ) (λ i → A i) i0 (Te i0 _ .snd .fst \
+          t0)) .fst .fst)\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -101,12 +103,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Core/Primitives.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 11) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 104) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      prelude );
+      glue );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      prelude );
+      glue );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

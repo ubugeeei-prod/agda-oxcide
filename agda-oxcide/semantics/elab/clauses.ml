@@ -954,11 +954,7 @@ and introduce e p (first : row) =
    variable, as upstream's interval patterns do. Every clause must bind it,
    and each body is checked against the endpoints. *)
 and path_slot e p token family x y =
-  let interval =
-    match builtin e "INTERVAL" with
-    | Some id -> VDef (id, [])
-    | None -> raise (Internal "a path type without the interval")
-  in
+  let interval = interval_type e token in
   let slot = p.ctx.level in
   let rows =
     List.map

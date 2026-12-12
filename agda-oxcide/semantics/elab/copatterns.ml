@@ -25,6 +25,16 @@ type part = {
   clauses : (int * Parse.clause * lhs) list;
 }
 
+type boundary = {
+  outer : ctx;
+  family : value;
+  body : term;
+  left : value;
+  right : value;
+  record : int;
+  info : datatype;
+}
+
 let projected (_, _, lhs) = match lhs with Lhs_field _ -> true | _ -> false
 
 let hidden_pattern (tree : Parse.expr Mixfix.tree) =
@@ -74,6 +84,18 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     target := instantiate_pi e !target (slot_value ctx slot)
   done;
   let inner, result = open_result e ctx !target in
+  (* In [f p i .fst], the final interval pattern opens the path family
+     before the projection selects a field. The complete record must
+     still agree with both endpoints after the fields have been checked. *)
+  let inner, result, boundary =
+    match path_type e result with
+    | None -> (inner, result, None)
+    | Some (_, family, x, y) ->
+        let interval = interval_type e head in
+        ( bind e inner "" (Core.explicit "") interval,
+          Core.apply e.core family (VRigid (inner.level, [])),
+          Some (inner, family, x, y) )
+  in
   let not_a_record () =
     fail e head
       (Printf.sprintf
@@ -90,6 +112,8 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     | _ -> not_a_record ()
   in
   let lazy_ = (not info.eta) || Ids.mem e.session.coinductive data in
+  if lazy_ && Option.is_some boundary then
+    unsupported e head "a path defined by copatterns into a record without eta";
   (* A record that clauses can match on without eta could then tell a
      value by copatterns from its constructor. *)
   if lazy_ && not (Ids.mem e.session.unmatchable data) then
@@ -323,6 +347,18 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
       missing
   in
   ( missing,
+    Option.map
+      (fun (outer, family, left, right) ->
+        {
+          outer;
+          family;
+          body = over (Def id);
+          left;
+          right;
+          record = data;
+          info;
+        })
+      boundary,
     List.filter (fun part -> part.clauses <> [])
     @@ List.sort
          (fun left right -> Int.compare left.first right.first)
@@ -336,6 +372,59 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
                 last = last.(index);
                 clauses = List.rev groups.(index);
               })) )
+
+(* Evaluate the compiled clauses directly. Path application at an endpoint
+   would return the declared value without consulting any clause. Check
+   fields in telescope order, using path eta at a path-valued field. *)
+let check_boundary e head
+    { outer = ctx; family; body; left; right; record; info } =
+  let check (name, expected) =
+    let point =
+      match builtin e name with
+      | Some id -> VDef (id, [])
+      | None -> fail e head ("a path needs the " ^ name ^ " builtin")
+    in
+    let actual = Core.eval e.core (point :: ctx.env) body in
+    let parameters =
+      match Core.force e.core (Core.apply e.core family point) with
+      | VDef (id, spine) when id = record ->
+          take info.parameters (arguments_of_spine spine)
+      | _ -> unsupported e head "a varying record head at a path endpoint"
+    in
+    let telescope =
+      ref
+        (List.fold_left (instantiate_pi e)
+           (Core.global e.core info.constructors.(0)).type_value parameters)
+    in
+    Array.iteri
+      (fun index projection ->
+        Core.tick e.core;
+        let field = Core.project e.core actual index projection in
+        let domain =
+          match Core.force e.core !telescope with
+          | VPi (_, domain, _) -> domain
+          | _ -> raise (Internal "record constructor telescope")
+        in
+        telescope := instantiate_pi e !telescope field;
+        if not (irrelevant_field info index) then (
+          let target = Core.project e.core expected index projection in
+          Core.set_origin e.core head;
+          try
+            match path_type e domain with
+            | None -> Core.equate e.core ctx.level field target
+            | Some _ ->
+                let fresh = VRigid (ctx.level, []) in
+                Core.equate e.core (ctx.level + 1)
+                  (Core.apply e.core field fresh)
+                  (Core.apply e.core target fresh)
+          with Mismatch ->
+            fail e head
+              (Printf.sprintf "%s != %s at the endpoint %s of the path"
+                 (show e ctx field) (show e ctx target)
+                 (if name = "IZERO" then "i0" else "i1"))))
+      info.projections
+  in
+  List.iter check [ ("IZERO", left); ("IONE", right) ]
 
 (* A case tree that splits the variable at [slot], of type [type_], down
    to an empty datatype: the variable itself, or a field of a record with
