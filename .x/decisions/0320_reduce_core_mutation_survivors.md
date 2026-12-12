@@ -11,7 +11,7 @@ the executables directly, so Dune's test action dependencies are
 absent from the build tree.
 
 ```sh
-opam exec --switch=. -- dune build --root _build_mut/src --profile release \
+opam exec --switch=. -- dune build --root _build_mut/oxide --profile release \
   .x/fixtures/owned/identity.agda .x/fixtures/owned/nat.agda \
   .x/fixtures/owned/recursive_nat.agda .x/fixtures/owned/sort_shadow.agda \
   .x/fixtures/owned/wrong_type.agda

@@ -23,7 +23,7 @@ break again whenever OxCaml's syntax tree changes.
   site is wrapped so that it behaves as written unless the environment variable
   `AGX_MUTANT` names it. Wrappers evaluate each operand once, and nested sites
   do not duplicate text: a chain of 40 additions instruments linearly.
-- `mutate_run` copies the tracked and unignored files into `_build_mut/src`. It
+- `mutate_run` copies the tracked and unignored files into `_build_mut/oxide`. It
   removes `-zero-alloc-check all` from the copied dune files and builds the
   tests there in the release profile. If a site does not compile, the compiler
   error's position names it; the site is left out and the build retried. The

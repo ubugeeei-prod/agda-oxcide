@@ -11,7 +11,7 @@ let usage =
    Given one implementation FILE.ml, mutates only that file and runs each\n\
    TEST, a directory or a FILE_test.ml, by default the tests beside FILE.ml."
 
-let mirror = "_build_mut/src"
+let mirror = "_build_mut/oxide"
 let fail message = raise (Mirror.Failed message)
 let read_file path = In_channel.with_open_bin path In_channel.input_all
 

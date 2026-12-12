@@ -66,7 +66,7 @@ parentheses. The `else` now follows the arm.
 ## The task
 
 `./x cover [--missed] [--tests DIRECTORY]... [DIRECTORY...]` copies the
-working tree into `_build_cover/src`, builds it with the points of every
+working tree into `_build_cover/oxide`, builds it with the points of every
 implementation below the directories wrapped, and runs the tests with
 `AGX_COVER` naming one file for all their records. The copy, the located
 compiler errors, and the retry that leaves out a point that does not compile

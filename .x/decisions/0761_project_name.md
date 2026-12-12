@@ -20,3 +20,19 @@ to keep those glyphs separate in the landing page and Playground. Render
 the README banner again at 1280 × 540 with the site's Archivo font,
 engraving and stone texture. The previous banner is available in the
 [original decision's history](0653_readme_brand_hero.md).
+
+## Reusing instrumented builds after the move
+
+A coverage run in a checkout with an existing mirror failed because
+Dune found two definitions of the same workspace package. The mirror
+updates changed files but does not delete older sources. Both the
+coverage and mutation commands share this copying behavior.
+
+Give each command a new root below its own ignored build directory,
+`_build_cover/oxide` and `_build_mut/oxide`. This avoids deleting files
+from previous runs and retains incremental rebuilds in the new roots.
+The UTF-8 coverage smoke test reached 86 lines and 96 outcomes. The
+index mutation suite detected 174 of 255 mutations with 81 survivors,
+zero exclusions and no timeouts. Its survivor list is unchanged after
+accounting for the processor path. A general way to retire stale copied
+sources after arbitrary moves is still open.

@@ -10,7 +10,7 @@ let usage =
    below each --tests DIRECTORY. --missed lists the lines and outcomes that\n\
    no test reached; .tools/coverage/report.txt always has them."
 
-let mirror = "_build_cover/src"
+let mirror = "_build_cover/oxide"
 let results = ".tools/coverage"
 let fail message = raise (Mirror.Failed message)
 let read_file path = In_channel.with_open_bin path In_channel.input_all
