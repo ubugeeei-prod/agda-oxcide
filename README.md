@@ -50,11 +50,16 @@ There are 89 unsupported cases, 0 exhausted, 2 other mismatches,
 0 known wrong acceptances and 0 unrecorded cases.
 <!-- feature-matrix:end -->
 
+The [upstream regression suite](.x/decisions/0794_index_domains_and_forcing.md#checks)
+also passed all 216 selected successes and 388 selected rejections.
+
 ### Pinned package coverage
 
-The [agda2hs rerun at `f584101b`](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md#agda2hs)
-accepted **46 / 103** modules, up from 20 at `d2439b88`. All 103 checks
-finished. The table keeps the last run of all five packages together.
+The [agda2hs rerun at `7753ec97`](.x/bench/history/2026_12_12_branch_coverage_7753ec97/README.md#agda2hs)
+accepted **70 / 103** modules, retaining all 46 accepted at `f584101b`.
+All checks finished. Agda 2.8.0 accepted all 103 with the manifest flags
+and 65 with the additional `--double-check` flag. The table keeps the
+last run of all five packages together.
 
 | Compatibility corpus | Modules accepted | Incomplete | Measured revision |
 | --- | ---: | ---: | --- |
@@ -74,22 +79,24 @@ Both previously accepted modules that timed out passed a
 
 ### Native test coverage
 
-The [instrumented test run at `f584101b`](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md)
+The [instrumented test run at `7753ec97`](.x/bench/history/2026_12_12_branch_coverage_7753ec97/README.md)
 covered 114 implementations with zero skipped instrumentation points.
+Compared with `f584101b`, tests missed 8 more lines and 17 more branch outcomes.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
-| Lines | 35,510 / 36,811 | 96.47% |
-| Branch outcomes | 17,829 / 19,588 | 91.02% |
+| Lines | 35,717 / 37,026 | 96.46% |
+| Branch outcomes | 17,958 / 19,734 | 91.00% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48968756014)
-ran 4,296 named tests. All 138 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48971276658)
+ran 4,326 named tests. All 138 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [mutation tests](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md#mutation-testing)
+The [mutation tests](.x/bench/history/2026_12_12_branch_coverage_7753ec97/README.md#mutation-testing)
 detected **161 / 166 (96.99%)** changes to bounded natural arithmetic and
-**177 / 261 (67.82%)** changes to index splitting. Neither run excluded
-any mutations or timed out. The [size-change tests](.x/decisions/0774_size_change_boundaries.md)
+**243 / 362 (67.13%)** changes to index splitting. Neither run excluded
+any mutations or timed out. The lexer tests detected **666 / 817** changes,
+with 128 survivors and 23 timeouts. The [size-change tests](.x/decisions/0774_size_change_boundaries.md)
 detected **310 / 334** changes, with 19 survivors and 5 timeouts.
 
 ### Performance

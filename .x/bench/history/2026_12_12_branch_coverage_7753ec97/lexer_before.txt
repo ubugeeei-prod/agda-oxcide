@@ -1,0 +1,141 @@
+agda-oxide/syntax/lex/lex.ml: 817 sites, 0 left out, 817 mutants: 654 killed, 23 timed out, 140 survived
+  agda-oxide/syntax/lex/lex.ml:83:6  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:83:8  - -> +
+  agda-oxide/syntax/lex/lex.ml:124:15  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:127:16  31 -> 32
+  agda-oxide/syntax/lex/lex.ml:133:11  0x87 -> 136
+  agda-oxide/syntax/lex/lex.ml:134:20  0x88 -> 137
+  agda-oxide/syntax/lex/lex.ml:136:14  10 -> 11
+  agda-oxide/syntax/lex/lex.ml:138:18  12 -> 13
+  agda-oxide/syntax/lex/lex.ml:140:19  14 -> 15
+  agda-oxide/syntax/lex/lex.ml:141:18  15 -> 16
+  agda-oxide/syntax/lex/lex.ml:142:19  16 -> 17
+  agda-oxide/syntax/lex/lex.ml:144:17  18 -> 19
+  agda-oxide/syntax/lex/lex.ml:145:10  19 -> 20
+  agda-oxide/syntax/lex/lex.ml:146:13  20 -> 21
+  agda-oxide/syntax/lex/lex.ml:147:14  21 -> 22
+  agda-oxide/syntax/lex/lex.ml:148:13  22 -> 23
+  agda-oxide/syntax/lex/lex.ml:151:11  25 -> 26
+  agda-oxide/syntax/lex/lex.ml:153:11  27 -> 28
+  agda-oxide/syntax/lex/lex.ml:172:18  16 -> 17
+  agda-oxide/syntax/lex/lex.ml:273:24  - -> +
+  agda-oxide/syntax/lex/lex.ml:278:5  < -> <=
+  agda-oxide/syntax/lex/lex.ml:278:23  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:278:73  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:282:27  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:299:24  2 -> 3
+  agda-oxide/syntax/lex/lex.ml:324:21  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:324:21  right operand of && dropped
+  agda-oxide/syntax/lex/lex.ml:324:22  < -> <=
+  agda-oxide/syntax/lex/lex.ml:324:31  32 -> 33
+  agda-oxide/syntax/lex/lex.ml:324:77  127 -> 128
+  agda-oxide/syntax/lex/lex.ml:337:14  256 -> 257
+  agda-oxide/syntax/lex/lex.ml:338:9  >= -> >
+  agda-oxide/syntax/lex/lex.ml:338:19  0x80 -> 129
+  agda-oxide/syntax/lex/lex.ml:373:18  - -> +
+  agda-oxide/syntax/lex/lex.ml:373:25  8 -> 9
+  agda-oxide/syntax/lex/lex.ml:374:6  condition negated
+  agda-oxide/syntax/lex/lex.ml:374:6  <= -> <
+  agda-oxide/syntax/lex/lex.ml:379:7  <= -> <
+  agda-oxide/syntax/lex/lex.ml:384:7  = -> <>
+  agda-oxide/syntax/lex/lex.ml:385:10  = -> <>
+  agda-oxide/syntax/lex/lex.ml:385:46  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:388:10  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:407:10  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:414:4  call skipped
+  agda-oxide/syntax/lex/lex.ml:419:16  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:429:48  - -> +
+  agda-oxide/syntax/lex/lex.ml:434:4  call skipped
+  agda-oxide/syntax/lex/lex.ml:452:4  call skipped
+  agda-oxide/syntax/lex/lex.ml:462:13  right operand of && dropped
+  agda-oxide/syntax/lex/lex.ml:467:45  - -> +
+  agda-oxide/syntax/lex/lex.ml:475:52  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:481:9  16 -> 17
+  agda-oxide/syntax/lex/lex.ml:489:14  > -> >=
+  agda-oxide/syntax/lex/lex.ml:489:22  - -> +
+  agda-oxide/syntax/lex/lex.ml:493:5  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:493:21  >= -> >
+  agda-oxide/syntax/lex/lex.ml:503:2  - -> +
+  agda-oxide/syntax/lex/lex.ml:503:36  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:519:13  < -> <=
+  agda-oxide/syntax/lex/lex.ml:519:28  right operand of && dropped
+  agda-oxide/syntax/lex/lex.ml:523:44  10 -> 11
+  agda-oxide/syntax/lex/lex.ml:537:20  127 -> 128
+  agda-oxide/syntax/lex/lex.ml:537:32  + -> -
+  agda-oxide/syntax/lex/lex.ml:537:43  3 -> 4
+  agda-oxide/syntax/lex/lex.ml:551:13  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:562:9  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:562:9  < -> <=
+  agda-oxide/syntax/lex/lex.ml:562:27  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:562:32  + -> -
+  agda-oxide/syntax/lex/lex.ml:567:7  > -> >=
+  agda-oxide/syntax/lex/lex.ml:577:20  >= -> >
+  agda-oxide/syntax/lex/lex.ml:577:29  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:584:18  < -> <=
+  agda-oxide/syntax/lex/lex.ml:584:47  0x80 -> 129
+  agda-oxide/syntax/lex/lex.ml:586:17  <= -> <
+  agda-oxide/syntax/lex/lex.ml:586:36  8 -> 9
+  agda-oxide/syntax/lex/lex.ml:591:21  8 -> 9
+  agda-oxide/syntax/lex/lex.ml:601:36  - -> +
+  agda-oxide/syntax/lex/lex.ml:606:17  < -> <=
+  agda-oxide/syntax/lex/lex.ml:606:33  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:609:21  >= -> >
+  agda-oxide/syntax/lex/lex.ml:609:38  0xd800 -> 55297
+  agda-oxide/syntax/lex/lex.ml:609:48  <= -> <
+  agda-oxide/syntax/lex/lex.ml:609:65  0xdfff -> 57344
+  agda-oxide/syntax/lex/lex.ml:610:20  0xfffd -> 65534
+  agda-oxide/syntax/lex/lex.ml:640:10  < -> <=
+  agda-oxide/syntax/lex/lex.ml:644:7  < -> <=
+  agda-oxide/syntax/lex/lex.ml:644:27  >= -> >
+  agda-oxide/syntax/lex/lex.ml:644:76  0x80 -> 129
+  agda-oxide/syntax/lex/lex.ml:647:9  >= -> >
+  agda-oxide/syntax/lex/lex.ml:647:28  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:664:10  < -> <=
+  agda-oxide/syntax/lex/lex.ml:671:12  >= -> >
+  agda-oxide/syntax/lex/lex.ml:671:61  0x80 -> 129
+  agda-oxide/syntax/lex/lex.ml:691:9  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:691:21  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:691:33  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:691:45  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:722:28  9 -> 10
+  agda-oxide/syntax/lex/lex.ml:725:7  right operand of && dropped
+  agda-oxide/syntax/lex/lex.ml:725:32  5 -> 6
+  agda-oxide/syntax/lex/lex.ml:728:5  right operand of && dropped
+  agda-oxide/syntax/lex/lex.ml:728:5  >= -> >
+  agda-oxide/syntax/lex/lex.ml:728:5  - -> +
+  agda-oxide/syntax/lex/lex.ml:728:21  2 -> 3
+  agda-oxide/syntax/lex/lex.ml:732:11  10 -> 11
+  agda-oxide/syntax/lex/lex.ml:736:5  < -> <=
+  agda-oxide/syntax/lex/lex.ml:745:56  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:745:64  true flipped
+  agda-oxide/syntax/lex/lex.ml:765:22  10 -> 11
+  agda-oxide/syntax/lex/lex.ml:765:25  + -> -
+  agda-oxide/syntax/lex/lex.ml:768:17  10 -> 11
+  agda-oxide/syntax/lex/lex.ml:780:9  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:790:18  + -> -
+  agda-oxide/syntax/lex/lex.ml:790:64  1 -> 2
+  agda-oxide/syntax/lex/lex.ml:799:4  <= -> <
+  agda-oxide/syntax/lex/lex.ml:799:15  8 -> 9
+  agda-oxide/syntax/lex/lex.ml:812:5  < -> <=
+  agda-oxide/syntax/lex/lex.ml:884:2  < -> <=
+  agda-oxide/syntax/lex/lex.ml:888:11  >= -> >
+  agda-oxide/syntax/lex/lex.ml:888:26  0x80 -> 129
+  agda-oxide/syntax/lex/lex.ml:890:6  >= -> >
+  agda-oxide/syntax/lex/lex.ml:890:25  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:896:7  < -> <=
+  agda-oxide/syntax/lex/lex.ml:896:7  + -> -
+  agda-oxide/syntax/lex/lex.ml:969:46  - -> +
+  agda-oxide/syntax/lex/lex.ml:973:25  3 -> 4
+  agda-oxide/syntax/lex/lex.ml:977:9  < -> <=
+  agda-oxide/syntax/lex/lex.ml:977:18  0 -> 1
+  agda-oxide/syntax/lex/lex.ml:989:23  16 -> 17
+  agda-oxide/syntax/lex/lex.ml:989:28  1024 -> 1025
+  agda-oxide/syntax/lex/lex.ml:989:35  1024 -> 1025
+  agda-oxide/syntax/lex/lex.ml:989:56  1_000_000 -> 1000001
+  agda-oxide/syntax/lex/lex.ml:990:18  256 -> 257
+  agda-oxide/syntax/lex/lex.ml:990:43  64 -> 65
+  agda-oxide/syntax/lex/lex.ml:995:5  right operand of || dropped
+  agda-oxide/syntax/lex/lex.ml:995:5  > -> >=
+  agda-oxide/syntax/lex/lex.ml:995:27  > -> >=
+  agda-oxide/syntax/lex/lex.ml:995:36  0x7fff_ffff -> 2147483648
+  agda-oxide/syntax/lex/lex.ml:1001:21  64 -> 65
