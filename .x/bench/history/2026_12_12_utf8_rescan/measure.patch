@@ -1,0 +1,84 @@
+diff --git a/.tools/measure.ml b/.tools/measure.ml
+new file mode 100644
+index 00000000..85177e9a
+--- /dev/null
++++ b/.tools/measure.ml
+@@ -0,0 +1,78 @@
++let repeat count text = String.concat "" (List.init count (fun _ -> text))
++let source = In_channel.with_open_bin "lib/json/json.agda" In_channel.input_all
++let ascii = String.make 4096 'a'
++let mixed = repeat 64 ("λ" ^ String.make 61 'a' ^ "\n")
++let dense = repeat 512 "λ例🦀"
++let diagnostics = repeat 20 "Expected λ but found → in a dependent function.\n"
++let run_case name size count before after =
++  if Array.length Sys.argv = 1 || Array.mem name Sys.argv then (
++    let sample f =
++      Gc.full_major ();
++      let start = Unix.gettimeofday () in
++      let cpu = Sys.time () in
++      let allocation = Gc.allocated_bytes () in
++      let result = ref 0 in
++      for i = 0 to count - 1 do
++        result := !result + f i
++      done;
++      let bytes = Gc.allocated_bytes () -. allocation in
++      let cpu = Sys.time () -. cpu in
++      let elapsed = Unix.gettimeofday () -. start in
++      elapsed *. 1e9 /. float count, bytes /. float count, cpu *. 1e9 /. float count, !result
++    in
++    for pair = -1 to 11 do
++      let b,a =
++        if pair mod 2 <> 0 then let b = sample before in b, sample after
++        else let a = sample after in sample before,a
++      in
++      let t0,b0,c0,n0 = b and t1,b1,c1,n1 = a in
++      assert (n0 = n1);
++      if pair > 0 then
++        Printf.printf "%s,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d\n%!"
++          name size count pair t0 t1 b0 b1 c0 c1 n0
++    done)
++
++let validate name n make =
++  let inputs = Array.init 8 make in
++  Array.iter (fun s ->
++    let expected = String.is_valid_utf_8 s in
++    assert (Baseline.valid s = expected);
++    assert (Candidate.valid s = expected)) inputs;
++  run_case name (String.length inputs.(0)) n
++    (fun i -> Bool.to_int (Baseline.valid (Sys.opaque_identity inputs.(i land 7))))
++    (fun i -> Bool.to_int (Candidate.valid (Sys.opaque_identity inputs.(i land 7))))
++
++let render name n text =
++  let old =
++    let open Before_json in
++    object_ ["uri",string "file:///A.agda"; "message",string text]
++  in
++  let new_value =
++    let open After_json in
++    object_ ["uri",string "file:///A.agda"; "message",string text]
++  in
++  let expected = Before_json.render old in
++  assert (expected = After_json.render new_value);
++  assert (Before_json.parse expected = old);
++  assert (After_json.parse expected = new_value);
++  run_case name (String.length expected) n
++    (fun _ -> String.length (Before_json.render (Sys.opaque_identity old)))
++    (fun _ -> String.length (After_json.render (Sys.opaque_identity new_value)))
++
++let () =
++  print_endline "input,first_length,iterations,pair,before_ns,after_ns,before_alloc,after_alloc,before_cpu_ns,after_cpu_ns,checksum";
++  let shifted text i = String.make i 'x' ^ text in
++  validate "small" 2000000 (fun i -> String.make i 'x');
++  validate "uri" 1000000 (fun i -> "file:///A/" ^ String.make (20 + 11*i) 'x' ^ ".agda");
++  validate "ascii" 25000 (shifted ascii);
++  validate "suffix" 4000 (shifted ("λ" ^ ascii));
++  validate "dense" 4000 (shifted dense);
++  validate "mixed" 4000 (shifted mixed);
++  validate "source" 800 (shifted source);
++  validate "short_runs" 4000 (shifted (repeat 512 "λ → a"));
++  validate "invalid_first" 2000000 (fun i -> String.make i 'x' ^ "\xff" ^ ascii);
++  validate "invalid_last" 4000 (shifted (mixed ^ "\xf0\x90\x80"));
++  render "json_message" 10000 diagnostics;
++  render "json_mixed" 2000 mixed;
++  render "json_dense" 1500 dense;
++  render "json_ascii" 5000 ascii

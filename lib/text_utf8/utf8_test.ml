@@ -14,7 +14,9 @@ let () =
         for byte = 0 to 255 do
           let text = Bytes.make 32 'a' in
           Bytes.set text lane (Char.chr byte);
-          agrees_with_standard (Bytes.unsafe_to_string text)
+          let text = Bytes.unsafe_to_string text in
+          agrees_with_standard text;
+          agrees_with_standard ("λ例" ^ text)
         done
       done);
   it "should preserve scalar validation across word and input boundaries"
@@ -50,6 +52,29 @@ let () =
             agrees_with_standard (text ^ String.make 9 '\x7f'))
           scalars
       done);
+  it "should validate every byte after repeated ASCII and Unicode runs"
+    (fun () ->
+      for lane = 0 to 7 do
+        for gap = 0 to 16 do
+          let prefix =
+            String.make lane 'a' ^ "λ例😀" ^ String.make gap '\x7f' ^ "∀"
+            ^ String.make (40 - gap) '\000'
+          in
+          for byte = 0 to 255 do
+            let text = prefix ^ String.make 1 (Char.chr byte) in
+            agrees_with_standard text;
+            agrees_with_standard
+              (text ^ "\x80\x80\x80" ^ "λ" ^ String.make 17 'z')
+          done;
+          List.iter
+            (fun tail -> agrees_with_standard (prefix ^ tail))
+            [ "😀λ"; "\xc2\x80"; "\xed\xa0\x80"; "\xf0\x90\x80"; "→x→" ]
+        done
+      done);
+  it "should scan long alternating inputs without growing the stack" (fun () ->
+      let text = String.init 900_000 (fun i -> "xλ".[i mod 3]) in
+      require (Utf8.valid text) "rejected a long valid input";
+      require (not (Utf8.valid (text ^ "\x80"))) "missed a stray continuation");
   it "should ensure that every Unicode scalar agrees with the standard encoder"
     (fun () ->
       let buffer = Bytes.create 4 in
@@ -64,6 +89,7 @@ let () =
               "owned encoder differs from the standard encoder"
           done;
           let text = Bytes.sub_string buffer 0 width in
+          require (Utf8.valid text) "rejected a canonical scalar";
           let decoded = Utf8.decode text ~offset:0 in
           equal_int ~expected:scalar decoded.#scalar;
           equal_int ~expected:width decoded.#width)
@@ -156,7 +182,9 @@ let () =
               ~expected:(Uchar.to_int (Uchar.utf_decode_uchar expected))
               actual.#scalar;
             equal_int ~expected:(Uchar.utf_decode_length expected) actual.#width)
-          else equal_int ~expected:(-1) actual.#scalar
+          else (
+            equal_int ~expected:(-1) actual.#scalar;
+            equal_int ~expected:1 actual.#width)
         done
       done);
   it "should ensure that whitespace and boundaries are explicit" (fun () ->

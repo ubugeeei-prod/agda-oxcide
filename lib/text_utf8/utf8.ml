@@ -75,25 +75,40 @@ let[@zero_alloc strict] prefix_length (text @ local) ~limit =
     done;
     cut
 
+let[@zero_alloc strict] rec valid_from (text @ local) offset length =
+  if offset = length then true
+  else if byte text offset >= 0x80 then
+    (* A valid non-ASCII scalar needs at least two bytes. Malformed input
+       consumes one, so validation can discard the scalar payload. *)
+    let scalar = (decode_at [@inlined always]) text ~offset ~length in
+    scalar.#width > 1 && valid_from text (offset + scalar.#width) length
+  else
+    (* Skip full ASCII words, then the ASCII tail up to the next high bit.
+       The high-bit mask works in either byte order. *)
+    let mutable offset = offset in
+    while
+      offset <= length - 32
+      &&
+      let open Int64 in
+      let lo = logor (load64 text offset) (load64 text (offset + 8)) in
+      let hi = logor (load64 text (offset + 16)) (load64 text (offset + 24)) in
+      logand (logor lo hi) 0x8080_8080_8080_8080L = 0L
+    do
+      offset <- offset + 32
+    done;
+    while
+      offset <= length - 8
+      && Int64.logand (load64 text offset) 0x8080_8080_8080_8080L = 0L
+    do
+      offset <- offset + 8
+    done;
+    while offset < length && byte text offset < 0x80 do
+      offset <- offset + 1
+    done;
+    valid_from text offset length
+
 let[@zero_alloc strict] valid (text @ local) =
-  let length = String.length text in
-  let last_word = length - 8 in
-  let mutable offset = 0 in
-  (* Each zero high bit is a complete ASCII scalar. The mask has the same
-     meaning in both byte orders. Only complete words are loaded. *)
-  while
-    offset <= last_word
-    && Int64.logand (load64 text offset) 0x8080_8080_8080_8080L = 0L
-  do
-    offset <- offset + 8
-  done;
-  let mutable accepted = true in
-  while accepted && offset < length do
-    let scalar = decode_at text ~offset ~length in
-    if scalar.#scalar < 0 then accepted <- false
-    else offset <- offset + scalar.#width
-  done;
-  accepted
+  valid_from text 0 (String.length text)
 
 let[@zero_alloc] encode_into output ~offset scalar =
   if scalar < 0 || scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff)
