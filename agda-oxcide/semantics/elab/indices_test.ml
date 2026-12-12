@@ -312,6 +312,25 @@ bad () refl
       in
       accepts (nested "⊥");
       rejects (nested "ℕ") "not absurd");
+  it "should report a resource limit when the next record needs a deeper split"
+    (fun () ->
+      let nested depth carrier =
+        let rec box n =
+          if n = 0 then carrier else "Box (" ^ box (n - 1) ^ ")"
+        in
+        "record End : Set where\nrecord Box (A : Set) : Set where\n"
+        ^ "  field get : A\nelim : " ^ box depth ^ " → ⊥\nelim ()\n"
+      in
+      accepts (nested 31 "⊥");
+      accepts (nested 32 "⊥");
+      rejects (nested 32 "End") "not absurd";
+      List.iter
+        (fun depth ->
+          match check (nested depth "⊥") with
+          | Error diagnostic ->
+              Test.assert_eq ~expected:Check.Resource diagnostic.kind
+          | Ok _ -> Test.fail "record emptiness exceeded the depth budget")
+        [ 33; 34 ]);
   it "should allow an absurd IsOne pattern only on the empty face" (fun () ->
       let options = "{-# OPTIONS --cubical #-}\n" in
       let interval = "open import Agda.Primitive.Cubical\n" in

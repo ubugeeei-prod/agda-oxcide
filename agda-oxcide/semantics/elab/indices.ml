@@ -651,7 +651,10 @@ let rec excluded ?(depth = 0) e (p : problem) data (_, fields, outcome) =
   | Undecided _ -> false
   | Refined (ctx, _) -> (
       match datatype_of e data with
-      | Some info when info.record && info.eta && depth < 32 ->
+      | Some info when info.record && info.eta ->
+          (* An unfinished field search cannot refute an absurd pattern.
+             A fieldless record needs no further descent. *)
+          if depth >= 32 && fields > 0 then raise (Resource_exhausted Depth);
           let rec any slot =
             slot < p.ctx.level + fields
             && (uninhabited ~depth:(depth + 1) e { p with ctx } slot
