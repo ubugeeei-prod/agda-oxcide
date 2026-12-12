@@ -76,6 +76,25 @@ each source. Each full check starts a fresh state.
 
 The baseline full reference check took 5.393 ms. The last native check used 514 cached leaves and verified 507 native proposals. The native threshold is eight concrete hits per plan. Both shortcuts reduce the median cost of the isolated type-family application. The full-check timings overlap.
 
+## Results with the constructor rewrite guard
+
+The `9c588ec2` implementation checks active rewrite rules on builtin Boolean
+constructors before scalar lowering. This prevents a program that declares a
+rewrite from false to true from executing a case using the original ordinal.
+The full experiment was repeated for eleven rounds on the same host against
+`3175f041`. This comparison also includes the intervening cubical updates on
+main. [All 253 follow-up observations](guard_samples.csv)
+
+| Closed input | Baseline ns | Guarded version ns | Speedup |
+| --- | ---: | ---: | ---: |
+| 6 × 7 | 6,547.9 | 93.9 | 69.7× |
+| Boolean selector | 6,427.0 | 108.0 | 59.5× |
+| 256-visit chain | 8,981.5 | 2,259.0 | 4.0× |
+
+Fresh CLI multiply took 6.498 and 6.706 ms. Repeated indexed dispatch took 13.7 ns in the residual interpreter and 17.5 ns through a prepared native handle. Preparation plus one call took 5.87 µs. The prepared vector projection took 20.2 ns per call.
+
+Reference, cached and verified native type-family reduction took 26.99, 21.15 and 23.14 ns per application. Corresponding full checks took 3.177, 3.177 and 3.157 ms.
+
 ## Reproduce
 
 Use the pinned switch from the repository root.
