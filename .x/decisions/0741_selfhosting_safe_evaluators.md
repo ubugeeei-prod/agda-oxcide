@@ -29,3 +29,8 @@ in the original source.
 
 All 278 rejection rules passed in their Dune sandboxes. The Agda 2.8.0
 oracle independently rejected the same 278 files with the expected errors.
+
+Seven more cases import the upstream prelude, including three that use
+reflection. Declare the full dependency closure for each entry so the
+sandbox and oracle see exactly the same source inputs. Both checks passed
+all 285 rejection cases after adding these imports.
