@@ -1826,7 +1826,7 @@ let pragma e (ctx : Context.t) token =
         warn e token UselessPragma
           "OPTIONS pragma only allowed at beginning of file, before top module \
            declaration"
-  | [ "BUILTIN"; _; _ ] when ctx.level <> 0 ->
+  | [ "BUILTIN"; ("CHAR" | "STRING" | "WORD64"); _ ] when ctx.level <> 0 ->
       fail e token "The BUILTIN pragma cannot appear inside a bound context"
   | [ "BUILTIN"; "REWRITE"; name ] -> Rewriting.bind_relation e token name
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name

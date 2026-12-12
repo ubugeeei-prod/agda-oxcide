@@ -935,7 +935,7 @@ primitive
          \  conv : N\n\
          \  conv = n\n\
          \  {-# BUILTIN FROMNAT conv #-}\n")
-        "cannot appear inside a bound context");
+        "a literal converter with module parameters");
   it "should check the universe and shape of each datatype builtin" (fun () ->
       rejects ~bare:true
         "data N : Set₁ where\n  z : N\n  s : N → N\n{-# BUILTIN NATURAL N #-}\n"
