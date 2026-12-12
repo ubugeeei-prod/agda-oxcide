@@ -94,4 +94,4 @@
 
 (install
  (section share)
- (files ../../LICENSE ../aot/cranelift/notices.md))
+ (files ../../LICENSE ../../lib/cranelift/notices.md))

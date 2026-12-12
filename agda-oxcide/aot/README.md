@@ -11,10 +11,9 @@ The AOT emitter turns accepted operations into I64 instructions, forward
 branches and merge blocks. It bounds each CLI entry to 8,192 builder words.
 [Lowering model](lower.agda) · [Admission and bounds](../semantics/scalar/scalar.ml)
 
-OxCaml builds one command buffer per module. The C bridge copies it before
-releasing the domain lock. Rust constructs CLIF in memory, verifies it, and
-writes the object or dump. Cargo locks the five direct Cranelift dependencies
-at 0.134.0. [Source notices](cranelift/notices.md)
+The lowering passes build functions through the shared `agx-cranelift` library.
+`Clif_dump.render` accepts a checked Agda entry and applies the caller's output
+budget to the verified dump. [Cranelift builder and object emitter](../../lib/cranelift/README.md)
 
 The tests link and execute emitted objects. The differential suite groups
 functions in host objects and compares each machine result with the independent

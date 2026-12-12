@@ -2,61 +2,9 @@
 
 (data_only_dirs .snap)
 
-(rule
- (targets libagx_cranelift.a)
- (deps
-  cranelift/Cargo.toml
-  cranelift/Cargo.lock
-  cranelift/bridge.rs
-  cranelift/dump.rs)
- (action
-  (progn
-   (run
-    cargo
-    build
-    --manifest-path
-    cranelift/Cargo.toml
-    --locked
-    --release
-    --target-dir
-    %{env:AGX_CARGO_TARGET_DIR=cargo})
-   (no-infer
-    (copy
-     %{env:AGX_CARGO_TARGET_DIR=cargo}/release/libagx_cranelift.a
-     libagx_cranelift.a)))))
-
-(rule
- (target native_flags.sexp)
- (action
-  (with-stdout-to
-   %{target}
-   (echo "(-lpthread -ldl -lm)"))))
-
-(library
- (name cranelift)
- (public_name agx-aot.cranelift)
- (modules cranelift)
- (modes native)
- (foreign_stubs
-  (language c)
-  (names cranelift_stubs))
- (foreign_archives agx_cranelift)
- (c_library_flags
-  (:include native_flags.sexp))
- (ocamlopt_flags
-  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
-
-(test
- (name cranelift_test)
- (modules cranelift_test)
- (libraries
-  agx-source-cases.object_runner
-  agx-aot.cranelift
-  agx-parallel
-  agx-exec
-  agx-snap
-  agx-test)
- (deps .snap/clif_apple_aarch64.snap .snap/clif_system_v.snap))
+(deprecated_library_name
+ (old_public_name agx-aot.cranelift)
+ (new_public_name agx-cranelift))
 
 (library
  (name lower_entry)
@@ -64,7 +12,7 @@
  (modules lower_entry)
  (modes native)
  (libraries
-  agx-aot.cranelift
+  agx-cranelift
   agx-semantics.scalar
   agx-semantics.check
   agx-semantics.core)
@@ -76,7 +24,7 @@
  (modules lower_entry_test)
  (libraries
   agx-source-cases.object_runner
-  agx-aot.cranelift
+  agx-cranelift
   agx-aot.lower_entry
   agx-semantics.scalar
   agx-semantics.check
@@ -89,7 +37,7 @@
  (modules lower_bool)
  (modes native)
  (libraries
-  agx-aot.cranelift
+  agx-cranelift
   agx-aot.lower_entry
   agx-semantics.scalar
   agx-semantics.check
@@ -120,7 +68,7 @@
  (modules lower_nat)
  (modes native)
  (libraries
-  agx-aot.cranelift
+  agx-cranelift
   agx-aot.lower_entry
   agx-semantics.scalar
   agx-semantics.check
@@ -160,7 +108,7 @@
  (libraries
   agx-aot.lower
   agx-aot.lower_entry
-  agx-aot.cranelift
+  agx-cranelift
   agx-jit
   agx-source-cases.object_runner
   agx-source-cases.scalar_programs
@@ -192,7 +140,6 @@
  (section lib)
  (files
   clif_dump.agda
-  cranelift.agda
   lower.agda
   lower_bool.agda
   lower_entry.agda
@@ -200,23 +147,4 @@
 
 (install
  (section share)
- (files ../../LICENSE cranelift/notices.md))
-
-(rule
- (alias runtest)
- (deps
-  libagx_cranelift.a
-  cranelift/Cargo.toml
-  cranelift/Cargo.lock
-  cranelift/bridge.rs
-  cranelift/dump.rs)
- (action
-  (run
-   cargo
-   test
-   --manifest-path
-   cranelift/Cargo.toml
-   --locked
-   --release
-   --target-dir
-   %{env:AGX_CARGO_TARGET_DIR=cargo})))
+ (files ../../LICENSE ../../lib/cranelift/notices.md))

@@ -1,0 +1,77 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
+(rule
+ (targets libagx_cranelift.a)
+ (deps Cargo.toml Cargo.lock bridge.rs dump.rs)
+ (action
+  (progn
+   (run
+    cargo
+    build
+    --manifest-path
+    Cargo.toml
+    --locked
+    --release
+    --target-dir
+    %{env:AGX_CARGO_TARGET_DIR=cargo})
+   (no-infer
+    (copy
+     %{env:AGX_CARGO_TARGET_DIR=cargo}/release/libagx_cranelift.a
+     libagx_cranelift.a)))))
+
+(rule
+ (target native_flags.sexp)
+ (action
+  (with-stdout-to
+   %{target}
+   (echo "(-lpthread -ldl -lm)"))))
+
+(library
+ (name cranelift)
+ (public_name agx-cranelift)
+ (modules cranelift)
+ (modes native)
+ (foreign_stubs
+  (language c)
+  (names cranelift_stubs))
+ (foreign_archives agx_cranelift)
+ (c_library_flags
+  (:include native_flags.sexp))
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name cranelift_test)
+ (modules cranelift_test)
+ (libraries
+  agx-source-cases.object_runner
+  agx-cranelift
+  agx-parallel
+  agx-exec
+  agx-snap
+  agx-test)
+ (deps .snap/clif_apple_aarch64.snap .snap/clif_system_v.snap))
+
+(install
+ (section lib)
+ (files cranelift.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE notices.md))
+
+(rule
+ (alias runtest)
+ (deps libagx_cranelift.a Cargo.toml Cargo.lock bridge.rs dump.rs)
+ (action
+  (run
+   cargo
+   test
+   --manifest-path
+   Cargo.toml
+   --locked
+   --release
+   --target-dir
+   %{env:AGX_CARGO_TARGET_DIR=cargo})))

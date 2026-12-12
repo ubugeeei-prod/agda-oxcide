@@ -47,12 +47,12 @@ jobs:
         run: test -L _opam || cp -a _opam ~/.agx_opam/
       - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          key: agx-cargo-registry-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/aot/cranelift/Cargo.toml', 'agda-oxcide/aot/cranelift/Cargo.lock') }}
+          key: agx-cargo-registry-v1-${{ runner.arch }}-${{ hashFiles('lib/cranelift/Cargo.toml', 'lib/cranelift/Cargo.lock') }}
           path: ~/.cargo/registry
           commit: if-missing
       - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          key: agx-cranelift-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/aot/cranelift/Cargo.toml', 'agda-oxcide/aot/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          key: agx-cranelift-v1-${{ runner.arch }}-${{ hashFiles('lib/cranelift/Cargo.toml', 'lib/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
           path: .tools/cranelift
           commit: if-missing
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

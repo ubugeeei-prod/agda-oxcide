@@ -165,7 +165,7 @@ let () =
         | host -> failwith ("unsupported CLIF snapshot host " ^ host)
       in
       let file = ".snap/" ^ file in
-      Snap.check ~file ~path:("agda-oxcide/aot/" ^ file) snapshot);
+      Snap.check ~file ~path:("lib/cranelift/" ^ file) snapshot);
   it "should detect a changed instruction in a separate module" (fun () ->
       let dump number =
         let module_, entry = constant number in

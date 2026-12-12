@@ -7,6 +7,7 @@ model, and tests together. Each package exposes a specific contract.
 | --- | --- | --- |
 | [`alloc`](alloc/README.md) | Owned byte storage and generation-checked allocations | `agx-alloc` |
 | `bitset` | Bounded sets of flags packed into machine words | `agx-bitset` |
+| [`cranelift`](cranelift/README.md) | Build and verify I64 functions, render CLIF and emit host objects | `agx-cranelift` |
 | [`diag`](diag/README.md) | Source ranges, diagnostics, and rendering | `agx-diag` |
 | [`hash`](hash/README.md) | Seeded native-word and borrowed byte-range hashing | `agx-hash` |
 | [`incremental`](incremental/README.md) | Typed dependency queries and result backdating | `agx-incremental` |
