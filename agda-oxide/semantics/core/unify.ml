@@ -44,13 +44,6 @@ let rec argument_heads st (heads @ local) arity pattern spine @ local =
 let solution_binder = explicit "x"
 let max_polarity_arguments = Sys.int_size - 1
 
-(* The arguments of a function that no clause matches on or mentions, as a
-   bit set over the first [max_polarity_arguments] positions. Upstream calls
-   them [Nonvariant] ([Agda.TypeChecking.Polarity.computePolarity]): their
-   occurrences are [Unused], and no later used argument nor the result type
-   depends on them. Matching on an eta record is not a proper match there;
-   only uses of its fields count. A value computed from arguments uses them
-   when it is used. Arguments beyond a clause's patterns are used. *)
 (* [term] under [size] variables, with each solved metavariable replaced by
    its solution. Nothing else is reduced. *)
 let rec instantiate_solved st size term =
@@ -79,6 +72,13 @@ let rec instantiate_solved st size term =
       | Sort (Proposition level) -> Sort (Proposition (same size level))
       | Sort (Strict level) -> Sort (Strict (same size level)))
 
+(* The arguments of a function that no clause matches on or mentions, as a
+   bit set over the first [max_polarity_arguments] positions. Upstream calls
+   them [Nonvariant] ([Agda.TypeChecking.Polarity.computePolarity]): their
+   occurrences are [Unused], and no later used argument nor the result type
+   depends on them. Matching on an eta record is not a proper match there;
+   only uses of its fields count. A value computed from arguments uses them
+   when it is used. Arguments beyond a clause's patterns are used. *)
 let nonvariant_arguments st id =
   match (global st id).definition with
   | Function { tree = Some tree; builtin = None; _ } -> (
@@ -192,6 +192,21 @@ let nonvariant_arguments st id =
               match type_ with
               | Pi (_, domain, body) ->
                   telescope (count - 1) body (domain :: domains)
+              | Def alias -> (
+                  (* Unfold a closed alias only at the head. Normalizing the
+                     entire type can erase a dependency in the result. *)
+                  let alias = global st alias in
+                  match alias.definition with
+                  | Function { tree = Some (Body body); builtin = None; _ }
+                    when not alias.sealed ->
+                      tick st;
+                      enter st;
+                      let result =
+                        telescope count (instantiate_solved st 0 body) domains
+                      in
+                      st.depth <- st.depth - 1;
+                      result
+                  | _ -> None)
               | _ -> None
           in
           match

@@ -418,6 +418,24 @@ Alternate build order and discard one warm-up pair. Across nine pairs
 the median `/usr/bin/time -lp` measurements were 0.15 s wall and 0.10 s
 user CPU for both builds, with peak RSS 21,692,416 → 21,643,264 bytes.
 
+### Argument polarity through aliases
+
+For [decision 0785](../decisions/0785_nonvariant_type_aliases.md), compare
+`dd052f76` with closed type alias unfolding on macOS arm64 using the
+pinned OxCaml 5.4.0+ox Dune development build. Use the declarations from
+`test/Fail/Issue7669Unify.agda` through `f`, renaming `FUN`, `ConstA` and
+`x` to `Arrow`, `Family` and `u`, and naming the ignored pattern `X`.
+Replace the failing declaration with `v0 : Family u A` and `v0 = f A`,
+repeated through `v255`. Agda 2.8.0 accepted the module.
+
+Pass the same path fifty times to each fresh `agx check --jobs 1`
+process in reference mode. Both builds emitted fifty identical summaries
+of 264 definitions. Alternate order and discard one warm-up pair. Across
+nine pairs the median `/usr/bin/time -lp` results were 0.20 → 0.19 s wall,
+0.14 s user CPU for both, and 21,512,192 → 21,430,272 bytes peak RSS.
+Retired instructions rose 0.84% from 1,823,132,586 to 1,838,463,013.
+The wall difference is too small to claim a speedup.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`

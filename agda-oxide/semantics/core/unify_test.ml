@@ -2130,6 +2130,28 @@ let () =
         (nonvariant
            ~type_:(Pi (explicit "a", n, Pi (explicit "b", dependent, n)))
            (Bind (Bind (Body (Lit (Nat 0)))))));
+  it "should expose only visible aliases when computing argument polarity"
+    (fun () ->
+      let st = create () in
+      let define name type_ tree =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_)
+          (Function { tree = Some tree; constant = None; builtin = None })
+      in
+      let arrow = define "Arrow" set (Body (Pi (explicit "X", set, set))) in
+      let alias = define "Alias" set (Body (Def arrow)) in
+      let id =
+        define "constant"
+          (Pi (explicit "A", set, Def alias))
+          (Bind (Bind (Body (Var 1))))
+      in
+      equal_int ~expected:0b10 (Unify.nonvariant_arguments st id);
+      equal_int ~expected:0 (depth st);
+      let limited = fork st ~fuel:2 in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Unify.nonvariant_arguments limited id));
+      (global st arrow).sealed <- true;
+      equal_int ~expected:0 (Unify.nonvariant_arguments st id));
   it "should compare stuck calls on a frozen metavariable by their arguments"
     (fun () ->
       (* A generalized variable becomes a bound variable, so [m + ?k] and

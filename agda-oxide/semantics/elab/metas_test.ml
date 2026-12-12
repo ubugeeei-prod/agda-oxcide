@@ -333,6 +333,41 @@ module _ (A : Set) (R : A → A → Set) where
       accepts (fresh "R a x × fresh a xs");
       rejects (fresh "fresh a xs") "unsolved metavariable");
 
+  it "should preserve argument polarity through a function type alias"
+    (fun () ->
+      let example arrow body argument =
+        {|
+data Unit : Set where
+  tt : Unit
+
+postulate A B : Set
+
+Drop : Set → Set₁
+Drop _ = Set
+
+Arrow : Set₁
+Arrow = |}
+        ^ arrow ^ {|
+
+Family : Unit → Arrow
+Family tt X = |} ^ body
+        ^ {|
+
+postulate
+  u : Unit
+  f : (Z : Set) → Family u Z
+
+v : Family u B
+v = f |}
+        ^ argument ^ "\n"
+      in
+      let simple = example "Set → Set" in
+      rejects ~bare:true (simple "A" "_") "unsolved metavariable";
+      accepts ~bare:true (simple "A" "A");
+      accepts ~bare:true (simple "X" "_");
+      (* The result mentions X even though Drop X reduces to Set. *)
+      rejects ~bare:true (example "(X : Set) → Drop X" "A" "A") "!=<");
+
   it "should skip the arguments a recursive call only passes on" (fun () ->
       (* Upstream's polarity: [go]'s where-module parameters reach it only
          through its own recursive call, so they are nonvariant and the
