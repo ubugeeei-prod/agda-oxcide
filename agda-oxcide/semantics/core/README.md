@@ -30,8 +30,11 @@ to projections.
 Rewrite rules apply where an application stays stuck: for a postulate, a
 function without clauses, and each stuck exit of a case tree, the rules of
 the head are tried newest first. A rule matches first-order linear patterns
-and waits for a metavariable it needs. With no rules in use, the check is
-one load and comparison.
+and waits for a metavariable it needs. Forcing a constructor also consults
+[linear constructor rules](../../../.x/decisions/0658_linear_constructor_rewrite_heads.md)
+when present. A rule can be admitted yet fail to reduce if the matcher lacks
+the [erased parameter bindings](../../../.x/decisions/0662_check_constructor_rewrite_parameters.md)
+needed for a complete substitution.
 
 Naturals have one representation. After the `NATURAL` builtin is bound, `zero`
 evaluates to a literal and `suc` of a literal folds. Arithmetic builtins take a
@@ -42,8 +45,15 @@ Universe levels are maxima of atoms with offsets. `_⊔_`, `lsuc`, and `lzero`
 evaluate to this normal form, so level equality is structural. A function type
 whose codomain level depends on its bound variable lives in `Setω`.
 
-Conversion is untyped and structural, with eta for functions and for records
-that have eta. Unification solves pattern equations for metavariables and
+Conversion starts with an untyped structural comparison, with eta for
+functions and for records that have eta. When this fails on checked types,
+`Unify.equate_types` can use a common head's telescope to
+[compare arguments at their domains](../../../.x/decisions/0586_compare_neutral_spines_at_their_types.md).
+This lets `refl` establish `g x ≡ g y` for a variable `g : ⊤ → Bool` and
+variables `x y : ⊤`. The [singleton test](../../../.x/decisions/0235_eta_for_nested_singleton_records.md)
+also follows relevant fields of nested eta records.
+
+Unification solves pattern equations for metavariables and
 postpones equations it cannot decide; it never guesses. The arguments of a
 pattern are distinct variables, and a projection of a variable counts as a
 variable of its own, so a family applied to `fst p` and `snd p` is determined
@@ -85,5 +95,4 @@ duplicates and absent levels. See the
 
 The safe model proves the laws of `⊔` that the level normal form assumes. It
 does not prove this evaluator, conversion checker, or solver sound for Agda's
-type theory. Unit-like eta between two neutral values is not implemented, and
-conversion does not use types.
+type theory.
