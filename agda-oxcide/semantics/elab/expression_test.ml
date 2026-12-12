@@ -770,6 +770,50 @@ ok = refl
       rejects
         "id : {A : Set} → A → A\nid x = x\nt : ℕ\nt = (λ (x : ℕ) → id) 0 3\n"
         "this implicit argument cannot be inferred");
+  it "should preserve local evidence with an implicit function argument"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let record =
+        {|
+P : ℕ → ℕ → Set
+P x y = ∀ {k : ℕ} → k ≡ x → k ≡ y
+
+record R : Set where
+  no-eta-equality
+  pattern
+  constructor mk
+  field
+    x y : ℕ
+    .p : P x y
+|}
+      in
+      accepts ~options
+        (record
+       ^ {|
+cong : ∀ {x y z w} .{a : P x z} .{b : P y w} →
+       x ≡ y → z ≡ w → mk x z a ≡ mk y w b
+cong refl refl = refl
+
+test : (r s : R) → R.x r ≡ R.x s → R.y r ≡ R.y s → r ≡ s
+test (mk x z _) (mk y w _) = cong
+|}
+        );
+      rejects ~options
+        (record ^ "bad : (x y : ℕ) → .(P x x) → R\nbad x y f = mk x y f\n")
+        "!=<";
+      rejects ~options
+        (record ^ "bad : (x y : ℕ) → R\nbad x y = mk x y _\n")
+        "this implicit argument cannot be inferred";
+      rejects ~options
+        {|
+P : Set
+P = ∀ {k : ℕ} → ℕ → ℕ
+data R : Set where
+  mk : .P → R
+bad : .P → R
+bad f = mk f
+|}
+        "this implicit argument cannot be inferred");
   it "should infer a family from the rigid arguments of a polymorphic operand"
     (fun () ->
       accepts

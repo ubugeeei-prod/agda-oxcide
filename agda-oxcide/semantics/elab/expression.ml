@@ -1880,13 +1880,28 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
           in
           match term with
           | Some term -> term
-          | None ->
+          | None -> (
               let inner = bind e ctx "" binder domain in
-              Lam
-                ( binder,
-                  check_tree e inner tree
-                    (Core.instantiate e.core closure (VRigid (ctx.level, [])))
-                ))
+              let body =
+                check_tree e inner tree
+                  (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+              in
+              (* A local witness can solve an irrelevant goal when it stays
+                 visible under erasure. Contract only after ordinary checking
+                 has determined the hidden argument to be this very binder. *)
+              match body with
+              | App (Var index, argument)
+                when e.erasing <> 0 && as_operand
+                     && binder.visibility = Implicit
+                     && index > 0
+                     && (match Core.force e.core (eval e inner argument) with
+                        | VRigid (slot, []) -> slot = ctx.level
+                        | _ -> false)
+                     && Core.convertible e.core ctx.level
+                          (List.nth ctx.types (index - 1))
+                          expected ->
+                  Var (index - 1)
+              | _ -> Lam (binder, body)))
       | VPi (left_binder, left_type, left_body)
         when match tree with Mixfix.Section_ends _ -> true | _ -> false -> (
           match tree with

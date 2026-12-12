@@ -23,7 +23,7 @@ position and branching on it. The error messages differ. The existing
 empty-field tests still check delayed absurdity after refining another
 argument.
 
-The full `Data.Rational.Properties` check advances from line 93 to an
+At this revision the full `Data.Rational.Properties` check advances from line 93 to an
 unsolved implicit argument at `uncurry mkℚ-cong` on line 99. Inference
 through this higher-order call remains open. The
 [paired measurements](../bench/history/2026_12_12_rewrite_proofs_and_imports/README.md#irrelevant-constructor-fields)

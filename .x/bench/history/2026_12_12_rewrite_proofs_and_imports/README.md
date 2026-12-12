@@ -576,3 +576,21 @@ The first source imports Agda.Builtin.Nat and declares
 `get : R → Nat` and `get (mk n _) = n` under 512 distinct names.
 Both medians rose slightly. Keep the change for the additional checked
 programs, which are outside this equal-output comparison.
+
+## Hidden arguments in local evidence
+
+Compare the development executables at b6fbbcdd (forced) and after the
+[checked contraction](../../../decisions/0760_checked_hidden_witness.md)
+(implicit4) with the same M2 Max and pinned compiler. Alternate the order
+of paired fresh checks and require identical output and success.
+
+| Source | Definitions | Warm-up pairs | Measured pairs | Median elapsed ms |
+| --- | ---: | ---: | ---: | ---: |
+| [Dependent witnesses](evidence4_ms.csv) | 515 | 5 | 20 | 14.98 → 15.15 |
+| [Data.Nat.Properties](implicit4_ms.csv) | 2,099 | 2 | 10 | 403.62 → 402.55 |
+
+Import Agda.Builtin.Nat and Agda.Builtin.Equality. Define
+`P = ∀ {k : Nat} → k ≡ k → k ≡ k` in Set, and `data R : Set where`
+with `mk : .P → R`. Repeat `pack : .P → R` and `pack f = mk f` 512 times
+under different names. The extra comparison costs a small amount in the
+first workload. These measurements overlapped with native tests.
