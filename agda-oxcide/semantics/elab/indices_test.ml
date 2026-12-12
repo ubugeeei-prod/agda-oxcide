@@ -38,6 +38,28 @@ bad refl = refl
 |}
         )
         "cannot eliminate the reflexive equation x = x without K");
+  it "should keep the index and payload positions across an irrelevant field"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let data = {|
+data R : ℕ → Set where
+  mk : (n x : ℕ) → .ℕ → R n
+|} in
+      accepts ~options
+        (data
+       ^ {|
+inj : {n x y a b : ℕ} → mk n x a ≡ mk n y b → x ≡ y
+inj refl = refl
+|}
+        );
+      rejects ~options
+        (data
+       ^ {|
+bad : {n x a b : ℕ} (e : mk n x a ≡ mk n x b) → e ≡ refl
+bad refl = refl
+|}
+        )
+        "cannot eliminate the reflexive equation x = x without K");
   it "should keep constructor witnesses unavailable to relevant code" (fun () ->
       let options = "{-# OPTIONS --safe --without-K #-}\n" in
       let data = "data R : Set where\n  mk : ℕ → .ℕ → R\nbad : R → ℕ\n" in
