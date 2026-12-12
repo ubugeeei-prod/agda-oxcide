@@ -43,7 +43,7 @@ let () =
              ordinal = 0;
              parameters = 0;
              fields = 0;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     let suc =
@@ -55,7 +55,7 @@ let () =
              ordinal = 1;
              parameters = 0;
              fields = 1;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     (match (global st nat).definition with

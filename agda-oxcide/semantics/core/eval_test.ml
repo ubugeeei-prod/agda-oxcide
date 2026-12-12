@@ -56,7 +56,7 @@ let () =
              ordinal = 0;
              parameters = 0;
              fields = 0;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     let suc =
@@ -68,7 +68,7 @@ let () =
              ordinal = 1;
              parameters = 0;
              fields = 1;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     complete st nat [| zero; suc |] [||];
@@ -114,7 +114,7 @@ let () =
              ordinal;
              parameters = 0;
              fields = 0;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     let true_ = constructor "true" 0 in
@@ -688,7 +688,7 @@ let () =
                ordinal = 0;
                parameters = 0;
                fields = 2;
-               index_fields = [||];
+               index_fields = None;
              })
       in
       let fst =
@@ -1036,7 +1036,7 @@ let () =
                ordinal;
                parameters = 0;
                fields = 1;
-               index_fields = [||];
+               index_fields = None;
              })
       in
       let positive = constructor "pos" 0

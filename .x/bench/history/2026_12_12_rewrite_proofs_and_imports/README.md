@@ -524,3 +524,10 @@ establish a speedup. [Raw milliseconds](syminj_ms.csv)
 The 195-definition HLevels control took a median 246.79 ms at e26523fd
 and 245.60 ms with higher point constructors hidden in dotted patterns.
 Concurrent corpus work adds noise. [Raw milliseconds](forcedhit_ms.csv)
+
+## Empty linear index patterns
+
+The 2,099-definition control took a median 411.74 ms before and
+407.91 ms after distinguishing empty certificates from missing ones.
+Both executables include the dotted higher constructor check. Concurrent
+corpus work adds noise. [Raw milliseconds](closedidx_ms.csv)

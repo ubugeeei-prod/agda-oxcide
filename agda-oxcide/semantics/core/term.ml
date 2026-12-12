@@ -341,9 +341,9 @@ type constructor = {
   ordinal : int;
   parameters : int;
   fields : int;
-  (* An entry per de Bruijn field in a linear index pattern. An empty array
-     means there is no such pattern. *)
-  index_fields : bool array;
+  (* One entry per de Bruijn field of a certified linear pattern.
+     [Some [||]] certifies closed indices of a nullary constructor. *)
+  index_fields : bool array option;
 }
 
 type definition =
@@ -731,7 +731,7 @@ let fork st ~fuel =
             ordinal = constructor.ordinal;
             parameters = constructor.parameters;
             fields = constructor.fields;
-            index_fields = Array.copy constructor.index_fields;
+            index_fields = Option.map Array.copy constructor.index_fields;
           }
     | (Axiom | Primitive _) as definition -> definition
   in

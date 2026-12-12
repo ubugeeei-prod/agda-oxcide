@@ -858,7 +858,7 @@ let musical e token builtin name bind has_type =
             ordinal = 0;
             parameters = 2;
             fields = 1;
-            index_fields = [||];
+            index_fields = None;
           };
       Ids.replace e.session.coinductive inf ();
       Ids.replace e.session.unmatchable inf ();

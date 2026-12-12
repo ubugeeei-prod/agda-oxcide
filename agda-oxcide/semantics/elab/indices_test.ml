@@ -62,6 +62,16 @@ loop refl = refl
 loop : (p : _≡_ {A = zero ≡ zero} refl refl) → p ≡ refl
 loop refl = refl
 |});
+  it "should certify empty list indices when a witness occurs twice" (fun () ->
+      accepts ~options:"{-# OPTIONS --safe --without-K #-}\n"
+        {|
+data Empty : List ℕ → Set where
+  nil : Empty []
+data Both : ∀ {xs ys} → Empty xs → Empty ys → Set where
+  pair : Both nil nil
+shared : ∀ {xs} {p : Empty xs} → Both p p → Empty xs
+shared pair = nil
+|});
   it "should check the instantiated index before accepting payload injectivity"
     (fun () ->
       let options = "{-# OPTIONS --safe --without-K #-}\n" in

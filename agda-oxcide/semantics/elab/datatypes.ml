@@ -279,10 +279,10 @@ let existing_datatype e name =
 (* A linear pattern made of fields and ordinary constructors can be
    inverted by the datatype indices. The arguments that an indexed
    constructor's own indices fix, as [n] in [_∷_ {n} x xs], are determined
-   by its other arguments and are skipped. Repeated fields, fixed indices
+   by its other arguments and are skipped. Repeated fields, parameters
    and arbitrary applications require more than this first-order criterion. *)
 let linear_index_fields e (info : datatype) fields type_ =
-  if info.indices = 0 || fields = 0 then [||]
+  if info.indices = 0 then None
   else
     let seen = Array.make fields false in
     let rec target = function Pi (_, _, body) -> target body | term -> term in
@@ -297,16 +297,21 @@ let linear_index_fields e (info : datatype) fields type_ =
       | Var index, [] when index < fields && not seen.(index) ->
           seen.(index) <- true;
           true
+      | Lit (Nat _), [] -> true
       | Con id, arguments -> (
           let constructor = constructor_of e id in
           let count = List.length arguments in
           let forced position =
-            Array.length constructor.index_fields = count
-            && constructor.index_fields.(count - 1 - position)
+            match constructor.index_fields with
+            | Some fields when Array.length fields = count ->
+                fields.(count - 1 - position)
+            | _ -> false
           in
           match datatype_of e constructor.datatype with
-          | Some { record = false; _ } ->
-              arguments <> [] && count = constructor.fields
+          | Some { record = false; indices; _ } ->
+              (indices = 0 || Option.is_some constructor.index_fields)
+              && (not (Ids.mem e.session.higher_inductive constructor.datatype))
+              && count = constructor.fields
               && List.for_all Fun.id
                    (List.mapi
                       (fun position argument ->
@@ -318,8 +323,8 @@ let linear_index_fields e (info : datatype) fields type_ =
     let _, arguments = application (target type_) [] in
     let indices = drop info.parameters arguments in
     if List.length indices = info.indices && List.for_all linear indices then
-      seen
-    else [||]
+      Some seen
+    else None
 
 let data e ctx token name params signature constructors =
   let id, inner =

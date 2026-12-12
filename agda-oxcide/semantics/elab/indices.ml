@@ -3,7 +3,9 @@ open Context
 open Session
 
 let constructor_equations e ctx id left right rest =
-  let index_fields = (constructor_of e id).index_fields in
+  let index_fields =
+    Option.value ~default:[||] (constructor_of e id).index_fields
+  in
   let fields = Array.length index_fields in
   if fields = 0 || List.length left <> fields || List.length right <> fields
   then List.rev_append (List.combine left right) rest
@@ -206,7 +208,7 @@ let rec unify_indices ~strict e ctx ~flexible equations =
             let info = constructor_of e left in
             match datatype_of e info.datatype with
             | Some { indices; _ }
-              when indices > 0 && Array.length info.index_fields = 0 -> (
+              when indices > 0 && Option.is_none info.index_fields -> (
                 (* Field equations can expose a clash, but success alone
                    does not justify injectivity at a fixed index. Even a
                    nullary constructor such as [refl] needs its indices

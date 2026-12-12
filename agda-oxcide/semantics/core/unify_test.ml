@@ -47,7 +47,7 @@ let () =
              ordinal = 0;
              parameters;
              fields = List.length fields;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     info.constructors <- [| constructor |];
@@ -93,7 +93,7 @@ let () =
              ordinal = 0;
              parameters = 0;
              fields = 0;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     info.constructors <- [| chosen |];
@@ -161,7 +161,7 @@ let () =
     let constructor name ordinal fields type_ =
       add name type_
         (Constructor
-           { datatype; ordinal; parameters = 0; fields; index_fields = [||] })
+           { datatype; ordinal; parameters = 0; fields; index_fields = None })
     in
     let zero = constructor "zero" 0 0 nat in
     let suc = constructor "suc" 1 1 (Pi (explicit "n", nat, nat)) in
@@ -237,7 +237,7 @@ let () =
              ordinal = 0;
              parameters = 0;
              fields = 2;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     let projection name =
@@ -1285,7 +1285,7 @@ let () =
              ordinal;
              parameters = 0;
              fields = 0;
-             index_fields = [||];
+             index_fields = None;
            })
     in
     info.constructors <-
@@ -2727,7 +2727,7 @@ let () =
                ordinal = 0;
                parameters = 2;
                fields = 1;
-               index_fields = [||];
+               index_fields = None;
              })
       in
       (datatype_info st outcome).constructors <- [| answer |];
@@ -2802,7 +2802,7 @@ let () =
                ordinal = 0;
                parameters = 0;
                fields = 2;
-               index_fields = [| true; false |];
+               index_fields = Some [| true; false |];
              })
       in
       info.constructors <- [| make |];
