@@ -29,3 +29,5 @@ Pinned Agda 2.8.0 accepts it. agx previously refused its first
 unreduced inspection.
 
 [Quotation and standard-library measurements](../bench/history/2026_12_12_tc_operand_syntax/README.md)
+
+[Follow-up decision for syntax returned by TC computations](0646_retain_tc_result_syntax.md)

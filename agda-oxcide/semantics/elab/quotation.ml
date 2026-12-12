@@ -559,32 +559,73 @@ let reflect_normal_form e ctx kit value type_ =
   reflect_tc_term e ctx kit (Core.quote e.core ctx.level value) type_
 
 let reflect_operand e ctx kit token (operand : closure) type_ =
-  let rec prefix count env =
-    if env == ctx.env then Some count
-    else match env with _ :: rest -> prefix (count + 1) rest | [] -> None
+  let core = e.core in
+  let exception Unavailable in
+  let rec cell index env =
+    tick core;
+    match env with
+    | _ :: _ when index = 0 -> env
+    | _ :: rest -> cell (index - 1) rest
+    | [] -> raise Unavailable
+  in
+  let rec lexical_index index wanted = function
+    | [] -> None
+    | _ :: rest as env ->
+        tick core;
+        if env == wanted then Some index
+        else lexical_index (index + 1) wanted rest
+  in
+  (* [bound] counts binders in this source. [offset] counts target binders
+     already outside a substituted operand. *)
+  let rec rebase env offset bound term =
+    tick core;
+    let depth = Core.depth core in
+    Core.enter core;
+    let same = rebase env offset bound in
+    let under = rebase env offset (bound + 1) in
+    let term =
+      match term with
+      | Var index when index >= bound -> (
+          let binding = cell (index - bound) env in
+          match lexical_index 0 binding ctx.env with
+          | Some index -> var (offset + bound + index)
+          | None -> (
+              match Core.captured_binding core binding with
+              | Some operand ->
+                  rebase operand.env (offset + bound) 0 operand.body
+              | None -> raise Unavailable))
+      | Lam (binder, body) -> Lam (binder, under body)
+      | Pi (binder, domain, body) ->
+          Pi (map_tactic same binder, same domain, under body)
+      | App (head, argument) -> App (same head, same argument)
+      | Proj (record, field, projection) -> Proj (same record, field, projection)
+      | Sort sort -> Sort (map_level same sort)
+      | Var _ | Def _ | Con _ | Meta _ | Lit _ -> term
+    in
+    Core.restore_depth core depth;
+    term
   in
   let closed term = not (Core.free_in_prefix max_int term) in
   let originally_closed = closed operand.body in
-  let body =
-    if originally_closed then Some operand.body
-    else
-      match prefix 0 operand.env with
-      | Some count when not (Core.free_in_prefix count operand.body) ->
-          Some (if count = 0 then operand.body else lower count 0 operand.body)
-      | _ -> None
-  in
-  Option.bind body (fun body ->
-      let depth = Core.depth e.core in
-      Fun.protect
-        ~finally:(fun () -> Core.restore_depth e.core depth)
-        (fun () ->
-          match instantiate ~read_back:false e token ctx.level ctx.env body with
-          | term ->
-              if originally_closed && not (closed term) then None
-              else reflect_tc_term e ctx kit term type_
-          | exception Error diagnostic
-            when String.starts_with ~prefix:"unsupported:" diagnostic.message ->
-              None))
+  let depth = Core.depth core in
+  Fun.protect
+    ~finally:(fun () -> Core.restore_depth core depth)
+    (fun () ->
+      try
+        let body =
+          if originally_closed then operand.body
+          else rebase operand.env 0 0 operand.body
+        in
+        let term =
+          instantiate ~read_back:false e token ctx.level ctx.env body
+        in
+        if originally_closed && not (closed term) then None
+        else reflect_tc_term e ctx kit term type_
+      with
+      | Unavailable -> None
+      | Error diagnostic
+        when String.starts_with ~prefix:"unsupported:" diagnostic.message ->
+          None)
 
 (* [Term → TC ⊤]: the type of [unquote]'s argument and of the metaprogram
    of a [@(tactic t)] attribute. *)

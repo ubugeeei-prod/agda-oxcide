@@ -753,14 +753,22 @@ let message r ctx parts =
 let recoverable (diagnostic : diagnostic) =
   not (String.starts_with ~prefix:"unsupported:" diagnostic.message)
 
+type returned = Evaluated of value | With_operand of value * closure
+
+let returned_value = function
+  | Evaluated value | With_operand (value, _) -> value
+
 let rec run r ctx computation continuations =
   let e = r.e in
   tick e.core;
   match Core.force e.core computation with
   | VDef (id, spine) -> (
       match (List.assoc_opt id r.operations, arguments r spine) with
-      | Some "AGDATCMRETURN", [ _; _; value ] ->
-          proceed r ctx value continuations
+      | Some "AGDATCMRETURN", [ _; _; value ] -> (
+          match Core.captured_operand e.core computation with
+          | Some operand ->
+              proceed_result r ctx (With_operand (value, operand)) continuations
+          | None -> proceed r ctx value continuations)
       | Some "AGDATCMBIND", [ _; _; _; _; first; next ] ->
           run r ctx first (next :: continuations)
       | Some "AGDATCMUNIFY", [ left; right ] ->
@@ -769,7 +777,7 @@ let rec run r ctx computation continuations =
       | Some "AGDATCMTYPEERROR", [ _; _; parts ] ->
           raise (Failed (message r ctx parts))
       | Some "AGDATCMCATCHERROR", [ _; _; first; handler ] ->
-          proceed r ctx (catch r ctx first handler) continuations
+          proceed_result r ctx (catch r ctx first handler) continuations
       | Some "AGDATCMGETCONTEXT", [] ->
           proceed r ctx (eval e ctx (context r ctx)) continuations
       | Some "AGDATCMINFERTYPE", [ term ] ->
@@ -813,7 +821,14 @@ let rec run r ctx computation continuations =
           in
           proceed r ctx reflected continuations
       | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
-          proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
+          let has_syntax = can_reflect r term in
+          let body = unreflect r ctx term type_ in
+          let value = eval e ctx body in
+          if has_syntax then
+            proceed_result r ctx
+              (With_operand (value, { env = ctx.env; body }))
+              continuations
+          else proceed r ctx value continuations
       | Some "AGDATCMGETTYPE", [ name_value ] ->
           let id = name r name_value in
           let _, type_ =
@@ -828,7 +843,8 @@ let rec run r ctx computation continuations =
       | Some "AGDATCMEXTENDCONTEXT", [ _; _; text; argument; computation ] ->
           let (binder : binder), domain = context_entry r ctx text argument in
           let inner = bind e ctx binder.name binder domain in
-          let value = run r inner computation [] in
+          (* Agda normalises the result before checking for an escape. *)
+          let value = returned_value (run r inner computation []) in
           if mentions_level e value ctx.level then
             raise
               (Failed
@@ -849,7 +865,7 @@ let rec run r ctx computation continuations =
               r.origin
               (List.rev (items r telescope))
           in
-          proceed r ctx (run r inner computation []) continuations
+          proceed_result r ctx (run r inner computation []) continuations
       | Some "AGDATCMWITHNORMALISATION", [ _; _; flag; computation ] ->
           let previous = !(r.normalising) in
           r.normalising := boolean r flag;
@@ -858,7 +874,7 @@ let rec run r ctx computation continuations =
               ~finally:(fun () -> r.normalising := previous)
               (fun () -> run r ctx computation [])
           in
-          proceed r ctx value continuations
+          proceed_result r ctx value continuations
       | Some "AGDATCMASKNORMALISATION", [] ->
           proceed r ctx (bool_value r !(r.normalising)) continuations
       | Some "AGDATCMISMACRO", [ name_value ] ->
@@ -1025,8 +1041,15 @@ and mentions_level e value level =
   Core.free_in 0 quoted
 
 and proceed r ctx value = function
-  | [] -> value
+  | [] -> Evaluated value
   | next :: rest -> run r ctx (Core.apply r.e.core next value) rest
+
+and proceed_result r ctx result continuations =
+  match (result, continuations) with
+  | Evaluated value, _ -> proceed r ctx value continuations
+  | With_operand (value, operand), next :: rest ->
+      run r ctx (Core.apply_with_operand r.e.core next value operand) rest
+  | With_operand _, [] -> result
 
 (* Agda's [getContext]: the variables of the context, innermost first. A
    slot that a clause defines to a value is not a variable. The names and
@@ -1178,7 +1201,10 @@ let start e ctx token =
 
 let capture_operands e (execute @ local) =
   match builtin e "AGDATCMQUOTETERM" with
-  | Some operation -> Core.with_operand_capture e.core operation execute
+  | Some quotation ->
+      Core.with_operand_capture e.core ~quotation
+        ~return:(builtin e "AGDATCMRETURN")
+        execute
   | None -> execute ()
 
 (* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of

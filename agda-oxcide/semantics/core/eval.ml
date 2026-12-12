@@ -182,12 +182,19 @@ type rewrite_match = Matched | Unmatched | Waiting of int | Undecided
 
 let[@inline] rewriting_active st = Iarray.length st.rewriting.heads <> 0
 
-let with_operand_capture st operation (action @ local) =
+let with_operand_capture st ~quotation ~return (action @ local) =
   let previous = st.operand_capture in
-  st.operand_capture <- Some { operation; operands = [||]; next_operand = 0 };
+  st.operand_capture <-
+    Some { quotation; return; operands = [||]; next_operand = 0 };
   Fun.protect ~finally:(fun () -> st.operand_capture <- previous) action
 
-let captured_operand st computation =
+let same_operand_key left right =
+  match (left, right) with
+  | Application_operand left, Application_operand right -> left == right
+  | Bound_operand left, Bound_operand right -> left == right
+  | _ -> false
+
+let find_operand st key =
   match st.operand_capture with
   | None -> None
   | Some capture ->
@@ -197,13 +204,19 @@ let captured_operand st computation =
         else
           let index = if index = 0 then capacity - 1 else index - 1 in
           match capture.operands.(index) with
-          | Some (value, operand) when value == computation -> Some operand
+          | Some (candidate, operand) when same_operand_key key candidate ->
+              Some operand
           | Some _ -> search (left - 1) index
           | None -> None
       in
       search capacity capture.next_operand
 
-let remember_operand st capture computation env body =
+let captured_operand st computation =
+  find_operand st (Application_operand computation)
+
+let captured_binding st env = find_operand st (Bound_operand env)
+
+let remember_operand st capture key operand =
   tick st;
   (* TC computations are normally consumed in evaluation order. A bounded
      window keeps the source of recent calls without retaining an entire
@@ -211,14 +224,16 @@ let remember_operand st capture computation env body =
   if Array.length capture.operands = 0 then
     capture.operands <- Array.make 64 None;
   let index = capture.next_operand in
-  capture.operands.(index) <- Some (computation, { env; body });
+  capture.operands.(index) <- Some (key, operand);
   capture.next_operand <-
-    (if index + 1 = Array.length capture.operands then 0 else index + 1);
-  computation
+    (if index + 1 = Array.length capture.operands then 0 else index + 1)
+
+let captures_operation st capture id =
+  (id = capture.quotation || Some id = capture.return)
+  && rewrite_rules_for st id = []
 
 let captures_operand st capture = function
-  | App (App (Def id, _), _) ->
-      id = capture.operation && rewrite_rules_for st id = []
+  | App (App (Def id, _), _) -> captures_operation st capture id
   | _ -> false
 
 (* Terms that a Kan reduction builds, written with variables as OCaml
@@ -277,7 +292,9 @@ let rec eval st env term =
       match st.operand_capture with
       | Some capture when captures_operand st capture fn ->
           let computation = eval_application st env fn argument [] in
-          remember_operand st capture computation env operand
+          remember_operand st capture (Application_operand computation)
+            { env; body = operand };
+          computation
       | _ -> (
           match fn with
           | App _ | Def _ -> eval_application st env fn argument []
@@ -1516,6 +1533,28 @@ and apply st fn argument =
       | reduced -> apply st reduced argument)
   | VPi _ | VSort _ | VLit _ | VLevel _ ->
       raise (Internal "applied a value that is not a function")
+
+(* A TC continuation receives a checked operand along with its ordinary
+   value. Key its syntax by the fresh environment cell, so equal values
+   in different bindings never share syntax. *)
+and apply_with_operand st fn argument operand =
+  match st.operand_capture with
+  | None -> apply st fn argument
+  | Some capture -> (
+      match force st fn with
+      | VLam (_, closure) ->
+          let env = argument :: closure.env in
+          remember_operand st capture (Bound_operand env) operand;
+          enter st;
+          let value = eval st env closure.body in
+          st.depth <- st.depth - 1;
+          value
+      | VDef (id, [ EApp _; EApp _ ]) as fn
+        when captures_operation st capture id ->
+          let computation = apply st fn argument in
+          remember_operand st capture (Application_operand computation) operand;
+          computation
+      | fn -> apply st fn argument)
 
 and arguments_of spine =
   List.rev_map

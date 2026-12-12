@@ -428,12 +428,15 @@ exception Invalid_function_sort
 exception Resource_exhausted of resource
 exception Internal of string
 
-(* Operand syntax kept while running a metaprogram. The produced value
-   identifies the particular application, including when its value is
-   definitionally equal to another application's value. *)
+(* Operand syntax kept while running a metaprogram. A computation's value
+   identifies the application that built it. A continuation's environment
+   cell identifies the particular binding that received an operand. *)
+type operand_key = Application_operand of value | Bound_operand of value list
+
 type operand_capture = {
-  operation : int;
-  mutable operands : (value * closure) option array;
+  quotation : int;
+  return : int option;
+  mutable operands : (operand_key * closure) option array;
   mutable next_operand : int;
 }
 
