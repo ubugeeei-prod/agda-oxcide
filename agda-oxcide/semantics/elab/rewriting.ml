@@ -302,11 +302,12 @@ let check_rule e token written id =
   and rhs = instantiate_metas e size rhs in
   if contains_meta lhs || contains_meta rhs then
     unsupported e token "a rewrite rule with metavariables";
-  let head =
-    match spine_view [] lhs with
-    | Def head, _ -> (
+  let written_head, written_arguments = spine_view [] lhs in
+  let head, constructor =
+    match written_head with
+    | Def head -> (
         match (Core.global core head).definition with
-        | Axiom -> head
+        | Axiom -> (head, false)
         | Function _ ->
             if
               Ids.mem e.session.inline head
@@ -315,7 +316,7 @@ let check_rule e token written id =
             if projection_like_candidate e head then
               unsupported e token
                 "a rewrite rule whose head may be projection-like";
-            head
+            (head, false)
         | Datatype _ ->
             illegal RewriteHeadSymbolIsTypeConstructor
               (not_legal
@@ -325,7 +326,14 @@ let check_rule e token written id =
         | Primitive _ -> unsupported e token "a rewrite rule for a primitive"
         | Constructor _ ->
             unsupported e token "a rewrite rule for a constructor")
-    | (Con _ | Lit (Nat _)), _ ->
+    | Con head when head <> core.nat_zero && head <> core.nat_suc ->
+        let info = Core.constructor_info core head in
+        if
+          info.parameters <> 0 || (Core.datatype_info core info.datatype).record
+          || List.length written_arguments <> info.fields
+        then unsupported e token "a rewrite rule for this constructor";
+        (head, true)
+    | Con _ | Lit (Nat _) ->
         unsupported e token "a rewrite rule for a constructor"
     | _ ->
         illegal RewriteLHSNotDefinitionOrConstructor
@@ -354,24 +362,33 @@ let check_rule e token written id =
     | (VDef (other, spine) | VBlocked (other, spine, _)) when other = head ->
         if List.exists (function EProj _ -> true | EApp _ -> false) spine then
           unsupported e token "a rewrite rule that matches a projection";
-        let arguments = Core.arguments_of spine in
-        let written = List.map (eval e ctx) (snd (spine_view [] lhs)) in
-        if
-          List.compare_lengths written arguments <> 0
-          || not
-               (List.for_all2
-                  (fun written argument ->
-                    written == argument
-                    || Core.convertible core ctx.level written argument)
-                  written arguments)
-        then reduces value;
-        written
+        Core.arguments_of spine
+    | VCon (other, fields) when constructor && other = head -> List.rev fields
     | reduct -> reduces reduct
   in
+  let written = List.map (eval e ctx) written_arguments in
+  if
+    List.compare_lengths written arguments <> 0
+    || not
+         (List.for_all2
+            (fun written argument ->
+              written == argument
+              || Core.convertible core ctx.level written argument)
+            written arguments)
+  then reduces value;
   let bound = ref [] in
   let patterns =
-    patterns e token ~bound (Core.global core head).type_value arguments
+    patterns e token ~bound (Core.global core head).type_value written
   in
+  if
+    constructor
+    && not
+         (List.for_all
+            (function Rewrite_variable _ -> true | _ -> false)
+            patterns)
+  then
+    unsupported e token
+      "a rewrite rule with a constructor head and a non-variable pattern";
   (* A variable of the rule is a level of [ctx]; a term names it by its de
      Bruijn index. *)
   let names = Context.display ctx in

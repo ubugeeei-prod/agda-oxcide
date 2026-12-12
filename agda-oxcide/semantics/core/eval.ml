@@ -468,6 +468,9 @@ and try_rewrite st arguments count stuck blocker = function
               Array.fold_left (fun env value -> value :: env) [] bound
             in
             let value = apply_all st (eval st env rule.rhs) remaining in
+            let value =
+              if st.rewriting.constructor_heads then force st value else value
+            in
             st.depth <- st.depth - 1;
             value
         | Unmatched, _ -> try_rewrite st arguments count stuck blocker rest
@@ -1622,6 +1625,12 @@ and reapply st id spine =
 
 and force st value =
   match value with
+  | VCon (id, fields) when st.rewriting.constructor_heads -> (
+      match rewrite_rules_for st id with
+      | [] -> value
+      | rules ->
+          try_rewrite st (List.rev fields) (List.length fields) value rigid
+            rules)
   | VSort VLevel_universe when not st.level_universe -> set_zero
   | VFlex (meta, spine) -> (
       match st.metas.(meta).solution with

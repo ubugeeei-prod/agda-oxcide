@@ -201,10 +201,9 @@ module Signature (arguments : Sym → List Ty) (result : Sym → Ty) where
   ----------------------------------------------------------------------
   -- Matching a linear left-hand side
 
-  -- agx admits only left-hand sides that are first-order and linear: each
-  -- variable occurs once. Matching then needs no comparison of terms: the
-  -- bindings of the arguments are simply united, and an instance is found
-  -- by syntax.
+  -- Linear first-order left-hand sides use each variable once. Matching
+  -- these patterns combines the argument bindings without comparing their
+  -- terms.
 
   _≟_ : ∀ {n} → Fin n → Fin n → Bool
   zero ≟ zero = true
@@ -362,6 +361,17 @@ module Signature (arguments : Sym → List Ty) (result : Sym → Ty) where
           ext))
   match-sound* (p ◂ ps) (t ◂ ts) _ () ext | just _ | nothing
   match-sound* (p ◂ ps) (t ◂ ts) _ () ext | nothing | _
+
+  -- A linear match of a well-typed application, including a constructor
+  -- application, can reduce to the substituted right-hand side at the same
+  -- sort.
+  match-preserved : ∀ r → Legal r → ∀ {n} {Δ : Ctx n}
+    {candidate A ρ} {σ : Subst (size r) n} →
+    Linear (lhs r) → match (lhs r) candidate ≡ just ρ → Extends σ ρ →
+    Δ ⊢ candidate ∶ A → Δ ⊢ sub σ (rhs r) ∶ A
+  match-preserved r ok {candidate = candidate} {σ = σ} linear matched extends typed
+    with match-sound (lhs r) candidate linear matched extends
+  ... | refl = instance-preserved r ok σ typed
 
 ------------------------------------------------------------------------
 -- Each condition is needed

@@ -18,6 +18,22 @@ let () =
         ℕ = Nat\n" ^ relation ^ body)
       fragment
   in
+  it "should reduce a fully applied linear constructor head" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "data Bit : Set where\n\
+         \  old fresh : Bit\n\
+         \  wrap : Bit → Bit\n\
+          saved : Bit\n\
+          saved = old\n\
+          postulate\n\
+         \  update : old ≡ fresh\n\
+         \  unwrap : (x : Bit) → wrap x ≡ x\n\
+          {-# REWRITE update unwrap #-}\n\
+          same : (x : Bit) → wrap x ≡ x\n\
+          same x = refl\n\
+          stored : wrap saved ≡ fresh\n\
+          stored = refl\n"));
   it "should make a postulate compute by its rules" (fun () ->
       accepts ~options:rewriting
         (relation

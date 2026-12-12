@@ -402,9 +402,18 @@ type rewrite_rule = {
 (* The rules that reduction uses: [heads] is sorted, and [rules.(i)] holds
    the rules of [heads.(i)], newest first, which is the order Agda tries
    them in. *)
-type rewriting = { heads : int iarray; rules : rewrite_rule list iarray }
+type rewriting = {
+  heads : int iarray;
+  rules : rewrite_rule list iarray;
+  constructor_heads : bool;
+}
 
-let no_rewriting = { heads = Iarray.of_list []; rules = Iarray.of_list [] }
+let no_rewriting =
+  {
+    heads = Iarray.of_list [];
+    rules = Iarray.of_list [];
+    constructor_heads = false;
+  }
 
 (* [inversion] is the inversion depth at which the equation was postponed;
    a retry resumes there, as upstream's constraints keep their context. A
@@ -741,6 +750,13 @@ let activate_rewrite_rules st numbers =
     {
       heads = Iarray.init (Array.length heads) (Array.get heads);
       rules = Iarray.init (Array.length table) (Array.get table);
+      constructor_heads =
+        Array.exists
+          (fun id ->
+            match st.globals.(id).definition with
+            | Constructor _ -> true
+            | _ -> false)
+          heads;
     }
 
 (* The rules of a head, newest first. Without rules this is one load and
