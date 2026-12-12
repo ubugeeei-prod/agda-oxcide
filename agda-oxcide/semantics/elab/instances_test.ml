@@ -679,6 +679,22 @@ use {{d}} = Default.default (d {ℕ}) 0
 hiddenGoal : use ≡ 1
 hiddenGoal = refl
 |});
+  it "should preserve ambiguity under the hidden binders of a goal" (fun () ->
+      rejects
+        {|
+record C (A : Set) : Set where
+  field number : ℕ
+instance
+  a : {A : Set} → C A
+  a = record { number = 0 }
+  b : {A : Set} → C A
+  b = record { number = 1 }
+use : {{d : {A : Set} → C A}} → ℕ
+use {{d}} = C.number (d {ℕ})
+goal : ℕ
+goal = use
+|}
+        "Resolve instance argument");
   it "should refuse an instance goal that has no class head" (fun () ->
       rejects "f : {{n : ℕ → ℕ}} → ℕ\nf {{n}} = n 0\ng : ℕ\ng = f\n"
         "instance search needs a goal whose type is a datatype, record, \

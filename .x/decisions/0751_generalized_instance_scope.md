@@ -17,3 +17,12 @@ The native instances and generalization suites passed 63 and 21 cases
 respectively, plus the generalization differential test. See the
 [paired measurements](../bench/history/2026_12_12_generalized_instances/README.md).
 The compatibility of nested generalized record fields remains open.
+
+## Implicit goals
+
+Keep an ambiguous choice under a hidden binder unresolved, even when
+the caller consumes a concrete natural number. Under
+`--no-universe-polymorphism`, infer a fixed universe when a definition
+determines it and reject a polymorphic identity whose universe is open.
+Agda 2.8.0 agrees on these inputs. The extended native suites passed
+64 instance cases, 53 metavariable cases and the level differential test.
