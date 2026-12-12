@@ -560,6 +560,20 @@ let primitive e token name expected =
   | "primFloatToWord64Injective" -> injective Float_to_word_injective
   | "primMetaToNatInjective" -> injective Meta_to_nat_injective
   | "primQNameToWord64sInjective" -> injective Name_to_words_injective
+  | "primEraseEquality" ->
+      if Options.without_k e.options then
+        unsupported e token "primEraseEquality under --without-K";
+      let equality, refl = primitive_identity e token name in
+      let eq depth =
+        List.fold_left
+          (fun head index -> App (head, Var index))
+          (Def equality)
+          [ depth + 3; depth + 2; depth + 1; depth ]
+      in
+      validate
+        (quantify_item
+           (hidden "x" (Var 0) (hidden "y" (Var 1) (arrow (eq 0) (eq 1)))))
+        (Erase_equality refl)
   | "primStringUncons" ->
       let constructors, type_ = uncons_type () in
       operation (String_uncons constructors) type_
