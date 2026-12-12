@@ -102,6 +102,80 @@ w = refl
       rejects
         (product ^ "bad : ℕ × ℕ → ℕ\nbad p = a\n  where\n  a , b = p\n")
         "missing type signature for _,_");
+  let boxes =
+    {|
+record Box : Set where
+  constructor box
+  field value : ℕ
+Alias : Set
+Alias = Box
+record Wrap : Set where
+  constructor wrap
+  field .payload : Alias
+|}
+  in
+  it
+    "should reject a nested constructor on an irrelevant field before \
+     projecting it" (fun () ->
+      rejects
+        (boxes ^ "f : Wrap → ℕ\nf x = let wrap (box k) = x in 0\n")
+        "cannot match on an irrelevant argument";
+      rejects
+        (boxes ^ "f : ((wrap (box k)) : Wrap) → ℕ\nf x = 0\n")
+        "cannot match on an irrelevant argument";
+      rejects
+        (boxes
+       ^ "ignore : .ℕ → ℕ\n\
+          ignore n = 0\n\
+          f : Wrap → ℕ\n\
+          f x = ignore (let wrap (box k) = x in k)\n")
+        "cannot match on an irrelevant argument";
+      accepts
+        (boxes
+       ^ {|
+record Visible : Set where
+  constructor visible
+  field payload : Alias
+f : Visible → ℕ
+f x = let visible (box k) = x in k
+example : f (visible (box 3)) ≡ 3
+example = refl
+|}
+        ));
+  it "should preserve the relevance of names bound by let patterns" (fun () ->
+      accepts
+        (boxes
+       ^ {|
+ignore : .Box → ℕ
+ignore p = 0
+ok : Wrap → ℕ
+ok x = let wrap p = x in ignore p
+unused : Wrap → ℕ
+unused x = let wrap _ = x in 0
+|}
+        );
+      rejects
+        (boxes ^ "leak : Wrap → Box\nleak x = let wrap p = x in p\n")
+        "p is declared irrelevant");
+  it "should distinguish naming a proof from splitting an irrelevant proof"
+    (fun () ->
+      let options = "{-# OPTIONS --prop #-}\n" in
+      let declarations =
+        {|
+postulate P : Prop
+record Proof : Prop where
+  constructor proof
+  field witness : P
+record Wrap : Set where
+  constructor wrap
+  field .payload : Proof
+|}
+      in
+      accepts ~options
+        (declarations ^ "f : Wrap → Proof\nf x = let wrap p = x in p\n");
+      rejects ~options
+        (declarations ^ "f : Wrap → ℕ\nf x = let wrap (proof k) = x in 0\n")
+        "cannot match on an irrelevant argument");
   it
     "should ensure that a pattern binder may name the whole and stand in a \
      module telescope" (fun () ->

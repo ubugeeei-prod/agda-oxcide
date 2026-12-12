@@ -818,3 +818,14 @@ measure trailing instance resolution with an indexed family.
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)
 compare buffer growth with an exact output allocation across language server
 messages, nested containers, ASCII, UTF-8, escapes and control bytes.
+
+## Relevance in record binders
+
+For [decision 0776](../decisions/0776_irrelevant_record_binders.md), 21
+alternating fresh-process pairs of `agx check` on Darwin arm64 with OxCaml
+5.4.0+ox had median wall times of 15.613 ms at `4f507b7a` and 15.724 ms
+with the binder fix. The median paired difference was +0.017 ms. Each
+binary had one warmup. Both accepted exactly 1,547 definitions with
+byte-identical output. The module repeated 256 pairs of functions, one
+unpacking a relevant nested record and one passing a named irrelevant
+field to an irrelevant argument. Agda 2.8.0 accepted the same module.

@@ -51,6 +51,10 @@ and visit ~binder ~irrelevant_error e ctx pattern term type_ (variable @ local)
   | P_wild -> ()
   | P_var (name, token) -> variable token name binder term type_
   | P_con (ids, arguments, token) -> (
+      (* Eta justifies projecting a record's fields, but it does not grant
+         permission to split an irrelevant field, even for an unused name. *)
+      if binder.irrelevant then
+        fail e token "cannot match on an irrelevant argument";
       let entity = Some (plain_constructors ids) in
       match record_pattern_type e ctx token entity type_ with
       | VDef (data, spine) -> (
@@ -59,11 +63,8 @@ and visit ~binder ~irrelevant_error e ctx pattern term type_ (variable @ local)
             when List.mem info.constructors.(0) ids ->
               let constructor = info.constructors.(0) in
               warn_overloaded_constructor e token ids constructor;
-              let placed =
-                Patterns.align e token
-                  (Patterns.field_binders e constructor)
-                  arguments
-              in
+              let binders = Patterns.field_binders e constructor in
+              let placed = Patterns.align e token binders arguments in
               let value = eval e ctx term in
               let parameters =
                 take info.parameters (arguments_of_spine spine) @ [ value ]
@@ -97,7 +98,7 @@ and visit ~binder ~irrelevant_error e ctx pattern term type_ (variable @ local)
                     fields (field + 1) binders rest variable
                 | _ -> ()
               in
-              fields 0 (Patterns.field_binders e constructor) placed variable
+              fields 0 binders placed variable
           | _ ->
               fail e token
                 "a pattern binder needs the constructor of a record with eta")
@@ -117,6 +118,10 @@ let bind_pattern ?(lambda = false) e ctx tree term type_ =
     (fun token spelling (binder : binder) term type_ ->
       let define spelling =
         let id = add_function e ctx spelling (quote e ctx type_) in
+        (* A local name has the same relevance as its projection. As with
+           record projections, proofs in Prop remain usable as proofs. *)
+        if binder.irrelevant && not (proposition e ctx type_) then
+          Ids.replace e.session.irrelevant id ();
         let rec wrap count tree =
           if count = 0 then tree else wrap (count - 1) (Bind tree)
         in
