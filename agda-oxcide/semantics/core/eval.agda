@@ -4,6 +4,7 @@ module eval where
 
 open import Agda.Builtin.Nat using (zero; suc; _+_; _-_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Primitive using (Level; lsuc; _⊔_)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Char using (Char; primCharToNat)
@@ -2132,33 +2133,41 @@ module TransportSide (V : Set) where
 
 -- Casts along equal types, for the rules below.
 module TransportCasts where
-  back : {X Y : Set} → X ≡ Y → Y → X
+  back : ∀ {a} {X Y : Set a} → X ≡ Y → Y → X
   back refl y = y
 
-  cong₁ : {X : Set} (F : X → Set) {x y : X} → x ≡ y → F x ≡ F y
+  cong₁ : ∀ {a b} {X : Set a} (F : X → Set b) {x y : X} → x ≡ y → F x ≡ F y
   cong₁ F refl = refl
 
-  trans₁ : {X Y Z : Set} → X ≡ Y → Y ≡ Z → X ≡ Z
+  trans₁ : ∀ {a} {X Y Z : Set a} → X ≡ Y → Y ≡ Z → X ≡ Z
   trans₁ refl q = q
 
-  sym₁ : {X Y : Set} → X ≡ Y → Y ≡ X
+  sym₁ : ∀ {a} {X Y : Set a} → X ≡ Y → Y ≡ X
   sym₁ refl = refl
 
-  subst : {X : Set} (F : X → Set) {x y : X} → x ≡ y → F x → F y
+  subst : ∀ {a b} {X : Set a} (F : X → Set b) {x y : X} → x ≡ y → F x → F y
   subst F refl z = z
 
--- The function rule. `tr` is transport along a line of types over one
+-- The function rule. The domain and codomain have independent fixed
+-- levels. The backward filler uses trA and the result uses trB.
+-- Each operation transports along a line of types over one
 -- point of the context, where the face φ either holds or not. Its side
 -- condition asks the line to be constant where φ holds, and rule (1)
 -- returns the argument there, cast along that equality. A line is a
 -- family over the three positions of an interval variable; `_∨ₚ_` and
 -- `~ₚ_` are the Kleene operations on them.
 module TransportFunction
-  (tr : (A : FaceSystems.Position → Set) (φ : Bool) →
+  (a b : Level)
+  (trA : (A : FaceSystems.Position → Set a) (φ : Bool) →
     (φ ≡ true → ∀ q → A q ≡ A FaceSystems.at0) →
     A FaceSystems.at0 → A FaceSystems.at1)
-  (rule-one : ∀ A φ (h : φ ≡ true) c x →
-    tr A φ c x ≡ TransportCasts.back (c h FaceSystems.at1) x)
+  (rule-A : ∀ A φ (h : φ ≡ true) c x →
+    trA A φ c x ≡ TransportCasts.back (c h FaceSystems.at1) x)
+  (trB : (B : FaceSystems.Position → Set b) (φ : Bool) →
+    (φ ≡ true → ∀ q → B q ≡ B FaceSystems.at0) →
+    B FaceSystems.at0 → B FaceSystems.at1)
+  (rule-B : ∀ B φ (h : φ ≡ true) c y →
+    trB B φ c y ≡ TransportCasts.back (c h FaceSystems.at1) y)
   where
   open FaceSystems using (Position; at0; at1; inside; is1; or)
   open TransportCasts
@@ -2187,24 +2196,25 @@ module TransportFunction
   at0-∨ at1 = refl
   at0-∨ inside = refl
 
-  Side : (Position → Set) → Bool → Set₁
+  Side : ∀ {l} → (Position → Set l) → Bool → Set (lsuc l)
   Side A φ = φ ≡ true → ∀ q → A q ≡ A at0
 
   -- v i = transp (λ j → A (i ∨ ~ j)) (φ ∨ i) u. Its line runs from
   -- A (i ∨ i1) = A i1, the type of u, to A (i ∨ i0) = A i, and its side
   -- condition holds on φ ∨ i: on φ because A is constant there, and at
   -- i = i1 because the line is A i1 throughout.
-  inner : ∀ A φ → Side A φ → ∀ i → Side (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ)
+  inner : ∀ (A : Position → Set a) φ → Side A φ →
+    ∀ i → Side (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ)
   inner A φ c at1 h q = cong₁ A (at1-∨ (~ₚ q))
   inner A φ c at0 h q = trans₁ (c h (at0 ∨ₚ ~ₚ q)) (sym₁ (c h at1))
   inner A φ c inside h q = trans₁ (c h (inside ∨ₚ ~ₚ q)) (sym₁ (c h at1))
 
   v : ∀ A φ → Side A φ → A at1 → (i : Position) → A i
-  v A φ c u i = tr (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ) (inner A φ c i) u
+  v A φ c u i = trA (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ) (inner A φ c i) u
 
   -- At i1 the face holds and v is u, so the result lands in B i1 u.
   v-end : ∀ A φ c u → v A φ c u at1 ≡ u
-  v-end A φ c u = rule-one (λ j → A (at1 ∨ₚ ~ₚ j)) true refl (inner A φ c at1) u
+  v-end A φ c u = rule-A (λ j → A (at1 ∨ₚ ~ₚ j)) true refl (inner A φ c at1) u
 
   -- At i0 the face is φ and the line runs backwards along A, so v i0 is
   -- f's argument type.
@@ -2214,7 +2224,7 @@ module TransportFunction
   v-start-line : ∀ j → at0 ∨ₚ ~ₚ j ≡ ~ₚ j
   v-start-line j = at0-∨ (~ₚ j)
 
-  Pi : (A : Position → Set) → ((q : Position) → A q → Set) → Position → Set
+  Pi : (A : Position → Set a) → ((q : Position) → A q → Set b) → Position → Set (a ⊔ b)
   Pi A B q = (x : A q) → B q x
 
   -- transp (λ i → (x : A i) → B i x) φ f u
@@ -2225,10 +2235,10 @@ module TransportFunction
     (∀ u → Side (λ i → B i (v A φ c u i)) φ) → Pi A B at0 → Pi A B at1
   pi-rule A B φ c outer f u =
     subst (B at1) (v-end A φ c u)
-      (tr (λ i → B i (v A φ c u i)) φ (outer u) (f (v A φ c u at0)))
+      (trB (λ i → B i (v A φ c u i)) φ (outer u) (f (v A φ c u at0)))
 
   -- Off φ the outer side condition is empty.
-  off-face : ∀ (L : Position → Set) → Side L false
+  off-face : ∀ {l} (L : Position → Set l) → Side L false
   off-face L ()
 
   -- On φ the implementation's side condition is a judgmental equality, so
@@ -2236,36 +2246,39 @@ module TransportFunction
   -- outer line is constant, and the function rule returns f: rule (3)
   -- agrees with rule (1) on the function type, so substituting i1 for φ
   -- after rule (3) fired gives what rule (1) gives.
-  constant-side : ∀ T → Side (λ _ → T) true
+  constant-side : ∀ {l} (T : Set l) → Side (λ _ → T) true
   constant-side T h q = refl
 
   v-constant : ∀ T u i → v (λ _ → T) true (constant-side T) u i ≡ u
-  v-constant T u at0 = rule-one (λ _ → T) true refl _ u
-  v-constant T u at1 = rule-one (λ _ → T) true refl _ u
-  v-constant T u inside = rule-one (λ _ → T) true refl _ u
+  v-constant T u at0 = rule-A (λ _ → T) true refl _ u
+  v-constant T u at1 = rule-A (λ _ → T) true refl _ u
+  v-constant T u inside = rule-A (λ _ → T) true refl _ u
 
-  cong : {X Y : Set} (g : X → Y) {x y : X} → x ≡ y → g x ≡ g y
+  cong : ∀ {l m} {X : Set l} {Y : Set m} (g : X → Y) {x y : X} → x ≡ y → g x ≡ g y
   cong g refl = refl
 
-  trans : {X : Set} {x y z : X} → x ≡ y → y ≡ z → x ≡ z
+  trans : ∀ {l} {X : Set l} {x y z : X} → x ≡ y → y ≡ z → x ≡ z
   trans refl q = q
 
-  outer-constant : ∀ T (S : T → Set) u →
+  reverse : ∀ {l} {X : Set l} {x y : X} → x ≡ y → y ≡ x
+  reverse refl = refl
+
+  outer-constant : ∀ (T : Set a) (S : T → Set b) u →
     Side (λ i → S (v (λ _ → T) true (constant-side T) u i)) true
   outer-constant T S u h q =
-    cong₁ S (trans (v-constant T u q) (sym (v-constant T u at0)))
+    cong₁ S (trans (v-constant T u q) (reverse (v-constant T u at0)))
 
-  cast-back : ∀ {T} (S : T → Set) {x y u : T} (f : (t : T) → S t)
+  cast-back : ∀ {T : Set a} (S : T → Set b) {x y u : T} (f : (t : T) → S t)
     (e0 : x ≡ u) (e1 : y ≡ u) →
-    subst S e1 (back (cong₁ S (trans e1 (sym e0))) (f x)) ≡ f u
+    subst S e1 (back (cong₁ S (trans e1 (reverse e0))) (f x)) ≡ f u
   cast-back S f refl refl = refl
 
-  pi-on-face : ∀ T (S : T → Set) (f : (x : T) → S x) u →
+  pi-on-face : ∀ (T : Set a) (S : T → Set b) (f : (x : T) → S x) u →
     pi-rule (λ _ → T) (λ _ → S) true (constant-side T) (outer-constant T S) f u ≡ f u
   pi-on-face T S f u =
     trans
       (cong (subst S (v-end (λ _ → T) true (constant-side T) u))
-        (rule-one (λ i → S (v (λ _ → T) true (constant-side T) u i)) true refl
+        (rule-B (λ i → S (v (λ _ → T) true (constant-side T) u i)) true refl
           (outer-constant T S u) (f (v (λ _ → T) true (constant-side T) u at0))))
       (cast-back S f (v-constant T u at0) (v-end (λ _ → T) true (constant-side T) u))
 
@@ -2273,15 +2286,23 @@ module TransportFunction
   -- them: on a constant line with a constant codomain, the function rule
   -- returns f whatever φ is. agx does not apply rule (2) to function
   -- types directly; this shows that doing so would agree with rule (3).
-  subst-constant : ∀ {X : Set} (Y : Set) {x y : X} (e : x ≡ y) (z : Y) →
+  subst-constant : ∀ {X : Set a} (Y : Set b) {x y : X} (e : x ≡ y) (z : Y) →
     subst (λ _ → Y) e z ≡ z
   subst-constant Y refl z = refl
 
+  -- For an arrow the final cast disappears even when both lines vary.
+  -- The backward domain filler and forward codomain transport remain.
+  pi-arrow : ∀ (A : Position → Set a) (B : Position → Set b) φ
+    (c : Side A φ) (d : Side B φ) (f : A at0 → B at0) u →
+    pi-rule A (λ i _ → B i) φ c (λ _ → d) f u ≡
+    trB B φ d (f (v A φ c u at0))
+  pi-arrow A B φ c d f u = subst-constant (B at1) (v-end A φ c u) _
+
   pi-constant : ∀ T S φ (cT : Side (λ _ → T) φ) (cS : Side (λ _ → S) φ) →
-    (∀ ψ c x → tr (λ _ → T) ψ c x ≡ x) → (∀ c y → tr (λ _ → S) φ c y ≡ y) →
+    (∀ ψ c x → trA (λ _ → T) ψ c x ≡ x) → (∀ c y → trB (λ _ → S) φ c y ≡ y) →
     ∀ f u → pi-rule (λ _ → T) (λ _ _ → S) φ cT (λ _ → cS) f u ≡ f u
   pi-constant T S φ cT cS two-T two-S f u =
-    trans (subst-constant S (v-end (λ _ → T) φ cT u) _)
+    trans (pi-arrow (λ _ → T) (λ _ → S) φ cT cS f u)
       (trans (two-S cS (f (v (λ _ → T) φ cT u at0)))
         (cong f (two-T φ (inner (λ _ → T) φ cT at0) u)))
 
