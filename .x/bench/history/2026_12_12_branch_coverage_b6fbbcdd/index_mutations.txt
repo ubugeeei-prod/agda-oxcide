@@ -1,0 +1,82 @@
+agda-oxcide/semantics/elab/indices.ml: 255 sites, 0 left out, 255 mutants: 174 killed, 0 timed out, 81 survived
+  agda-oxcide/semantics/elab/indices.ml:11:4  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:11:4  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:11:13  0 -> 1
+  agda-oxcide/semantics/elab/indices.ml:11:18  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:17:11  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:24:25  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:40:11  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:41:8  call skipped
+  agda-oxcide/semantics/elab/indices.ml:48:8  call skipped
+  agda-oxcide/semantics/elab/indices.ml:51:32  < -> <=
+  agda-oxcide/semantics/elab/indices.ml:80:4  call skipped
+  agda-oxcide/semantics/elab/indices.ml:98:5  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:111:15  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:111:15  < -> <=
+  agda-oxcide/semantics/elab/indices.ml:115:18  call skipped
+  agda-oxcide/semantics/elab/indices.ml:116:37  condition negated
+  agda-oxcide/semantics/elab/indices.ml:116:37  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:117:32  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:185:19  < -> <=
+  agda-oxcide/semantics/elab/indices.ml:193:20  call skipped
+  agda-oxcide/semantics/elab/indices.ml:204:22  call skipped
+  agda-oxcide/semantics/elab/indices.ml:211:44  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:238:44  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:238:44  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:238:61  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:239:13  condition negated
+  agda-oxcide/semantics/elab/indices.ml:239:13  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:244:13  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:244:23  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:245:13  condition negated
+  agda-oxcide/semantics/elab/indices.ml:245:13  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:288:34  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:289:17  condition negated
+  agda-oxcide/semantics/elab/indices.ml:289:17  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:289:26  0 -> 1
+  agda-oxcide/semantics/elab/indices.ml:313:19  false flipped
+  agda-oxcide/semantics/elab/indices.ml:359:37  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:364:9  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:364:73  false flipped
+  agda-oxcide/semantics/elab/indices.ml:376:18  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:378:21  false flipped
+  agda-oxcide/semantics/elab/indices.ml:381:9  false flipped
+  agda-oxcide/semantics/elab/indices.ml:389:6  call skipped
+  agda-oxcide/semantics/elab/indices.ml:393:10  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:403:44  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:403:44  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:403:57  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:404:13  condition negated
+  agda-oxcide/semantics/elab/indices.ml:404:13  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:406:38  >= -> >
+  agda-oxcide/semantics/elab/indices.ml:407:49  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:411:17  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:411:17  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:411:50  = -> <>
+  agda-oxcide/semantics/elab/indices.ml:426:21  64 -> 65
+  agda-oxcide/semantics/elab/indices.ml:433:33  < -> <=
+  agda-oxcide/semantics/elab/indices.ml:448:11  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:451:10  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:451:10  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:451:24  - -> +
+  agda-oxcide/semantics/elab/indices.ml:452:13  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:478:13  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:484:14  right operand of || dropped
+  agda-oxcide/semantics/elab/indices.ml:500:8  call skipped
+  agda-oxcide/semantics/elab/indices.ml:526:12  call skipped
+  agda-oxcide/semantics/elab/indices.ml:528:12  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:556:13  + -> -
+  agda-oxcide/semantics/elab/indices.ml:556:22  1 -> 2
+  agda-oxcide/semantics/elab/indices.ml:558:11  false flipped
+  agda-oxcide/semantics/elab/indices.ml:560:7  0 -> 1
+  agda-oxcide/semantics/elab/indices.ml:577:12  > -> >=
+  agda-oxcide/semantics/elab/indices.ml:657:9  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:658:12  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:659:12  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:660:12  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:660:36  - -> +
+  agda-oxcide/semantics/elab/indices.ml:673:37  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:673:60  < -> <=
+  agda-oxcide/semantics/elab/indices.ml:675:21  false flipped
+  agda-oxcide/semantics/elab/indices.ml:677:19  right operand of && dropped
+  agda-oxcide/semantics/elab/indices.ml:692:35  1 -> 2

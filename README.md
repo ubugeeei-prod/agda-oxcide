@@ -64,29 +64,31 @@ There are 94 unsupported cases, 1 exhausted, 2 other mismatches,
 The 147 incomplete checks include 66 timeouts and 81 out-of-range literals.
 All 18 previously accepted modules that timed out passed a
 [separate retry without the deadline](.x/bench/history/2026_12_12_fixture_reruns/README.md).
+The [standard library and Cubical reruns](.x/bench/history/2026_12_12_fixture_reruns/README.md)
+at `931f3514` and `b6fbbcdd` retained all 2,278 verdicts.
 
 [Run conditions and changes since `fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
 · [Remaining failures](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
 
 ### Native test coverage
 
-The [instrumented test run at `931f3514`](.x/bench/history/2026_12_12_branch_coverage_931f3514/README.md)
+The [instrumented test run at `b6fbbcdd`](.x/bench/history/2026_12_12_branch_coverage_b6fbbcdd/README.md)
 covered 113 implementations with zero skipped instrumentation points.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
 | Lines | 34,991 / 36,262 | 96.49% |
-| Branch outcomes | 17,437 / 19,158 | 91.02% |
+| Branch outcomes | 17,436 / 19,158 | 91.01% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48959878355)
-ran 4,130 named tests. All 135 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48960295101)
+ran 4,131 named tests. All 135 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [index splitting suite](.x/bench/history/2026_12_12_branch_coverage_931f3514/README.md#index-splitting)
-detected **172 of 255 mutations (67.45%)** at `931f3514`. There were 83
-survivors, no exclusions and no timeouts. On an earlier, fixed implementation,
-[additional tests](.x/decisions/0752_index_mutation_controls.md) increased
-detection from 149 to 159 of the same 236 mutations.
+The [index splitting suite](.x/bench/history/2026_12_12_branch_coverage_b6fbbcdd/README.md#index-splitting)
+detected **174 of 255 mutations (68.24%)** at `b6fbbcdd`. A new
+[field order test](.x/decisions/0759_irrelevant_field_positions.md) caught two
+more mutations on the same implementation. There were 81 survivors,
+no exclusions and no timeouts.
 
 ### Performance
 

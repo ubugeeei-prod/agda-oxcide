@@ -52,23 +52,23 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-The 2026-12-12 rerun through `26131a7d` checked 1,084 of the 1,187 modules under
+The 2026-12-12 rerun through `931f3514` checked 1,084 of the 1,187 modules under
 `src` of the pinned standard library. The remaining 103 checks returned
 ordinary diagnostics. The table groups roots by their first diagnostic,
 including diagnostics from imports.
-[Raw outcomes](../.x/bench/history/2026_12_12_fixture_reruns/standard_library/standard_library.json)
+[Raw outcomes](../.x/bench/history/2026_12_12_fixture_reruns/standard_library_931f3514/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 21 | unsupported `NON_TERMINATING` pragma | `IO.Base:87` |
 | 6 | a pattern scrutinee's datatype is unresolved | `Text.Regex.Properties:69` |
 | 5 | conversion fails at a hidden function argument | `Data.List.Relation.Binary.Subset.Setoid.Properties:83` |
-| 5 | a reflexive index equation cannot be eliminated without K | `Data.Rational.Properties:93` |
+| 5 | implicit evidence remains unsolved at `uncurry mkℚ-cong` | `Data.Rational.Properties:99` |
 | 5 | an index equation blocks the `refl` constructor | `Data.Vec.Relation.Unary.AllPairs.Properties:88` |
 
 Each root can expose further diagnostics after its first failure is fixed.
 
-The [Cubical rerun at `28b77d01`](../.x/bench/history/2026_12_12_fixture_reruns/README.md)
+The [Cubical rerun at `b6fbbcdd`](../.x/bench/history/2026_12_12_fixture_reruns/README.md)
 accepted 105 of 1,091 modules. Of the 986 rejections, 690 stopped in
 `Equiv.Properties` at a [disagreement between Agda's ordinary and internal
 checks](../.x/decisions/0705_square_endpoint_oracle.md). Category.Base,
