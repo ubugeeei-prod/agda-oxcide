@@ -114,6 +114,13 @@ module Hir = struct
 
   let first_definition = Core.erased + 1
   let core result = Elab.core result.session
+
+  let rewrites_boolean result ~false_ ~true_ =
+    let state = core result in
+    state.rewriting.constructor_heads
+    && (Core.rewrite_rules_for state false_ <> []
+       || Core.rewrite_rules_for state true_ <> [])
+
   let global_count result = Core.global_count (core result)
   let global_name result id = (Core.global (core result) id).name
 

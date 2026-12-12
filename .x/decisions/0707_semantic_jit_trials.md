@@ -15,6 +15,13 @@ the specialized result across tails. Other shapes report the existing lowering
 error. This experiment covers a fragment of the specialization described in
 *Demand-driven checking and JIT language specification v0.1*, sections 13–14.
 
+Check for active rewrite rules on the two builtin Boolean constructors before
+using their ordinal as a stable scalar. A rule such as `false ≡ true` can
+make `choose false` reduce to the natural in the true arm. The CLI regression
+proves the reference reduction by `refl` and requires both runtime backends
+to decline this layout before publishing output. The checker keeps its
+reference reduction when a constructor can rewrite.
+
 A preparation session belongs to one checked revision and retains at most
 sixteen programs. The declaration and specialized head identify a slot hit.
 An outstanding handle can outlive eviction or a source edit. Its environment

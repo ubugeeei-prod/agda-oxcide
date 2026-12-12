@@ -78,6 +78,53 @@ let () =
       equal_string ~expected:"false\n" (run source "true" 0).stdout;
       equal_string ~expected:""
         (run (body ^ "main true = 42\n") "false" 1).stdout);
+  it "should withhold scalar output when Boolean constructors can rewrite"
+    (fun () ->
+      let header =
+        {|{-# OPTIONS --rewriting #-}
+module test where
+open import Agda.Builtin.Bool
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Equality
+{-# BUILTIN REWRITE _≡_ #-}
+f : Bool → Bool
+f false = false
+f true = true
+choose : Bool → Nat
+choose false = 0
+choose true = 7
+F : Bool → Set
+F false = Bool
+F true = Nat
+|}
+      in
+      let rules =
+        {|postulate
+  flip : false ≡ true
+{-# REWRITE flip #-}
+kernel-result : choose false ≡ 7
+kernel-result = refl
+type-result : F false
+type-result = 7
+|}
+      in
+      let refuse main command =
+        let input = header ^ main ^ rules in
+        List.iter
+          (fun mode ->
+            ignore
+              (run_with_exit ~input 0 [ "check"; "--eval-mode"; mode; "-" ]))
+          [ "reference"; "cached"; "native" ];
+        let result = run_with_exit ~input 1 (command @ [ "-" ]) in
+        equal_string ~expected:"" result.stdout;
+        containing result.stderr
+          "Boolean constructors have active rewrite rules"
+      in
+      let closed = "main : Bool\nmain = f false\n" in
+      refuse closed [ "run" ];
+      refuse closed [ "build"; "object" ];
+      refuse "main : Bool → Nat\nmain false = 0\nmain true = 7\n"
+        [ "run"; "--arg"; "false" ]);
   it "should run a checked successor-indexed vector projection" (fun () ->
       let input =
         {|module test where

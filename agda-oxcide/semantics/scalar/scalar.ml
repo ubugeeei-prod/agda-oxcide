@@ -77,6 +77,8 @@ let boolean_layout checked datatype =
       | [| false_; true_ |]
         when constructor false_ 0 "Agda.Builtin.Bool.false"
              && constructor true_ 1 "Agda.Builtin.Bool.true" ->
+          if Check.Hir.rewrites_boolean checked ~false_ ~true_ then
+            unsupported "Boolean constructors have active rewrite rules";
           { datatype; false_; true_ }
       | _ -> unsupported "Boolean constructor representation")
   | _ -> unsupported "entry must return the checked builtin Boolean type"

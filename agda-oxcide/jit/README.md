@@ -3,7 +3,9 @@
 `agx run FILE` checks the module and returns its closed builtin Bool or Nat
 `main` directly. The shared scalar traversal checks both arms, enforces the
 256-visit limit and rejects an out-of-range natural intermediate before
-returning a value. A closed result needs no executable mapping.
+returning a value. Both backends decline Boolean lowering if an active
+rewrite rule can change a builtin Boolean constructor. A closed result needs
+no executable mapping.
 
 `agx run --arg true FILE` supplies an explicit Boolean to a unary `main`.
 The command specializes at that known input. A caller with an unknown Boolean

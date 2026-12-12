@@ -148,6 +148,10 @@ module Hir : sig
   val global_count : t -> int
   val global_name : t -> int -> string
 
+  val rewrites_boolean : t -> false_:int -> true_:int -> bool
+  (** Whether either constructor has an active rewrite rule in the checked
+      environment. *)
+
   val definition : t -> int -> Core.term * Core.definition @ shared
   (** Inspect the read-only checked arena in declaration order. *)
 
