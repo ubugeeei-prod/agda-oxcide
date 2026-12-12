@@ -14,6 +14,9 @@ let () =
         "No instance of type";
       rejects ~options
         (class_ ^ "instance\n  @0 c : C\n  c = record { val = 0 }\n")
+        "an erased instance";
+      rejects ~options
+        (class_ ^ "instance\n  postulate @0 c : C\ng : ℕ\ng = val\n")
         "an erased instance");
   it "should search for a trailing erased instance in compile-time mode"
     (fun () ->
@@ -666,6 +669,83 @@ postulate
       done;
       equal_int ~expected:1_901_462 !cases;
       equal_int ~expected:9_495_170 !ticks);
+  it
+    "should open modules inside instance blocks without registering their names"
+    (fun () ->
+      let source =
+        {|
+record Box : Set where
+  field value : ℕ
+read : ⦃ Box ⦄ → ℕ
+read ⦃ box ⦄ = Box.value box
+|}
+      in
+      accepts
+        (source
+       ^ {|
+instance
+  open Box renaming (value to v)
+  one : Box
+  one .v = 1
+proof : read ≡ 1
+proof = refl
+outside : v one ≡ 1
+outside = refl
+|}
+        );
+      let local =
+        source
+        ^ {|
+local : ℕ
+local =
+  let instance
+        open Box
+        b : Box
+        b = record { value = 2 }
+  in read
+proof : local ≡ 2
+proof = refl
+|}
+      in
+      accepts local;
+      rejects (local ^ "leak : ℕ\nleak = read\n") "No instance of type Box";
+      rejects
+        (source
+       ^ {|
+module M where
+  one : Box
+  one = record { value = 1 }
+instance
+  open M
+  b : Bool
+  b = true
+bad : ℕ
+bad = read
+|}
+        )
+        "No instance of type Box";
+      rejects
+        (source ^ "instance\n  open Missing\n  one : Box\n  one .value = 1\n")
+        "no module Missing in scope");
+  it "should check instance postulates in source order" (fun () ->
+      let source =
+        {|
+record Box : Set where
+  field value : ℕ
+read : ⦃ Box ⦄ → ℕ
+read ⦃ box ⦄ = Box.value box
+module M where
+  C : Set
+  C = Box
+instance
+|}
+      in
+      accepts (source ^ "  open M\n  postulate one : C\ngood : ℕ\ngood = read\n");
+      rejects (source ^ "  postulate one : C\n  open M\n") "not in scope: C";
+      rejects
+        (source
+       ^ "  offered : Box\n  offered = later\n  postulate later : Box\n")
+        "not in scope: later");
   it "should name the forms of an instance block that are not supported"
     (fun () ->
       (* Pinned Agda accepts an anonymous instance with a signature, as

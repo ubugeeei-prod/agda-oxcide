@@ -8,6 +8,7 @@
  (libraries agx-exec agx-snap agx-test unix)
  (deps
   manifest.json
+  .snap/agda2hs_law_applicative.snap
   (glob_files .snap/cubical_*.snap)
   (source_tree owned)
   (glob_files_rec ../../agda-oxide/*.agda)

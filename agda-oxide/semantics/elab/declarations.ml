@@ -264,8 +264,9 @@ let interleave e (inner : Parse.declaration list) =
 
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
-let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
-    (list : Parse.declaration list) (on_anonymous @ local) =
+let rec declarations_hiding ?(keyword = false) ?(postulate_mode = `Ordinary)
+    ?before_final_clauses e ctx (list : Parse.declaration list)
+    (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
   (* A keyword block shares the POLARITY pragmas of the block around it,
@@ -358,7 +359,7 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
         let before_final_clauses =
           if rest = [] then before_final_clauses else None
         in
-        declare_one ?before_final_clauses e !ctx declaration;
+        declare_one ~postulate_mode ?before_final_clauses e !ctx declaration;
         step declaration.token;
         loop rest on_anonymous
   in
@@ -379,7 +380,8 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
 and declarations e ctx list =
   fst (declarations_hiding e ctx list ignore_anonymous)
 
-and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
+and declare_one ?(postulate_mode = `Ordinary) ?before_final_clauses e ctx
+    (declaration : Parse.declaration) =
   let token = declaration.token in
   match declaration.decl with
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
@@ -417,7 +419,7 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
       match kind with
       | Parse.Postulate ->
           forbid_postulates e token;
-          postulates e ctx ~instance:false inner
+          postulates e ctx postulate_mode inner
       | Parse.Primitive ->
           if ctx.level <> 0 then
             unsupported e token
@@ -855,15 +857,19 @@ and forbid_postulates e token =
 
 (* The signatures of a postulate block. Postulated instances, named or not,
    are registered as they are declared; a pragma may follow them. *)
-and postulates e ctx ~instance (inner : Parse.declaration list) =
+and postulates e ctx mode (inner : Parse.declaration list) =
   List.iter
     (fun (inner : Parse.declaration) ->
       match inner.decl with
       | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ } ->
           refuse_tactic e tactic;
-          let declared =
-            if instance then Instances.register ~prefix:ctx.level e inner.token
-            else ignore
+          let declared id =
+            match mode with
+            | `Ordinary -> ()
+            | `Instance | `Instance_block ->
+                if mode = `Instance_block then
+                  e.instance_declared <- id :: e.instance_declared;
+                Instances.register ~prefix:ctx.level e inner.token id
           in
           List.iter
             (fun name ->
@@ -871,11 +877,13 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
                 ~declared e ctx ~postulate:true name type_)
             names
       | Parse.Block (Parse.Instance_block, children) ->
-          postulates e ctx ~instance:true children
+          postulates e ctx
+            (if mode = `Ordinary then `Instance else mode)
+            children
       | Parse.Block (Parse.Private, children) ->
           let private_ = e.private_ in
           e.private_ <- true;
-          postulates e ctx ~instance children;
+          postulates e ctx mode children;
           e.private_ <- private_
       | Parse.Pragma -> (
           match Declaration_warnings.pragma_words e inner.token with
@@ -914,7 +922,7 @@ and instances e ctx token (inner : Parse.declaration list) =
   List.iter
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
-      | Parse.Signature _ | Parse.Clause _ -> ()
+      | Parse.Signature _ | Parse.Clause _ | Parse.Open _ -> ()
       | Parse.Block (Parse.Postulate, _) -> ()
       (* An overlap pragma may follow the instance it marks, as in Agda's
          Overlap1. *)
@@ -923,22 +931,6 @@ and instances e ctx token (inner : Parse.declaration list) =
           unsupported e declaration.token
             "this declaration in an instance block")
     inner;
-  let postulated, inner =
-    List.partition
-      (fun (declaration : Parse.declaration) ->
-        match declaration.decl with
-        | Parse.Block (Parse.Postulate, _) -> true
-        | _ -> false)
-      inner
-  in
-  List.iter
-    (fun (declaration : Parse.declaration) ->
-      match declaration.decl with
-      | Parse.Block (Parse.Postulate, children) ->
-          forbid_postulates e declaration.token;
-          postulates e ctx ~instance:true children
-      | _ -> ())
-    postulated;
   let pending = e.pending and defined = e.defined in
   e.defined <- [];
   let block = e.instance_block and declared = e.instance_declared in
@@ -947,7 +939,10 @@ and instances e ctx token (inner : Parse.declaration list) =
     Fun.protect
       ~finally:(fun () -> e.instance_block <- block)
       (fun () ->
-        declarations_hiding e ctx inner (fun token id ->
+        (* A preceding open can supply names to a postulate, and its
+           name must remain out of scope for earlier clauses. *)
+        declarations_hiding ~postulate_mode:`Instance_block e ctx inner
+          (fun token id ->
             if local then
               Instances.register_scoped e ctx token None id ctx.level
             else if not (List.mem id e.instance_declared) then
@@ -975,7 +970,8 @@ and instances e ctx token (inner : Parse.declaration list) =
             _;
           }
         when local ->
-          Instances.register_scoped e ctx token (Some name) id prefix
+          if not (List.mem id e.instance_declared) then
+            Instances.register_scoped e ctx token (Some name) id prefix
       | Some
           {
             entity = Global { id; prefix; parameters = 0; reexported = false };

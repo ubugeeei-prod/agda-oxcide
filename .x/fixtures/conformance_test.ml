@@ -38,21 +38,22 @@ let cases =
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Monoid.agda",
       haskell,
       Check (Ok 118) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda",
+      haskell,
+      Check (Ok 80) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       haskell,
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda:45:3: \
-            typing: unsupported: this declaration in an instance block\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Enum.agda:60:5: \
+            typing: this declaration cannot stand before the last field of a \
+            record\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
       haskell,
       Check (Ok 30) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       haskell,
-      Check
-        (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda:45:3: \
-            typing: unsupported: this declaration in an instance block\n") );
+      Rejected_snapshot "agda2hs_law_applicative" );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";

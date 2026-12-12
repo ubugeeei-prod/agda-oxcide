@@ -818,6 +818,11 @@ measure trailing instance resolution with an indexed family.
 [Paired CLI checks](history/2026_12_12_record_module_arguments/README.md)
 measure record construction from a module applied to a copattern lambda.
 
+## Instance block opens
+
+[Paired CLI checks](history/2026_12_12_instance_block_opens/README.md)
+measure registration of both postulates and definitions in source order.
+
 ## JSON rendering
 
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)
