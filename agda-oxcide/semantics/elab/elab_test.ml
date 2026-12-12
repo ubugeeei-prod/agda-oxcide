@@ -167,7 +167,6 @@ let () =
       rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
         "incomplete pattern matching";
       rejects "f : ℕ → ℕ\nf ()\n" "not absurd";
-      rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
       rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side";
       rejects "f : ℕ → ℕ\nf n m = n\n" "too many arguments";
       rejects "f : ℕ → ℕ → ℕ\nf n n = n\n" "repeated pattern variable";

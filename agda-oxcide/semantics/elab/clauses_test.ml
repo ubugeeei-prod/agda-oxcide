@@ -637,9 +637,11 @@ f _ () fzero
 f _ () (fsuc _)
 |}
         ));
-  it "should ensure that clauses that cannot be reached are rejected" (fun () ->
-      rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
-      rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n" "unreachable";
+  it "should check the bodies of unreachable clauses" (fun () ->
+      accepts "f : ℕ → ℕ\nf n = n\nf zero = 1\n";
+      accepts "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n";
+      rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = false\n"
+        "Bool !=< Nat";
       rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side");
   it "should ensure that later clauses fill the remaining cases" (fun () ->
       accepts
@@ -1568,8 +1570,8 @@ let () =
         (fun i (name, body) ->
           match (verdict name body, agda.[i]) with
           | (actual, _), expected when actual = expected -> ()
-          (* agx rejects a clause that no case reaches, where Agda only
-             warns (decision 0064). *)
+          (* Some clauses still have no independent checkable body
+             (decision 0651). *)
           | ('R', message), 'A' when Test.contains message "unreachable" ->
               incr unreachable
           (* Agda splits the equation's left side first and reports the
@@ -1586,7 +1588,7 @@ let () =
       | [] -> ()
       | first :: _ as all ->
           Test.failf "%d cases disagree; the first:\n%s" (List.length all) first);
-      Test.equal_int ~expected:52 !unreachable);
+      Test.equal_int ~expected:16 !unreachable);
   match Sys.getenv_opt "AGX_COVERAGE_DUMP" with
   | Some directory ->
       it "should dump the generated cases" (fun () ->

@@ -112,6 +112,42 @@ let compile_with_mode ?postpone e mode problem =
     (fun () -> Clauses.compile ?postpone e problem)
     ~finally:(fun () -> e.clause_mode <- outer)
 
+(* A clause excluded by coverage still has to type check under its own
+   patterns. Check it independently and keep the original decision tree. *)
+let check_unreachable_clauses ~postpone e (p : problem) =
+  let checked =
+    List.filter_map
+      (fun (row : row) ->
+        let node = row.rhs.node in
+        if
+          node.used || node.body = None || node.children <> []
+          || node.where_ <> None || node.withs <> [] || node.rewrites <> []
+          || node.using_ <> []
+        then None
+        else
+          let isolated = copy_clause node in
+          let isolated_row =
+            { row with rhs = { row.rhs with node = isolated } }
+          in
+          ignore
+            (compile_with_mode ~postpone e (Partial p.owner)
+               { p with rows = [ isolated_row ] });
+          if isolated.used then
+            let token =
+              match row.rest with
+              | pattern :: _ when node.token = p.owner_token -> pattern.origin
+              | _ -> node.token
+            in
+            Some (node, token)
+          else None)
+      p.rows
+  in
+  List.iter
+    (fun (node, token) ->
+      warn e token UnreachableClauses "Unreachable clause";
+      node.used <- true)
+    checked
+
 (* A later rewrite can capture a variable that the decision tree already
    specialized for an earlier clause. Check the source clause in the
    context of its own patterns and invoke it from the selected branches. *)
@@ -268,10 +304,14 @@ let rec define_function ?(trailing = As_written) ?written_in e ctx id token
   in
   let compile_here () =
     Clauses.check_absurd_clauses e p;
-    match clause_helpers e p global with
-    | [] -> Clauses.compile ~postpone e p
-    | helpers ->
-        compile_with_mode ~postpone e (Uses_clause_functions (id, helpers)) p
+    let tree =
+      match clause_helpers e p global with
+      | [] -> Clauses.compile ~postpone e p
+      | helpers ->
+          compile_with_mode ~postpone e (Uses_clause_functions (id, helpers)) p
+    in
+    check_unreachable_clauses ~postpone e p;
+    tree
   in
   let compile () =
     match written_in with

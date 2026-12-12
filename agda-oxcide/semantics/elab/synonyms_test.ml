@@ -177,8 +177,15 @@ e = refl
          law = refl\n";
       (* A synonym is one from its declaration on; before it the name is a
      variable, which matches everything. *)
-      rejects "f : ℕ → ℕ\nf two = 1\nf _ = 0\npattern two = suc (suc zero)\n"
-        "unreachable");
+      accepts
+        {|f : ℕ → ℕ
+f two = 1
+f _ = 0
+pattern two = suc (suc zero)
+
+before : f 0 ≡ 1
+before = refl
+|});
   it "should ensure that a synonym means what it meant where it was declared"
     (fun () ->
       let lib =

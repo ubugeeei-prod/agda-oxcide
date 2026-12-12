@@ -155,6 +155,7 @@ PropTests.agda
 SplitPropRecord.agda
 
 # Patterns, rewriting, and inference
+Issue6325.agda
 MagicWith.agda
 PostponedUnification.agda
 ProjectingRecordMeta.agda
@@ -179,6 +180,9 @@ Issue586.agda
 SafeFlagSafePragmas.agda
 
 # Warnings on accepted modules
+Issue2243.agda		UnreachableClauses@9:1
+Issue3972.agda		UnreachableClauses@24:3
+Unreachable.agda		UnreachableClauses@21:1
 Issue3734.agda		UserWarning@19:5,UserWarning@24:5,UserWarning@28:3,UserWarning@29:5,UserWarning@40:5,UserWarning@44:3,UserWarning@45:5,UserWarning@60:6,UserWarning@63:4,UserWarning@68:7,UserWarning@71:5,UserWarning@82:9,UserWarning@85:9
 Issue1076.agda		UselessPragma@3:1
 Issue3108.agda		HiddenGeneralize@3:11

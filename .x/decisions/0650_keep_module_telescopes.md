@@ -32,3 +32,5 @@ clause that the checker has yet to check.
 [Parameterized modules in the Agda manual](https://agda.readthedocs.io/en/v2.8.0/language/module-system.html#parameterised-modules)
 
 [Module application and standard-library measurements](../bench/history/2026_12_12_module_telescopes/README.md)
+
+[Follow-up decision for the unreachable clauses in Issue6325](0651_check_unreachable_clause_bodies.md)
