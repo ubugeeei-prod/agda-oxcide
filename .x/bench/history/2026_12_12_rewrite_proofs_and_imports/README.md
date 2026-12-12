@@ -199,3 +199,16 @@ left none incomplete. The base modules for FreeGroupoid, MappingCones
 and TypeQuotients now check. No files regressed relative to the square
 run and there were no internal errors. The first diagnostic in 748
 files was the truncation match in Relation.Nullary.Properties.
+
+## Recursive path splits
+
+The same 2,099-definition control took a median 390.61 ms at 70bf83e1
+and 390.46 ms with recursive path splits.
+[Raw milliseconds](recursive_ms.csv)
+
+The initial implementation kept all 45 Cubical successes with no
+incomplete checks or internal errors. 748 files advanced from the
+unsupported split at line 100 in Relation.Nullary.Properties to a
+blocked implicit argument at line 125. The owned chapter 45 recursor
+now passes, bringing the matrix to 515 accepted positive cases and
+416 correctly rejected negative cases, with no wrong acceptance.

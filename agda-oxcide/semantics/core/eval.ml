@@ -270,6 +270,23 @@ type interval_view =
   | Interval_complement of value
   | Interval_atom
 
+(* A path constructor in the interior of the interval still carries its
+   boundary. At an endpoint [path_apply] has already selected that end. *)
+let path_constructor st = function
+  | VDef
+      ( head,
+        [
+          EApp point;
+          EApp (VCon (constructor, fields));
+          EApp y;
+          EApp x;
+          EApp _;
+          EApp _;
+        ] )
+    when st.globals.(head).definition = Primitive Path_apply ->
+      Some (constructor, fields, point, x, y)
+  | _ -> None
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -1599,8 +1616,13 @@ and run st id tree env size arguments all =
           stuck_run st id all (VBlocked (id, spine_of all, meta))
       | VBlocked (_, _, blocker) ->
           stuck_run st id all (VBlocked (id, spine_of all, blocker))
-      | VRigid _ | VDef _ ->
-          stuck_run st id all (VBlocked (id, spine_of all, rigid))
+      | VDef _ -> (
+          match path_constructor st scrutinee with
+          | Some (constructor, fields, point, _, _)
+            when (constructor_info st constructor).datatype = data ->
+              branch (constructor_info st constructor).ordinal (point :: fields)
+          | _ -> stuck_run st id all (VBlocked (id, spine_of all, rigid)))
+      | VRigid _ -> stuck_run st id all (VBlocked (id, spine_of all, rigid))
       | _ -> raise (Internal "split on a non-data value"))
 
 and[@inline never] run_literal st id slot cases fallback env size arguments all

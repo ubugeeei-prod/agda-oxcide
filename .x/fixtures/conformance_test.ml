@@ -10,11 +10,12 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let truncation =
+  let empty_elimination =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda:100:10: \
-          typing: unsupported: pattern matching on higher inductive types\n")
+         ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda:125:20: \
+          typing: unsolved metavariable: this implicit argument cannot be \
+          inferred\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -143,10 +144,10 @@ let cases =
       Check (Ok 3) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      truncation );
+      empty_elimination );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      truncation );
+      empty_elimination );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

@@ -1160,7 +1160,30 @@ test x y i = x
         "!=";
       rejects ~options:cubical
         (data ^ "only : T Bool → Bool\nonly (up x) = x\n")
-        "unsupported: pattern matching on higher inductive types";
+        "incomplete pattern matching";
+      let recursor =
+        data
+        ^ {|
+rec : {A B : Set} → ((x y : B) → x ≡p y) → (A → B) → T A → B
+rec p f (up a) = f a
+rec p f (squash x y i) = |}
+      in
+      accepts ~options:cubical
+        (recursor
+       ^ {|p (rec p f x) (rec p f y) i
+point : {A B : Set} (p : (x y : B) → x ≡p y) (f : A → B) (a : A) → rec p f (up a) ≡p f a
+point p f a i = f a
+edge : {A B : Set} (p : (x y : B) → x ≡p y) (f : A → B) (x y : T A) (i : I)
+     → rec p f (squash x y i) ≡p p (rec p f x) (rec p f y) i
+edge p f x y i j = p (rec p f x) (rec p f y) i
+|}
+        );
+      rejects ~options:cubical
+        (recursor ^ "p (rec p f x) (rec p f x) i\n")
+        "at the endpoint i1";
+      rejects ~options:cubical
+        (recursor ^ "rec p f (squash x y i)\n")
+        "termination checking failed";
       rejects ~options:cubical
         (data ^ "empty : T Bool → Bool\nempty ()\n")
         "unsupported: pattern matching on higher inductive types";

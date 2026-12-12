@@ -578,6 +578,11 @@ let absorb row (pattern, slot) =
 let canonical e ctx slot =
   match Core.force e.core (slot_value ctx slot) with
   | VCon (constructor, fields) -> Some (constructor, List.rev fields)
+  | VDef _ as value -> (
+      match Core.path_constructor e.core value with
+      | Some (constructor, fields, point, _, _) ->
+          Some (constructor, List.rev (point :: fields))
+      | None -> None)
   | VLit (Nat number) -> (
       match (builtin e "ZERO", builtin e "SUC") with
       | Some zero, Some suc ->

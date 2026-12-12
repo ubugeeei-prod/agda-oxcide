@@ -573,6 +573,52 @@ let is_one_empty e type_ =
 let constructor_cases e (p : problem) variable =
   cases_of_type e p.ctx ~flexible:0 (slot_type p.ctx variable)
 
+(* A direct split on a recursive path constructor exposes its fields and
+   one interval variable. Keep the path application in the refinement so
+   restricting the interval still computes the declared endpoints. This
+   split is never used to infer emptiness or to solve an index equation. *)
+let recursive_path_cases e (p : problem) variable token =
+  match Core.force e.core (slot_type p.ctx variable) with
+  | VDef (data, spine)
+    when Ids.mem e.session.higher_inductive data
+         && Options.cubical e.options = `Full
+         && variable = p.ctx.level - 1
+         && List.length p.exposed = p.ctx.level - p.flexible
+         && p.boundaries = [] ->
+      let parameters = arguments_of_spine spine in
+      let case constructor =
+        let fields = (constructor_of e constructor).fields in
+        let ctx, values, result =
+          open_constructor e p.ctx constructor parameters
+        in
+        let value = VCon (constructor, values) in
+        match path_type e result with
+        | None -> (constructor, fields, Refined (ctx, value))
+        | Some (level, family, x, y) ->
+            let field = function
+              | VRigid (slot, []) -> slot >= p.ctx.level && slot < ctx.level
+              | _ -> false
+            in
+            if not (field x && field y) then
+              unsupported e token "pattern matching on higher inductive types";
+            let apply =
+              match builtin e "PATHAPPLY" with
+              | Some id -> id
+              | None -> raise (Internal "missing path application")
+            in
+            let point = VRigid (ctx.level, []) in
+            let ctx =
+              bind e ctx "" (Core.explicit "") (interval_type e token)
+            in
+            let value =
+              Core.apply_global e.core apply
+                [ level; family; x; y; value; point ]
+            in
+            (constructor, fields + 1, Refined (ctx, value))
+      in
+      Some (data, Array.map case (Core.datatype_info e.core data).constructors)
+  | _ -> None
+
 (* Whether a constructor gives no value of the type it is tried for. Either
    its indices cannot be those of the type, or it is the constructor of a
    record with eta-equality one of whose fields has no value: a value of the

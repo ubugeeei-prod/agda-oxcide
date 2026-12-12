@@ -103,6 +103,7 @@ let rec normalize e (p : problem) bounds =
       in
       let ctx = ref p.ctx in
       let bounds = ref bounds in
+      let path_point = ref false in
       let slots =
         List.map
           (fun field ->
@@ -133,10 +134,23 @@ let rec normalize e (p : problem) bounds =
                 ctx := define e !ctx "" binder domain field;
                 type_ := Core.instantiate e.core closure field;
                 slot
+            | path
+              when Ids.mem e.session.higher_inductive info.datatype
+                   && Option.is_some (path_type e path) ->
+                path_point := true;
+                let slot = !ctx.level in
+                bounds := quote e !ctx field :: !bounds;
+                ctx :=
+                  define e !ctx "" (Core.explicit "") (interval_type e token)
+                    field;
+                slot
             | _ -> raise (Internal "constructor field telescope"))
           fields
       in
       let binders = field_binders e constructor in
+      let binders =
+        if !path_point then binders @ [ Core.explicit "" ] else binders
+      in
       let rows =
         List.filter_map
           (fun row ->
@@ -1116,7 +1130,12 @@ and split e p (row : row) variable absurd token =
   let erased_scrutinee =
     (slot_binder p.ctx variable).erased && (not absurd) && e.compile_time = 0
   in
-  match constructor_cases e p variable with
+  match
+    match constructor_cases e p variable with
+    | None when not (absurd || erased_scrutinee) ->
+        recursive_path_cases e p variable token
+    | result -> result
+  with
   | None when absurd && is_one_empty e (slot_type p.ctx variable) ->
       other_absurd_patterns e p row token;
       Unreachable
@@ -1228,7 +1247,22 @@ and split e p (row : row) variable absurd token =
                   | Some { record = true; eta = true; _ } -> p.rows
                   | _ -> mark_inexact e p.ctx variable p.rows
                 in
-                Some (fields, compile e { p with ctx; target; rows }))
+                let boundaries =
+                  match Core.path_constructor e.core value with
+                  | Some (_, _, VRigid (slot, []), x, y) ->
+                      (* A direct split on the last argument. At either
+                         endpoint the branch must be the original function
+                         applied to the corresponding recursive field. *)
+                      let endpoint point =
+                        let arguments = List.rev (point :: List.tl p.ctx.env) in
+                        Core.apply_global e.core p.owner arguments
+                      in
+                      (slot, endpoint x, endpoint y) :: p.boundaries
+                  | Some _ ->
+                      raise (Internal "path split without a fresh interval")
+                  | None -> p.boundaries
+                in
+                Some (fields, compile e { p with ctx; target; rows; boundaries }))
       in
       if absurd then other_absurd_patterns e p row token;
       Split
