@@ -406,6 +406,27 @@ and apply_definition st id definition arguments =
             | [] -> (rest, arguments)
           in
           partial_union st id left_face right_face left right rest arguments
+      | Kan (Face_forall, names), [ line ] ->
+          face_forall st id names line arguments
+      | Kan (Glue_universe _, _), _ :: face :: _ :: _ :: side :: _ :: rest -> (
+          let face = force st face in
+          match interval_endpoint st face with
+          | Some Interval_one ->
+              apply_all st (apply st side (VDef (erased, []))) rest
+          | _ -> interval_stuck id arguments [ face ])
+      | ( Kan (Unglue_universe { transport; glue }, names),
+          level :: face :: family :: _ :: element :: rest ) -> (
+          let face = force st face in
+          match interval_endpoint st face with
+          | Some Interval_one ->
+              apply_all st
+                (transport_back st names transport level family element)
+                rest
+          | _ -> (
+              match force st element with
+              | VDef (head, [ EApp base; _; _; _; _; _ ]) when head = glue ->
+                  apply_all st base rest
+              | element -> interval_stuck id arguments [ face; element ]))
       | Kan (Transport, names), level :: family :: face :: base :: rest ->
           transport st id names level family face base rest arguments
       | ( Kan (Homogeneous_composition, names),
@@ -908,6 +929,58 @@ and interval_negation st id names operand arguments =
       apply_global st names.min [ negate left; negate right ]
   | Interval_complement inner -> inner
   | Interval_atom -> interval_stuck id arguments [ operand ]
+
+(* Universal face quantification drops each disjunct that mentions the
+   fresh variable, in either polarity. Distribute through connections to
+   avoid constructing the disjunctive normal form. A neutral depending
+   on the binder keeps the quantification stuck. *)
+and face_forall st id names line arguments =
+  match force st line with
+  | VLam (_, closure) -> (
+      let size = rigid_bound st line in
+      let zero = VDef (names.endpoints.zero, []) in
+      let rec visit value =
+        tick st;
+        enter st;
+        let value = force st value in
+        let result =
+          match interval_view st value with
+          | Interval_meet (x, y) -> combine names.endpoints.min x y
+          | Interval_join (x, y) -> combine names.endpoints.max x y
+          | Interval_complement (VRigid (slot, [])) when slot = size ->
+              Some zero
+          | _ -> (
+              match value with
+              | VRigid (slot, []) when slot = size -> Some zero
+              | _ -> if rigid_bound st value <= size then Some value else None)
+        in
+        st.depth <- st.depth - 1;
+        result
+      and combine op x y =
+        match visit x with
+        | None -> None
+        | Some x -> Option.map (fun y -> apply_global st op [ x; y ]) (visit y)
+      in
+      let body = instantiate st closure (VRigid (size, [])) in
+      match visit body with
+      | Some result -> result
+      | None -> interval_stuck id arguments [ force st body ])
+  | line -> interval_stuck id arguments [ line ]
+
+(* On the total face a universe composition reduces to its final type.
+   Both unglueU and the glueU boundary check transport back to the base. *)
+and transport_back st names transport level family element =
+  let level_line = VLam (explicit "i", { env = [ level ]; body = Var 1 }) in
+  let family_line =
+    VLam
+      ( explicit "i",
+        {
+          env = [ family ];
+          body = App (App (Var 1, App (Def names.negation, Var 0)), Def erased);
+        } )
+  in
+  apply_global st transport
+    [ level_line; family_line; VDef (names.endpoints.zero, []); element ]
 
 (* [primSubOut] of an element of [Sub A φ u] is [u] applied to a proof where
    [φ] is [i1], and [x] for [inS x], as upstream [primSubOut'] reduces. *)

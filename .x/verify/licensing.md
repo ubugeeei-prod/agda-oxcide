@@ -4,7 +4,9 @@
 
 The owner selected MIT for original agx code; the root `LICENSE` contains the
 grant. This grant does not relicense external fixtures or dependencies. No
-production implementation has been copied from upstream Agda or from the fixtures.
+OxCaml implementation is copied from upstream Agda or from the fixtures.
+The embedded Agda builtin sources include the pinned `HCompU` module.
+The library retains and installs [Agda's license](../../agda-oxcide/semantics/library/agda_license.txt).
 
 ## Compatibility fixtures
 

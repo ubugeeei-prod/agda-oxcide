@@ -524,6 +524,9 @@ let primitive out (node : Core.primitive) =
   | Kan (Transport, _) -> add out "transport"
   | Kan (Homogeneous_composition, _) -> add out "homogeneous-composition"
   | Kan (Composition _, _) -> add out "composition"
+  | Kan (Glue_universe _, _) -> add out "glue-universe"
+  | Kan (Unglue_universe _, _) -> add out "unglue-universe"
+  | Kan (Face_forall, _) -> add out "face-forall"
   | Path_apply -> add out "path-apply"
   | Sub_out _ -> add out "sub-out"
 

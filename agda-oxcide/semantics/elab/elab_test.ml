@@ -761,6 +761,56 @@ let () =
          postulate inS : I\n\
          {-# BUILTIN SUBIN inS #-}\n"
         "SUBIN does not have the type of the builtin");
+  let universe =
+    {|module Universe where
+open import Agda.Builtin.Cubical.HCompU
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Sub
+open import Agda.Builtin.Cubical.Path
+open import Agda.Builtin.Nat
+|}
+  in
+  it "should compute universe gluing and quantify interval faces" (fun () ->
+      Source_cases.accepts ~options:cubical ~bare:true
+        (universe
+       ^ {|
+choose : (i : I) → Nat → Nat
+choose i n = prim^unglueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat}
+              (prim^glueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → n) n)
+
+roundtrip : ∀ i n → choose i n ≡ n
+roundtrip i n j = n
+
+total : ∀ n → prim^glueU {φ = i1} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → n) n ≡ n
+total n j = n
+
+back : ∀ n → prim^unglueU {φ = i1} {T = λ _ _ → Nat} {A = inS Nat} n ≡ n
+back n j = n
+
+quantified : (i : I) → IsOne (primFaceForall (λ j → primIMax i (primINeg j))) → IsOne i
+quantified i p = p
+|}
+        ));
+  it "should check the base on each face of a fully applied glueU" (fun () ->
+      Source_cases.rejects ~options:cubical ~bare:true
+        (universe
+       ^ {|
+bad : (i : I) → primHComp {φ = i} (λ _ _ → Nat) Nat
+bad i = prim^glueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → 0) 1
+|}
+        )
+        "1 != 0 on the glue face";
+      Source_cases.rejects ~options:cubical ~bare:true
+        (universe
+       ^ {|
+bad : (i : I) → Nat → primHComp {φ = i} (λ _ _ → Nat) Nat
+bad i = prim^glueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → 0)
+|}
+        )
+        "must be fully applied";
+      standing_in ~name:"Agda.Builtin.Cubical.HCompU"
+        (interval ^ "primitive\n  prim^glueU : I\n")
+        "declared only by Agda.Builtin.Cubical.HCompU");
   it "should refuse higher inductive types and unembedded builtin modules"
     (fun () ->
       let path =

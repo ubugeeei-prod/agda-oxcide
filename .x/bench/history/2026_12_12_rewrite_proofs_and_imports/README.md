@@ -16,3 +16,12 @@ output collection. [Raw milliseconds](nat_properties_ms.csv)
 
 The last median is 1.4% higher than the rewrite-only build. The ranges
 overlap. Both changes address checker correctness.
+
+## Universe gluing
+
+In separate runs under the same conditions, two warm-up pairs and ten
+alternating measured pairs checked the same 2,099 definitions. The median
+went from 387.29 ms at `d5068795` to 389.18 ms with decision 0672 (+0.49%).
+This controls for evaluator changes outside Cubical. The new universe
+gluing examples have no equivalent accepted baseline.
+[Raw milliseconds](hcomp_ms.csv)

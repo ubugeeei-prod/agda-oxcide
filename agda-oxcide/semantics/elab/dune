@@ -523,6 +523,8 @@
  (public_name agx-semantics.pragmas)
  (modules pragmas)
  (libraries
+  agx-semantics.library
+  agx-text-source
   agx-semantics.warnings
   agx-semantics.options
   agx-semantics.warning_triggers

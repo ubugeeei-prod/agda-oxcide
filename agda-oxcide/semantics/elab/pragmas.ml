@@ -314,6 +314,14 @@ let kan_type e token name =
                        (App (Var 3, known "IONE")))))))
   | _ -> None
 
+let require_embedded e token name module_name =
+  match Library.find module_name with
+  | Some source
+    when String.equal e.qualifier module_name
+         && String.equal source (Source.bytes (Lex.source e.tokens)) ->
+      ()
+  | _ -> fail e token (name ^ " is declared only by " ^ module_name)
+
 let primitive e token name expected =
   let builtin_id name =
     match builtin e name with
@@ -592,6 +600,22 @@ let primitive e token name expected =
       if not (String.equal e.qualifier "Agda.Builtin.Cubical.Sub") then
         fail e token (name ^ " is declared only by Agda.Builtin.Cubical.Sub");
       Primitive (Sub_out (builtin_id "SUBIN"))
+  | "prim^glueU" | "prim^unglueU" | "primFaceForall" ->
+      require_embedded e token name "Agda.Builtin.Cubical.HCompU";
+      let transport = builtin_id "primTransp" in
+      let names =
+        match (Core.global e.core transport).definition with
+        | Primitive (Kan (Transport, names)) -> names
+        | _ -> fail e token "expected the cubical transport primitive"
+      in
+      let operation =
+        match name with
+        | "prim^glueU" -> Glue_universe transport
+        | "prim^unglueU" ->
+            Unglue_universe { transport; glue = builtin_id "prim^glueU" }
+        | _ -> Face_forall
+      in
+      Primitive (Kan (operation, names))
   | "primPOr" | "primTransp" | "primHComp" | "primComp" ->
       (* Only the embedded Agda.Primitive.Cubical declares these, with
          upstream's types. *)
@@ -1482,6 +1506,11 @@ let bind_builtin e token builtin name =
       )
   | "ITISONE" | "ISONE1" | "ISONE2" | "ISONEEMPTY" | "PATHP" | "SUBIN" ->
       cubical_postulate e token builtin name
+  | "TRANSPPROOF" -> (
+      require_embedded e token builtin "Agda.Builtin.Cubical.HCompU";
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ } -> bind builtin id
+      | _ -> fail e token ("not in scope: " ^ name))
   | "PATH" -> (
       (* Agda.Builtin.Cubical.Path, embedded verbatim, defines [_≡_] as
          [PathP (λ i → A)]. *)

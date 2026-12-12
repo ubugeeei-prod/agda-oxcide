@@ -261,6 +261,9 @@ type kan_operation =
   | Transport
   | Homogeneous_composition
   | Composition of { transport : int; composition : int }
+  | Glue_universe of int
+  | Unglue_universe of { transport : int; glue : int }
+  | Face_forall
 
 (* The globals that a Kan operation's reductions build terms from: the
    interval type and its operations. *)
