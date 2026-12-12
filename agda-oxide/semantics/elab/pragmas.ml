@@ -519,6 +519,17 @@ let primitive e token name expected =
     in
     let round mode = reduce (Float_round (mode, integers (), optional ())) in
     match name with
+    | "primQNameFixity" ->
+        Name_operation
+          (Name_fixity
+             {
+               make = builtin_id "FIXITYFIXITY";
+               left_assoc = builtin_id "ASSOCLEFT";
+               right_assoc = builtin_id "ASSOCRIGHT";
+               non_assoc = builtin_id "ASSOCNON";
+               related = builtin_id "PRECRELATED";
+               unrelated = builtin_id "PRECUNRELATED";
+             })
     | "primFloatEquality" -> comparison Float_equal
     | "primFloatLess" -> comparison Float_less
     | "primFloatInequality" -> comparison Float_le

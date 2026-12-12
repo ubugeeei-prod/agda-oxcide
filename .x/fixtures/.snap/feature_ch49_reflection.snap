@@ -1,6 +1,6 @@
 ex01_name_literals	accept	accepted
 ex02_name_out_of_scope	reject	rejected	ch49_reflection/ex02_name_out_of_scope.agda:11:17: typing: not in scope: Nowhere
-ex03_name_fixity	accept	rejected	ch49_reflection/ex03_name_fixity.agda:16:16: typing: primQNameFixity quote _⊕_ ≡ primQNameFixity quote _⊕_ !=< primQNameFixity quote _⊕_ ≡ fixity left-assoc (related 6)
+ex03_name_fixity	accept	accepted
 ex04_quoted_terms	accept	accepted
 ex05_plus_to_times	accept	accepted
 ex06_goal_directed_solver	accept	accepted

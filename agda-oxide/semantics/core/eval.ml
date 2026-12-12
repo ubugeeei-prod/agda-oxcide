@@ -1184,9 +1184,36 @@ and apply_name st id operation arguments =
   | Show_name, [ name ] -> (
       tick st;
       match force st name with
-      | VLit (Name (Defined_name name)) -> VLit (text (qualified_name st name))
+      | VLit (Name (Defined_name name | Refixed_name (name, _))) ->
+          VLit (text (qualified_name st name))
       | VLit (Name (Copied_name { spelling; _ })) -> VLit (text spelling)
       | name -> blocked name)
+  | Name_fixity kit, [ name ] -> (
+      tick st;
+      match force st name with
+      | VLit (Name name) ->
+          let fixity =
+            match name with
+            | Refixed_name (_, fixity)
+            | Copied_name { refixed = Some fixity; _ } ->
+                Some fixity
+            | Defined_name id | Copied_name { target = id; _ } ->
+                st.globals.(id).declared_fixity
+          in
+          let associativity, precedence =
+            match fixity with
+            | None -> (kit.non_assoc, VCon (kit.unrelated, []))
+            | Some (assoc, level) ->
+                let constructor =
+                  match assoc with
+                  | Left_assoc -> kit.left_assoc
+                  | Right_assoc -> kit.right_assoc
+                  | Non_assoc -> kit.non_assoc
+                in
+                (constructor, VCon (kit.related, [ VLit (Float level) ]))
+          in
+          VCon (kit.make, [ precedence; VCon (associativity, []) ])
+      | value -> blocked value)
   | (Name_equal | Name_less), [ left; right ] -> (
       tick st;
       match (force st left, force st right) with

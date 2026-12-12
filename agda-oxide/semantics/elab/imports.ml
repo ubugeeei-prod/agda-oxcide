@@ -55,6 +55,15 @@ let overloads_field e before after =
           | None -> false)
         candidates
 
+(* An explicit fixity changes what quote reports, but cannot turn another
+   opening of the same name into an ambiguous one. Module copies still
+   have independent identities. *)
+let same_quotation (left : entity Scope.entry) (right : entity Scope.entry) =
+  left.quoted == right.quoted
+  || List.equal
+       (fun a b -> Core.compare_names a b = 0)
+       (entry_names left) (entry_names right)
+
 (* Constructors and pattern synonyms of one name can be combined. A
    definition is the same binding however the name was reached. Fields with
    different projections stay side by side as an overloaded projection, as
@@ -75,7 +84,7 @@ let same_binding e (left : entity Scope.entry) (right : entity Scope.entry) =
           quoted = [];
         }
   | Global { id = left_id; _ }, Global { id = right_id; _ }
-    when left_id = right_id && left.quoted = right.quoted ->
+    when left_id = right_id && same_quotation left right ->
       Some left
   | Constructors existing, Constructors added ->
       Some (merge_constructor_entries left right existing added)
@@ -87,7 +96,7 @@ let same_binding e (left : entity Scope.entry) (right : entity Scope.entry) =
           quoted = [];
         }
   | left_entity, right_entity
-    when left_entity = right_entity && left.quoted = right.quoted ->
+    when left_entity = right_entity && same_quotation left right ->
       Some left
   | _ -> None
 
@@ -235,8 +244,9 @@ let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
         quoted = [];
       }
   | before, after
-    when compatible e before after && existing.quoted = added.quoted ->
-      added
+    when compatible e before after && same_quotation existing added ->
+      if existing.quoted == added.quoted then added
+      else { added with quoted = existing.quoted }
   | Ambiguous list, after when List.exists (compatible e after) list ->
       { existing with entity = Ambiguous (join_candidate added list) }
   | before, after ->
@@ -465,10 +475,15 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
         match fixity with
         | None -> entry
         | Some (fixity : Parse.rename_fixity) ->
-            {
-              entry with
-              fixity = mixfix_fixity fixity.associativity fixity.level;
-            }
+            let fixity = mixfix_fixity fixity.associativity fixity.level in
+            let override = reflected_fixity fixity in
+            let refix = function
+              | Core.Defined_name id | Core.Refixed_name (id, _) ->
+                  Core.Refixed_name (id, override)
+              | Core.Copied_name previous ->
+                  Core.Copied_name { previous with refixed = Some override }
+            in
+            { entry with fixity; quoted = List.map refix (entry_names entry) }
       in
       (match entry.entity with
       | Global { id; _ } when not (String.equal name target) ->

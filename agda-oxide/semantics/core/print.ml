@@ -63,7 +63,7 @@ let print ?(projections = Prefix) ?(meta_name = fun _ -> None) st names term =
           add (Printf.sprintf "%S" (text_contents bytes start))
       | Lit (Character code) -> add (Printf.sprintf "'\\x%x'" code)
       | Lit (Word { high; low }) -> add ("word64[" ^ word_text ~high ~low ^ "]")
-      | Lit (Name (Defined_name id)) ->
+      | Lit (Name (Defined_name id | Refixed_name (id, _))) ->
           add ("quote " ^ short_name (global st id).name)
       | Lit (Name (Copied_name { spelling; _ })) ->
           add ("quote " ^ short_name spelling)

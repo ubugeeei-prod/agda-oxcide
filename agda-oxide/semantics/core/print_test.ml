@@ -153,6 +153,7 @@ let () =
                  (Copied_name
                     {
                       target = 0;
+                      refixed = None;
                       stamp = 1;
                       before_global = 0;
                       spelling = "M.N.x";

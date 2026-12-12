@@ -173,7 +173,7 @@ let literal out (node : Core.literal) =
       add out "word64[";
       add out (Core.word_text ~high ~low);
       add out "]"
-  | Name (Defined_name id) ->
+  | Name (Defined_name id | Refixed_name (id, _)) ->
       add out "name[";
       int out id;
       add out "]"
@@ -553,6 +553,7 @@ let primitive out (node : Core.primitive) =
   | Name_operation Name_equal -> add out "name-equal"
   | Name_operation Name_less -> add out "name-less"
   | Name_operation Show_name -> add out "show-name"
+  | Name_operation (Name_fixity _) -> add out "name-fixity"
   | Unevaluated -> add out "unevaluated"
   | Partial_union _ -> add out "partial-union"
   | Kan (Transport, _) -> add out "transport"

@@ -1,28 +1,33 @@
 type visibility = Explicit | Implicit | Instance
+type associativity = Left_assoc | Right_assoc | Non_assoc
+type declared_fixity = associativity * float
 
 (* A copied name has a fresh stamp and a semantic target. The global count
    at the copy places the stamp in the same ordering as defined names. *)
 type name =
   | Defined_name of int
+  | Refixed_name of int * declared_fixity
   | Copied_name of {
       target : int;
       stamp : int;
       before_global : int;
       spelling : string;
       erased : bool;
+      refixed : declared_fixity option;
     }
 
 let name_target = function
-  | Defined_name id | Copied_name { target = id; _ } -> id
+  | Defined_name id | Refixed_name (id, _) | Copied_name { target = id; _ } ->
+      id
 
 let[@zero_alloc strict] compare_names left right =
   match (left, right) with
-  | Defined_name left, Defined_name right -> left - right
   | Copied_name left, Copied_name right -> left.stamp - right.stamp
-  | Defined_name id, Copied_name alias ->
-      if id < alias.before_global then -1 else 1
-  | Copied_name alias, Defined_name id ->
-      if id < alias.before_global then 1 else -1
+  | name, Copied_name alias ->
+      if name_target name < alias.before_global then -1 else 1
+  | Copied_name alias, name ->
+      if name_target name < alias.before_global then 1 else -1
+  | _ -> name_target left - name_target right
 
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
    stored as tagged integers so checked import snapshots can serialize them.
@@ -305,7 +310,18 @@ type interval_names = { zero : int; one : int; min : int; max : int }
 
 (* Operations on name literals, [primQNameEquality], [primQNameLess], and
    [primShowQName]. *)
-type name_operation = Name_equal | Name_less | Show_name
+type name_operation =
+  | Name_equal
+  | Name_less
+  | Show_name
+  | Name_fixity of {
+      make : int;
+      left_assoc : int;
+      right_assoc : int;
+      non_assoc : int;
+      related : int;
+      unrelated : int;
+    }
 
 (* Checked projections used by transport through a glued type. *)
 type glue_names = { equiv_fun : int; fst : int; snd : int; proof : int }
@@ -405,6 +421,7 @@ type definition =
 
 type global = {
   name : string;
+  mutable declared_fixity : declared_fixity option;
   mutable type_ : term;
   mutable type_value : value;
   mutable definition : definition;
@@ -637,6 +654,7 @@ let unknown_level = 1 lsl 40
 let dummy_global () =
   {
     name = "";
+    declared_fixity = None;
     type_ = Var 0;
     type_value = VLit (Nat 0);
     definition = Axiom;
@@ -688,7 +706,15 @@ let add_global st ~name ~type_ ~type_value definition =
     Array.blit st.globals 0 globals 0 st.global_count;
     st.globals <- globals);
   let id = st.global_count in
-  st.globals.(id) <- { name; type_; type_value; definition; sealed = false };
+  st.globals.(id) <-
+    {
+      name;
+      declared_fixity = None;
+      type_;
+      type_value;
+      definition;
+      sealed = false;
+    };
   st.global_count <- id + 1;
   id
 
@@ -787,15 +813,9 @@ let fork st ~fuel =
   in
   let globals = Array.copy st.globals in
   for id = 0 to st.global_count - 1 do
-    let { name; type_; type_value; definition; sealed } = globals.(id) in
+    let original = globals.(id) in
     globals.(id) <-
-      {
-        name;
-        type_;
-        type_value;
-        definition = copy_definition definition;
-        sealed;
-      }
+      { original with definition = copy_definition original.definition }
   done;
   let metas = Array.copy st.metas in
   for id = 0 to st.meta_count - 1 do

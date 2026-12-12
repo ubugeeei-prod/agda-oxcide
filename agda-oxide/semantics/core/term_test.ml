@@ -127,7 +127,14 @@ let () =
          globals defined before it and before those defined after it. *)
       let copy ~stamp ~before_global =
         Copied_name
-          { target = 0; stamp; before_global; spelling = "x"; erased = false }
+          {
+            target = 0;
+            stamp;
+            before_global;
+            spelling = "x";
+            erased = false;
+            refixed = None;
+          }
       in
       let sign left right = Int.compare (compare_names left right) 0 in
       assert_eq ~expected:(-1)

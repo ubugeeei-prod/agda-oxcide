@@ -1248,8 +1248,30 @@ let add_overloads (entry : entity Scope.entry) previous =
       }
   | _ -> entry
 
+let reflected_fixity (fixity : Mixfix.fixity) =
+  let assoc =
+    match fixity.associativity with
+    | Mixfix.Left -> Left_assoc
+    | Mixfix.Right -> Right_assoc
+    | Mixfix.Non -> Non_assoc
+  in
+  (assoc, fixity.level)
+
 let declare e name entity =
-  let entry = Scope.entry entity (pending_fixity e name) in
+  let fixity = Names.find_opt name e.fixities in
+  let entry =
+    Scope.entry entity (Option.value ~default:Mixfix.default_fixity fixity)
+  in
+  (match fixity with
+  | None -> ()
+  | Some fixity -> (
+      let recorded = Some (reflected_fixity fixity) in
+      let record id = (Core.global e.core id).declared_fixity <- recorded in
+      match entity with
+      | Global { id; _ } -> record id
+      | Constructors constructors ->
+          List.iter (fun use -> record use.constructor) constructors
+      | _ -> ()));
   (match entity with
   | Global { id; prefix; _ }
     when prefix > 0 && not (Ids.mem e.session.module_parameters id) ->

@@ -161,7 +161,7 @@ let alias e token ~namespace contents =
                   ||
                   match previous with
                   | Copied_name previous -> previous.erased
-                  | Defined_name _ -> false
+                  | Defined_name _ | Refixed_name _ -> false
                 in
                 Copied_name
                   {
@@ -170,6 +170,11 @@ let alias e token ~namespace contents =
                     before_global;
                     spelling = qualifier ^ "." ^ name;
                     erased;
+                    refixed =
+                      (match previous with
+                      | Defined_name _ -> None
+                      | Refixed_name (_, f) -> Some f
+                      | Copied_name previous -> previous.refixed);
                   })
               (entry_names entry)
           in

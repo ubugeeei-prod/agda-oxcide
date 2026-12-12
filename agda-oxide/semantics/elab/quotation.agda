@@ -6,6 +6,31 @@ open import Agda.Builtin.Nat using (zero; suc; _<_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+module ReflectedFixity where
+  open import Agda.Builtin.Reflection
+    using (Name; primQNameFixity; fixity; left-assoc; right-assoc; non-assoc;
+           related; unrelated)
+
+  module Original where
+    infixr 5 _⊖_
+    _⊖_ : Set → Set → Set
+    x ⊖ y = y
+
+  open Original renaming (_⊖_ to infixl 8.5 _⊘_)
+  module Copy = Original
+
+  same-name : quote Original._⊖_ ≡ quote _⊘_
+  same-name = refl
+
+  renamed : primQNameFixity (quote _⊘_) ≡ fixity left-assoc (related 8.5)
+  renamed = refl
+
+  copied : primQNameFixity (quote Copy._⊖_) ≡ fixity right-assoc (related 5.0)
+  copied = refl
+
+  plain : primQNameFixity (quote Name) ≡ fixity non-assoc unrelated
+  plain = refl
+
 -- quoteTerm eta-contracts lambdas before it reflects a term: λ x → f x is
 -- f when f does not use x, and f then loses the binder of x. This file
 -- models the contraction on de Bruijn terms, as quotation.ml's [occurs],

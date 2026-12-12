@@ -148,7 +148,7 @@ let declared_or_reserved r value =
 
 let name r value =
   match view r value with
-  | VLit (Name (Defined_name id))
+  | VLit (Name (Defined_name id | Refixed_name (id, _)))
     when match r.generation with
          | Some generation -> Hashtbl.mem generation.reserved id
          | None -> false ->
@@ -864,7 +864,7 @@ let message r ctx parts =
          | VCon (_, [ value ]) -> (
              match view r value with
              | VLit (Text (bytes, start)) -> Core.text_contents bytes start
-             | VLit (Name (Defined_name id)) ->
+             | VLit (Name (Defined_name id | Refixed_name (id, _))) ->
                  short_name (Core.global r.e.core id).name
              | VLit (Name (Copied_name { spelling; _ })) -> short_name spelling
              | _ when !(r.withheld) ->
