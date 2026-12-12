@@ -1620,8 +1620,8 @@ and apply_with_instances e ctx token pending term type_ arguments =
   match arguments with
   | [] ->
       List.iter
-        (fun (token, domain, meta) ->
-          ignore (Instances.resolve ~meta e ctx token ~irrelevant:true domain))
+        (fun (token, binder, domain, meta) ->
+          ignore (Instances.resolve_binder ~meta e ctx token binder domain))
         (List.rev pending);
       (term, type_)
   | {
@@ -1774,15 +1774,13 @@ and apply_with_instances e ctx token pending term type_ arguments =
             let evidence = Instances.irrelevant_evidence e ctx argument_token in
             let argument = App (Def Core.erased, evidence) in
             apply_with_instances e ctx token
-              ((argument_token, domain, evidence) :: pending)
+              ((argument_token, binder, domain, evidence) :: pending)
               (App (term, argument))
               (Core.instantiate e.core closure (eval e ctx argument))
               arguments
           else if binder.visibility = Instance then
             let term, type_ =
-              erased_position e binder.erased (fun () ->
-                  insert_instance e ctx argument_token term binder domain
-                    closure)
+              insert_instance e ctx argument_token term binder domain closure
             in
             apply_with_instances e ctx token pending term type_ arguments
           else fail e argument_token "unexpected hidden argument"

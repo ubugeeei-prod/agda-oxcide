@@ -690,9 +690,10 @@ and choose ?(bound = false) e ctx token ~depth ~relevant goal candidates =
     List.iter
       (fun ((binder : binder), domain, argument) ->
         match
-          search e ctx token ~depth:(depth + 1)
-            ~relevant:(relevant && not binder.irrelevant)
-            domain
+          erased_position e binder.erased (fun () ->
+              search e ctx token ~depth:(depth + 1)
+                ~relevant:(relevant && not binder.irrelevant)
+                domain)
         with
         | Found term ->
             if not binder.irrelevant then
@@ -806,8 +807,9 @@ and commit e ctx token ~depth candidate goal =
       let meta =
         if binder.irrelevant then Context.fresh_meta e.core ctx else argument
       in
-      require e ctx token ~depth:(depth + 1) ~relevant:(not binder.irrelevant)
-        (eval e ctx meta) domain)
+      erased_position e binder.erased (fun () ->
+          require e ctx token ~depth:(depth + 1)
+            ~relevant:(not binder.irrelevant) (eval e ctx meta) domain))
     instances;
   term
 
@@ -1001,6 +1003,12 @@ let resolve ?meta e ctx token ~irrelevant domain =
     ~deferred:(irrelevant && e.generalizing <> None)
     (eval e ctx meta) domain;
   meta
+
+(* Capture the binder's quantity when creating the obligation. A deferred
+   search restores this mode even after the application has been checked. *)
+let resolve_binder ?meta e ctx token (binder : binder) domain =
+  erased_position e binder.erased (fun () ->
+      resolve ?meta e ctx token ~irrelevant:binder.irrelevant domain)
 
 (* Check an application with instance search postponed, then search for the
    instances it asked for, as Agda's [postponeInstanceConstraints] does. *)

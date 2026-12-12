@@ -38,13 +38,15 @@ let cases =
         (Error
            ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Double.agda:15:47: \
             typing: unsupported: floating-point literals\n") );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
+      haskell,
+      Check (Ok 30) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       haskell,
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda:98:31: \
-            typing: No instance of type IsNonNegativeInt n was found in scope.\n")
-    );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Double.agda:15:47: \
+            typing: unsupported: floating-point literals\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";

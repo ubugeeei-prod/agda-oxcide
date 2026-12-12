@@ -808,6 +808,11 @@ repeated field refinement and a standard library control.
 [Paired CLI checks](history/2026_12_12_module_scope/README.md) cover
 public projection overloads during module opening.
 
+## Erased instance arguments
+
+[Paired CLI checks](history/2026_12_12_erased_instance_arguments/README.md)
+measure trailing instance resolution with an indexed family.
+
 ## JSON rendering
 
 [Paired rendering measurements](history/2026_12_12_json_render/README.md)

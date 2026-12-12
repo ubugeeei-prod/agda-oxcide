@@ -15,6 +15,79 @@ let () =
       rejects ~options
         (class_ ^ "instance\n  @0 c : C\n  c = record { val = 0 }\n")
         "an erased instance");
+  it "should search for a trailing erased instance in compile-time mode"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let family = {|@0 P : ℕ → Set
+P zero = Bool
+P (suc _) = ℕ
+|} in
+      let copy = "copy : (n : ℕ) → @0 ⦃ P n ⦄ → ℕ\n" in
+      List.iter
+        (fun binder ->
+          let declarations =
+            family ^ "read : (n : ℕ) → " ^ binder ^ " → ℕ\nread n = n\n"
+          in
+          accepts ~options (declarations ^ copy ^ "copy n = suc (read n)\n");
+          rejects ~options
+            (declarations ^ "missing : (n : ℕ) → ℕ\nmissing n = read n\n")
+            "No instance of type P n")
+        [ "@0 ⦃ P n ⦄"; ".⦃ @0 p : P n ⦄" ];
+      rejects ~options
+        {|
+P : ℕ → Set
+P zero = Bool
+P (suc _) = ℕ
+read : (n : ℕ) → @0 ⦃ P n ⦄ → ℕ
+read n = n
+runtime : (n : ℕ) → ⦃ P n ⦄ → ℕ
+runtime n = n
+copy : (n : ℕ) → @0 ⦃ P n ⦄ → ℕ
+copy n = read n + runtime n
+|}
+        "No instance of type P n");
+  it "should use each candidate's quantity for its prerequisites" (fun () ->
+      let source quantity =
+        {|
+record D (n : ℕ) : Set where
+  field key : ℕ
+record E (n : ℕ) : Set where
+  field value : ℕ
+instance
+  derive : {n : ℕ} → |}
+        ^ quantity
+        ^ {|⦃ D n ⦄ → E n
+  derive {n} = record { value = n }
+get : (n : ℕ) → ⦃ E n ⦄ → ℕ
+get n ⦃ e ⦄ = E.value e
+copy : (n : ℕ) → @0 ⦃ D n ⦄ → ℕ
+copy n = get n
+|}
+      in
+      List.iter
+        (fun extra ->
+          let options = "{-# OPTIONS --erasure " ^ extra ^ " #-}\n" in
+          accepts ~options (source "@0 ");
+          rejects ~options (source "") "No instance of type")
+        [ ""; "--backtracking-instance-search" ]);
+  it "should respect erasure when filling an omitted instance field" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let pack quantity =
+        {|
+record D (n : ℕ) : Set where
+  field key : ℕ
+record Box (n : ℕ) : Set where
+  field
+    |}
+        ^ quantity
+        ^ {|⦃ proof ⦄ : D n
+    result : ℕ
+pack : (n : ℕ) → @0 ⦃ D n ⦄ → Box n
+pack n = record { result = n }
+|}
+      in
+      accepts ~options (pack "@0 ");
+      rejects ~options (pack "") "No instance of type D n");
   let witness =
     {|
 record Witness (n : ℕ) : Set where
