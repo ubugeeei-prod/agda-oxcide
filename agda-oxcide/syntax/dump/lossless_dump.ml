@@ -368,8 +368,9 @@ and declaration output depth (value : Parse.declaration) =
   in
   (* A data or record type: its name, parameters, and optional signature and
      members. *)
-  let type_declaration kind index params signature role body =
+  let type_declaration kind quantity index params signature role body =
     node kind;
+    Option.iter (erasure output next) quantity;
     name "name" index;
     bindings params;
     Option.iter (expr "type") signature;
@@ -429,10 +430,13 @@ and declaration output depth (value : Parse.declaration) =
               Option.iter (token_ref output (next + 1) "name") entry.module_name;
               List.iter (declaration output (next + 1)) entry.body)
         clause.where_
-  | Data { name = index; params; signature; constructors } ->
-      type_declaration "data" index params signature "constructors" constructors
-  | Record { name = index; params; signature; body } ->
-      type_declaration "record" index params signature "record_body" body
+  | Data { erasure = quantity; name = index; params; signature; constructors }
+    ->
+      type_declaration "data" quantity index params signature "constructors"
+        constructors
+  | Record { erasure = quantity; name = index; params; signature; body } ->
+      type_declaration "record" quantity index params signature "record_body"
+        body
   | Record_constructor index ->
       node "record_constructor";
       name "name" index

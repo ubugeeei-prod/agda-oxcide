@@ -23,6 +23,30 @@ let () =
         (tagged ^ "make : ℕ → T\nmake n = dead n\n")
         "[DefinitionIsErased]");
   let options = "{-# OPTIONS --erasure #-}\n" in
+  it "should inherit the quantity of separate type signatures" (fun () ->
+      let d = "data @0 D : Set\ndata D where\n  c : D\n" in
+      accepts ~options (d ^ "@0 x : D\nx = c\nf : D → D\nf c = c\n");
+      rejects ~options (d ^ "x : D\nx = c\n") "[DefinitionIsErased]";
+      rejects ~options (d ^ "t : Set\nt = D\n") "[DefinitionIsErased]";
+      rejects ~options
+        "mutual\n  data @0 D : Set where\n    c : D\n  x : D\n  x = c\n"
+        "[DefinitionIsErased]";
+      rejects ~options "data D : Set\ndata @0 D where\n  c : D\n"
+        "a quantity belongs on the type signature";
+      rejects d "[AttributeKindNotEnabled]");
+  it "should check erased record literals and projections" (fun () ->
+      let r =
+        "record @erased R : Set\n\
+         record R where\n\
+        \  constructor mk\n\
+        \  field x : ℕ\n"
+      in
+      accepts ~options
+        (r ^ "@0 v : R\nv = record { x = 1 }\nf : R → ℕ\nf (mk x) = x\n");
+      rejects ~options (r ^ "v : R\nv = record { x = 0 }\n") "[RecordIsErased]";
+      rejects ~options (r ^ "f : R → ℕ\nf r = R.x r\n") "[DefinitionIsErased]";
+      rejects ~options "record R : Set\nrecord @0 R where\n  field x : ℕ\n"
+        "a quantity belongs on the type signature");
   let tagged =
     "data T : Set where\n\
     \  live : ℕ → T\n\

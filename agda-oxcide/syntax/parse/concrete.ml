@@ -114,12 +114,14 @@ and decl =
     }
   | Clause of clause
   | Data of {
+      erasure : erasure option;
       name : int;
       params : binding list;
       signature : expr option;
       constructors : declaration list option;
     }
   | Record of {
+      erasure : erasure option;
       name : int;
       params : binding list;
       signature : expr option;

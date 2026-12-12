@@ -429,9 +429,18 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
          definitions unfold, its signature included. *)
       with_unfolding e { concrete with abstract = true } (fun () ->
           declare_one e ctx declaration)
-  | Parse.Data { name; params; signature; constructors } ->
+  | Parse.Data { erasure; name; signature; _ }
+  | Parse.Record { erasure; name; signature; _ }
+    when e.compile_time = 0
+         && (Option.is_some erasure
+            || signature = None
+               && Option.fold ~none:false ~some:(Ids.mem e.session.erased)
+                    (existing_datatype e name)) ->
+      (* A separate body inherits its header's quantity. *)
+      erased_position e true (fun () -> declare_one e ctx declaration)
+  | Parse.Data { name; params; signature; constructors; _ } ->
       data e ctx token name params signature constructors
-  | Parse.Record { name; params; signature; body } ->
+  | Parse.Record { name; params; signature; body; _ } ->
       record
         ~body:(fun over ~prepare qualifier list ->
           enclosed e ~outer:ctx.level ~qualifier ~prepare over list
@@ -885,14 +894,15 @@ and mutual e ctx (inner : Parse.declaration list) =
     | Parse.Signature _ ->
         declare_one e ctx declaration;
         None
-    | Parse.Data { name; params; signature = Some signature; _ } ->
-        let id = data_header e ctx declaration.token name params signature in
-        e.headers <- id :: e.headers;
-        Some declaration
-    | Parse.Record { name; params; signature = Some signature; _ } ->
+    | Parse.Data { erasure; name; params; signature = Some signature; _ }
+    | Parse.Record { erasure; name; params; signature = Some signature; _ } ->
+        let is_record =
+          match declaration.decl with Parse.Record _ -> true | _ -> false
+        in
         let id =
-          data_header e ctx declaration.token name params signature
-            ~is_record:true
+          erased_position e (Option.is_some erasure) (fun () ->
+              data_header ~is_record e ctx declaration.token name params
+                signature)
         in
         e.headers <- id :: e.headers;
         Some declaration

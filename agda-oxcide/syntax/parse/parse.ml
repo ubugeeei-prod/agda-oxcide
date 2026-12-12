@@ -356,28 +356,36 @@ let rec module_telescope cursor =
    signature, members, or both. *)
 and type_declaration cursor ~kind =
   ignore (take cursor);
+  let erasure = optional_erasure cursor in
   let name = name cursor in
   let params = parameters cursor in
   let signature =
     if accept cursor Lex.Colon then Some (expression cursor) else None
   in
+  if erasure <> None && signature = None then
+    fail cursor "a quantity belongs on the type signature";
   let members =
     if accept_keyword cursor "where" then Some (block cursor declaration)
     else None
   in
   if signature = None && members = None then
     fail cursor ("expected a " ^ kind ^ " signature or definition");
-  (name, params, signature, members)
+  (erasure, name, params, signature, members)
 
 and data cursor first =
-  let name, params, signature, constructors =
+  let erasure, name, params, signature, constructors =
     type_declaration cursor ~kind:"datatype"
   in
-  { token = first; decl = Data { name; params; signature; constructors } }
+  {
+    token = first;
+    decl = Data { erasure; name; params; signature; constructors };
+  }
 
 and record cursor first =
-  let name, params, signature, body = type_declaration cursor ~kind:"record" in
-  { token = first; decl = Record { name; params; signature; body } }
+  let erasure, name, params, signature, body =
+    type_declaration cursor ~kind:"record"
+  in
+  { token = first; decl = Record { erasure; name; params; signature; body } }
 
 and module_ cursor first ~opened =
   ignore (take cursor);
