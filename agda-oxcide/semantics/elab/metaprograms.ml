@@ -800,10 +800,15 @@ let define_projected r id spelling clauses =
   Definitions.define_group ~allow_named:false e r.origin id spelling r.token
     (List.map clause clauses)
 
+type continuation =
+  | Done
+  | Then of value * continuation
+  | Final_local of (ctx -> unit)
+
 (* Agda's [defineFun]: the clauses are checked as the written clauses of
    the function are, coverage and termination included. Only a function
    that the declaration may define, and that has no clauses yet, can be. *)
-let define_function r name_value clauses =
+let define_function r name_value clauses continuation =
   let e = r.e in
   let generation = generating r "defineFun" in
   let id = declared_or_reserved r name_value in
@@ -814,6 +819,22 @@ let define_function r name_value clauses =
     unsupported e r.token "defining a function that the declaration does not";
   if clauses = [] then fail e r.token ("Missing definition for " ^ spelling);
   let nodes = List.map (clause_node r generation) clauses in
+  (* Just as for written copatterns, the enclosing expression may fix
+     implicit arguments in the signature. Only the last operation of
+     the last declaration may do this. A nested computation has its
+     own continuation and never sees the enclosing expression. *)
+  (match (continuation, generation.scoped, e.pending) with
+  | Final_local use, [ (local_id, token) ], [ (pending, _) ]
+    when local_id = id && pending = id && !(r.withheld)
+         && List.for_all (fun (fields, _) -> fields <> []) nodes ->
+      declare e (text e token) (global_entity id r.origin.level 0);
+      generation.scoped <- [];
+      let generated = e.generated in
+      e.generated <- [];
+      Fun.protect
+        ~finally:(fun () -> e.generated <- generated)
+        (fun () -> use (hide e.defined r.origin))
+  | _ -> ());
   let outer = e.irrelevant_body in
   if Ids.mem e.session.irrelevant id then e.irrelevant_body <- true;
   Fun.protect
@@ -868,7 +889,7 @@ let rec run r ctx computation continuations =
               proceed_result r ctx (With_operand (value, operand)) continuations
           | None -> proceed r ctx value continuations)
       | Some "AGDATCMBIND", [ _; _; _; _; first; next ] ->
-          run r ctx first (next :: continuations)
+          run r ctx first (Then (next, continuations))
       | Some "AGDATCMUNIFY", [ left; right ] ->
           unify r ctx left right;
           proceed r ctx (VCon (r.unit, [])) continuations
@@ -942,7 +963,7 @@ let rec run r ctx computation continuations =
           let (binder : binder), domain = context_entry r ctx text argument in
           let inner = bind e ctx binder.name binder domain in
           (* Agda normalises the result before checking for an escape. *)
-          let value = returned_value (run r inner computation []) in
+          let value = returned_value (run r inner computation Done) in
           if mentions_level e value ctx.level then
             raise
               (Failed
@@ -963,14 +984,14 @@ let rec run r ctx computation continuations =
               r.origin
               (List.rev (items r telescope))
           in
-          proceed_result r ctx (run r inner computation []) continuations
+          proceed_result r ctx (run r inner computation Done) continuations
       | Some "AGDATCMWITHNORMALISATION", [ _; _; flag; computation ] ->
           let previous = !(r.normalising) in
           r.normalising := boolean r flag;
           let value =
             Fun.protect
               ~finally:(fun () -> r.normalising := previous)
-              (fun () -> run r ctx computation [])
+              (fun () -> run r ctx computation Done)
           in
           proceed_result r ctx value continuations
       | Some "AGDATCMASKNORMALISATION", [] ->
@@ -1001,7 +1022,7 @@ let rec run r ctx computation continuations =
           declare_definition r ~postulate:true argument type_;
           proceed r ctx (VCon (r.unit, [])) continuations
       | Some "AGDATCMDEFINEFUN", [ name_value; clauses ] ->
-          define_function r name_value (items r clauses);
+          define_function r name_value (items r clauses) continuations;
           proceed r ctx (VCon (r.unit, [])) continuations
       | Some _, _ ->
           unsupported e r.token
@@ -1139,15 +1160,15 @@ and mentions_level e value level =
   Core.free_in 0 quoted
 
 and proceed r ctx value = function
-  | [] -> Evaluated value
-  | next :: rest -> run r ctx (Core.apply r.e.core next value) rest
+  | Done | Final_local _ -> Evaluated value
+  | Then (next, rest) -> run r ctx (Core.apply r.e.core next value) rest
 
 and proceed_result r ctx result continuations =
   match (result, continuations) with
   | Evaluated value, _ -> proceed r ctx value continuations
-  | With_operand (value, operand), next :: rest ->
+  | With_operand (value, operand), Then (next, rest) ->
       run r ctx (Core.apply_with_operand r.e.core next value operand) rest
-  | With_operand _, [] -> result
+  | With_operand _, (Done | Final_local _) -> result
 
 (* Agda's [getContext]: the variables of the context, innermost first. A
    slot that a clause defines to a value is not a variable. The names and
@@ -1260,7 +1281,7 @@ and catch r ctx first handler =
         incr r.catching;
         Fun.protect ~finally:(fun () -> decr r.catching) @@ fun () ->
         try
-          result := Some (run r ctx first []);
+          result := Some (run r ctx first Done);
           settle_new r obligations constructor_obligations
         with
         | Failed _ -> raise Mismatch
@@ -1269,7 +1290,7 @@ and catch r ctx first handler =
   | Fits -> Option.get !result
   | Different ->
       restore ();
-      run r ctx handler []
+      run r ctx handler Done
   | Waits ->
       unsupported r.e r.token "catchTC of a computation that leaves constraints"
 
@@ -1320,7 +1341,7 @@ let run_on_hole r ctx (tactic @ local) hole type_ =
   in
   let execute () =
     let tactic = tactic () in
-    ignore (run r ctx (Core.apply e.core tactic (eval e ctx reflected)) [])
+    ignore (run r ctx (Core.apply e.core tactic (eval e ctx reflected)) Done)
   in
   try capture_operands e execute with Failed message -> fail e r.token message
 
@@ -1475,7 +1496,8 @@ let tc_unit e token =
    clauses, which [m] must define. [m] runs in the context of the
    declaration, and every definition it generates is checked as a written
    one is. *)
-let declarations e ctx token (kind : Parse.unquote) names value =
+let declarations ?before_final_clauses e ctx token (kind : Parse.unquote) names
+    value =
   (match kind with
   | Parse.Unquote_data -> unsupported e token "unquoteDecl data"
   | Parse.Unquote_decl | Parse.Unquote_def -> ());
@@ -1527,12 +1549,15 @@ let declarations e ctx token (kind : Parse.unquote) names value =
         Expression.check e inner value (eval e inner (tc_unit e token)))
   in
   let r = { (start e ctx token) with generation = Some generation } in
+  let continuation =
+    match before_final_clauses with None -> Done | Some use -> Final_local use
+  in
   Fun.protect
     ~finally:(fun () -> e.generated <- [])
     (fun () ->
       (try
          capture_operands e (fun () ->
-             ignore (run r ctx (eval e inner computation) []))
+             ignore (run r ctx (eval e inner computation) continuation))
        with Failed message -> fail e token message);
       (* Agda's [isDefined] for each name the declaration told. *)
       List.iter

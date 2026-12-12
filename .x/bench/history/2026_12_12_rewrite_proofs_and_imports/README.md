@@ -341,3 +341,12 @@ The eight-worker Cubical run accepted 93 of 1,091 modules, up from
 80. Twelve Categories modules and WildCat.Instances.NonWild now check.
 No outcomes regressed and no checks were incomplete. 590 files now
 reach the square endpoint mismatch in Equiv.Properties.
+
+## Local generated signatures
+
+Ten alternating CLI pairs after two warmups checked the same 50
+definitions in Cubical.Functions.FunExtEquiv. Median time changed
+from 178.26 ms with single field inversion to 178.65 ms with the
+local signature continuation, a 0.2% increase. The second executable
+also includes the concurrent Boolean lowering guard.
+[Raw milliseconds](generated_ms.csv)

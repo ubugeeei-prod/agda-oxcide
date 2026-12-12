@@ -212,7 +212,10 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
         (match clauses with (token, _, _) :: _ -> step token | [] -> ());
         loop rest on_anonymous
     | declaration :: rest ->
-        declare_one e !ctx declaration;
+        let before_final_clauses =
+          if rest = [] then before_final_clauses else None
+        in
+        declare_one ?before_final_clauses e !ctx declaration;
         step declaration.token;
         loop rest on_anonymous
   in
@@ -233,14 +236,15 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
 and declarations e ctx list =
   fst (declarations_hiding e ctx list ignore_anonymous)
 
-and declare_one e ctx (declaration : Parse.declaration) =
+and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
   let token = declaration.token in
   match declaration.decl with
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e ctx token
   | Parse.Unquote { kind; names; value } ->
-      Metaprograms.declarations e ctx token kind names value
+      Metaprograms.declarations ?before_final_clauses e ctx token kind names
+        value
   | Parse.Unfolding _ ->
       fail e token
         "Unfolding declarations can only appear as the first declaration \

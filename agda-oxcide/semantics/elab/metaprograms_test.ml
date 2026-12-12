@@ -943,6 +943,32 @@ unquoteDef out = generate out identity
       in
       accepts (generated "ℕ" ^ "ok : Result.apply out 4 ≡ 4\nok = refl\n");
       rejects (generated "⊤") "!=<");
+  it "should infer a generated signature from its local use" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let generated body =
+        header
+        ^ {|
+identity : {A : Set} → A → A
+identity x = x
+record Result (A : Set) : Set where
+  field apply : A → A
+generate : {A : Set} → Name → (A → A) → TC ⊤
+generate {A} n f = bindTC (quoteTC (Result A)) λ ty →
+  bindTC (declareDef (vArg n) ty) λ _ →
+  bindTC (quoteTC f) λ t → defineFun n
+  (clause [] (vArg (proj (quote Result.apply)) ∷ []) |}
+        ^ body
+        ^ {| ∷ [])
+test : Result ℕ
+test = out
+  where
+  unquoteDecl out = generate out identity
+ok : Result.apply test 4 ≡ 4
+ok = refl
+|}
+      in
+      accepts ~options (generated "t");
+      rejects ~options (generated "(lit (nat 0))") "!=<");
   it "should check generated definitions as pinned Agda does" (fun () ->
       (* Agda 2.8.0 accepts each of these. *)
       accepts
