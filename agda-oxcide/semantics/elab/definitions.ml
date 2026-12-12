@@ -403,9 +403,8 @@ and finish_function e ctx id token nodes mark outer_modules tree =
   install e id (wrap ctx.level tree);
   (match tree with Body _ -> capture_let_value e id | _ -> ());
   List.iter
-    (fun (_, name, contents, public) ->
-      e.scope <- Scope.add_module e.scope [ name ] contents;
-      if public then e.exports <- Scope.add_module e.exports [ name ] contents)
+    (fun (token, name, contents, public) ->
+      Imports.install_where e token name contents ~public)
     clause_modules;
   e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
   e.group <- (id, token) :: e.group;

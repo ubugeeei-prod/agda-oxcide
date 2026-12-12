@@ -258,6 +258,13 @@ let merge_scope e token ~public (contents : entity Scope.t) =
   Scope.fold_modules contents () (fun name inner () ->
       bind_module e ~public name inner)
 
+let install_where e token name contents ~public =
+  match name with
+  | None -> merge_scope e token ~public contents
+  | Some name ->
+      e.scope <- Scope.add_module e.scope [ name ] contents;
+      if public then e.exports <- Scope.add_module e.exports [ name ] contents
+
 (* A name that a directive mentions, with its token. [module x] is a
    different name from [x]. *)
 let mention e (item : Parse.item) = ((item.module_, text e item.name), item.name)

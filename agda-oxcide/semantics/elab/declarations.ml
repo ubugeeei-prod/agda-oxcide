@@ -1297,24 +1297,26 @@ let export_clause_module e ~outer original token contents =
 
 let named_where e ~public ~defer_export ~outer ctx
     (module_ : Parse.where_module) continue =
-  let name =
-    match module_.module_name with
-    | Some token -> text e token
-    | None -> unsupported e module_.module_token "an anonymous where module"
-  in
-  let path = [ name ] in
-  if
-    Scope.find_module e.scope path <> None
-    || defer_export
-       && List.exists (fun (_, found, _, _) -> found = name) e.clause_modules
-  then fail e module_.module_token ("duplicate definition of module " ^ name);
+  let name = Option.map (text e) module_.module_name in
+  (match name with
+  | Some key
+    when Scope.find_module e.scope [ key ] <> None
+         || defer_export
+            && List.exists
+                 (fun (_, found, _, _) -> found = name)
+                 e.clause_modules ->
+      fail e module_.module_token ("duplicate definition of module " ^ key)
+  | _ -> ());
+  (* An anonymous module exports its public contents directly, even from a
+     private parent. [enclosed] already excludes explicitly private names. *)
+  let public = Option.is_none name || public in
   let shadowing = e.shadowing in
   let defer_local_types = e.defer_local_types in
   e.shadowing <- false;
   e.defer_local_types <- true;
   e.nesting <- e.nesting + 1;
   let result, contents =
-    enclosed e ~outer ~qualifier:name ctx module_.body (fun inner _ ->
+    enclosed e ~outer ?qualifier:name ctx module_.body (fun inner _ ->
         e.shadowing <- shadowing;
         e.defer_local_types <- defer_local_types;
         let result = continue inner in
@@ -1327,9 +1329,7 @@ let named_where e ~public ~defer_export ~outer ctx
   if defer_export then
     e.clause_modules <-
       (module_.module_token, name, contents, public) :: e.clause_modules
-  else (
-    e.scope <- Scope.add_module e.scope path contents;
-    if public then e.exports <- Scope.add_module e.exports path contents);
+  else install_where e module_.module_token name contents ~public;
   result
 
 (* Local definitions are lifted over the whole context and stay private. *)

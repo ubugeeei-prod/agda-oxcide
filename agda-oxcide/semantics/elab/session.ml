@@ -674,7 +674,7 @@ type state = {
   mutable postponed_definitions : postponed_definition list option;
   (* Collect checked modules until the function's case tree is complete.
      Constructor order does not determine source scope. *)
-  mutable clause_modules : (int * string * entity Scope.t * bool) list;
+  mutable clause_modules : (int * string option * entity Scope.t * bool) list;
   mutable clause_mode : clause_mode;
   (* Where definitions can learn their types from the enclosing clause. *)
   mutable defer_local_types : bool;

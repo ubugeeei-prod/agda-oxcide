@@ -711,15 +711,29 @@ f zero = helper
     helper = 7
 |}
         "not in scope: AtZero.helper");
-  it "should reject an unsupported anonymous where module" (fun () ->
+  it "should open public anonymous where names over the pattern variables"
+    (fun () ->
+      accepts
+        {|
+f : ℕ → ℕ
+f zero = base
+  module _ where
+    base = 7
+f (suc n) = helper
+  module _ where
+    helper = n + base
+check : helper 2 ≡ 9
+check = refl
+|};
       rejects
         {|
 f : ℕ → ℕ
-f n = helper
+f zero = base
+f (suc n) = base
   module _ where
-    helper = n
+    base = 7
 |}
-        "unsupported: an anonymous where module");
+        "not in scope: base");
   it "should infer codomain dependencies only for accessible arguments"
     (fun () ->
       rejects "identity : ℕ → _\nidentity n = refl {x = n}\n"

@@ -1355,13 +1355,11 @@ and finish_in_scope e p (row : row) =
   | [] -> finish_clause e p row
   | modules ->
       let scope = e.scope in
-      e.scope <-
-        List.fold_right
-          (fun (token, name, contents, _) scope ->
-            if token < row.rhs.node.token then
-              Scope.add_module scope [ name ] contents
-            else scope)
-          modules scope;
+      List.iter
+        (fun (token, name, contents, _) ->
+          if token < row.rhs.node.token then
+            Imports.install_where e token name contents ~public:false)
+        (List.rev modules);
       let tree = finish_clause e p row in
       e.scope <- scope;
       tree

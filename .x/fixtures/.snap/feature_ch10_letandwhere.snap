@@ -11,10 +11,10 @@ ex10_whereblock_definitions	accept	accepted
 ex11_reject_signature_binder_whereblock	reject	rejected	ch10_letandwhere/ex11_reject_signature_binder_whereblock.agda:14:21: typing: not in scope: A
 ex12_reject_whereblock_outside_parent	reject	rejected	ch10_letandwhere/ex12_reject_whereblock_outside_parent.agda:18:8: typing: not in scope: twice
 ex13_named_whereblock	accept	accepted
-ex14_anonymous_namespace_whereblock	accept	unsupported	ch10_letandwhere/ex14_anonymous_namespace_whereblock.agda:13:3: typing: unsupported: an anonymous where module
+ex14_anonymous_namespace_whereblock	accept	accepted
 ex15_hidden_parent_named_whereblock	accept	accepted
-ex16_hidden_parent_anonymous_whereblock	accept	unsupported	ch10_letandwhere/ex16_hidden_parent_anonymous_whereblock.agda:13:7: typing: unsupported: an anonymous where module
-ex17_reject_explicitly_hidden_local	reject	unsupported	ch10_letandwhere/ex17_reject_explicitly_hidden_local.agda:13:5: typing: unsupported: an anonymous where module
+ex16_hidden_parent_anonymous_whereblock	accept	accepted
+ex17_reject_explicitly_hidden_local	reject	rejected	ch10_letandwhere/ex17_reject_explicitly_hidden_local.agda:17:9: typing: not in scope: Parent₃.local
 ex18_proving_about_local_functions	accept	accepted
 ex19_hidden_helper_for_proofs	accept	accepted
 ex20_letexpression_versus_whereblock	accept	accepted

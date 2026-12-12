@@ -491,3 +491,9 @@ modules have no successful baseline. [Raw milliseconds](eqdata_ms.csv)
 The 2,099-definition control took a median 394.39 ms at 0e4bc83e and
 394.01 ms with the revised primitive signature checks, a 0.1% decrease.
 [Raw milliseconds](postbind_ms.csv)
+
+## Anonymous where exports
+
+The 2,099-definition control took a median 395.43 ms at 1b3e42e1
+and 396.62 ms with optional where module names, a 0.3% increase.
+[Raw milliseconds](anonblock_ms.csv)
