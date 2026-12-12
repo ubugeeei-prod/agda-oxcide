@@ -103,28 +103,21 @@ let consistent c = Option.is_some (simplify1 (fun c -> Some [ c ]) c)
 
 (* Nodes and labels. [X --(R, n)--> Y] means [X R Y + n]. *)
 type node = Zero | Top | Rigid_node of int | Flex_node of int
-type label = Label of cmp * int | Unconnected
+type label = Label of cmp * int
 
-(* [toWeight]: [None] is an infinite weight. *)
-let weight = function
-  | Label (Le, w) -> Some w
-  | Label (Lt, w) -> Some (w - 1)
-  | Unconnected -> None
-
-let negative label = match weight label with Some w -> w < 0 | None -> false
+(* [toWeight] on an edge. A missing edge is represented by the lookup. *)
+let weight = function Label (Le, w) -> w | Label (Lt, w) -> w - 1
+let negative label = weight label < 0
 
 (* [instance Ord Label]. *)
 let label_leq left right =
   match (left, right) with
-  | _, Unconnected -> true
-  | Unconnected, Label _ -> false
   | Label (Lt, w), Label (Lt, w') | Label (Le, w), Label (Le, w') -> w <= w'
   | Label (Lt, w), Label (Le, w') -> w - 1 <= w'
   | Label (Le, w), Label (Lt, w') -> w + 1 <= w'
 
 let meet left right =
   match (left, right) with
-  | Unconnected, label | label, Unconnected -> label
   | Label (Lt, w), Label (Lt, w') -> Label (Lt, min w w')
   | Label (Le, w), Label (Le, w') -> Label (Le, min w w')
   | Label (Lt, w), Label (Le, w') -> Label (Lt, min w (w' + 1))
@@ -135,7 +128,6 @@ let compose left right =
   | Label (Lt, w), Label (Lt, w') -> Label (Lt, w + w' - 1)
   | Label (cmp, w), Label (cmp', w') ->
       Label ((if cmp = Lt || cmp' = Lt then Lt else Le), w + w')
-  | _, Unconnected | Unconnected, _ -> Unconnected
 
 let node_of_expr = function
   | Const n -> (Zero, n)
@@ -163,15 +155,12 @@ let lookup graph source target = Hashtbl.find_opt graph.edges (source, target)
 
 let insert graph source target label =
   tick graph;
-  match label with
-  | Unconnected -> ()
-  | Label _ ->
-      let label =
-        match lookup graph source target with
-        | Some existing -> meet existing label
-        | None -> label
-      in
-      Hashtbl.replace graph.edges (source, target) label
+  let label =
+    match lookup graph source target with
+    | Some existing -> meet existing label
+    | None -> label
+  in
+  Hashtbl.replace graph.edges (source, target) label
 
 let edge_list graph =
   Hashtbl.fold (fun (s, t) l found -> (s, t, l) :: found) graph.edges []
@@ -255,9 +244,12 @@ let hypothesis_graph budget rigids hypotheses =
   else Ok graph
 
 (* [hypConn]. *)
-let connection hypotheses source target =
-  if source = target then Label (Le, 0)
-  else Option.value ~default:Unconnected (lookup hypotheses source target)
+let connection_leq hypotheses source target label =
+  if source = target then label_leq (Label (Le, 0)) label
+  else
+    match lookup hypotheses source target with
+    | Some known -> label_leq known label
+    | None -> false
 
 (* [implies]: every edge between rigids and constants of [graph] carries at
    most the information of one of [hypotheses]. *)
@@ -268,7 +260,6 @@ let implies hypotheses graph =
       || target = Top
       || (match source with Flex_node _ -> true | _ -> false)
       || (match target with Flex_node _ -> true | _ -> false)
-      || label = Unconnected
       ||
       match lookup hypotheses source target with
       | None -> false
@@ -279,8 +270,7 @@ let implies hypotheses graph =
 let constraint_graph constraints hypotheses =
   let test c =
     let source, target, label = edge_of_constraint c in
-    if label_leq (connection hypotheses source target) label then Some [ c ]
-    else None
+    if connection_leq hypotheses source target label then Some [ c ] else None
   in
   let* constraints =
     Result.map_error
@@ -293,9 +283,6 @@ let constraint_graph constraints hypotheses =
   else if not (implies hypotheses graph) then
     Error "size constraint graph constrains size hypotheses"
   else Ok graph
-
-let plus_weight expr label =
-  match weight label with Some w -> plus expr w | None -> Infinity
 
 (* [edgeToLowerBound] and [edgeToUpperBound], ignoring flexible bounds. *)
 type bounds = {
@@ -314,13 +301,10 @@ let bounds graph =
             { found with lower = (x, Const 0) :: found.lower }
         | Zero, Flex_node x, Label (Lt, o) when o >= 1 ->
             { found with lower = (x, Const 0) :: found.lower }
-        | source, Flex_node x, label -> (
-            match weight label with
-            | Some w ->
-                let bound = plus (expr_of_node source) (-w) in
-                if flexible bound then found
-                else { found with lower = (x, bound) :: found.lower }
-            | None -> found)
+        | source, Flex_node x, label ->
+            let bound = plus (expr_of_node source) (-weight label) in
+            if flexible bound then found
+            else { found with lower = (x, bound) :: found.lower }
         | _ -> found
       in
       match (source, target, label) with
@@ -328,7 +312,7 @@ let bounds graph =
       | Flex_node x, Top, Label (Lt, _) ->
           { found with finite = x :: found.finite }
       | Flex_node x, target, label ->
-          let bound = plus_weight (expr_of_node target) label in
+          let bound = plus (expr_of_node target) (weight label) in
           if flexible bound then found
           else { found with upper = (x, bound) :: found.upper }
       | _ -> found)
@@ -354,8 +338,7 @@ let smallest hypotheses candidates =
                   n <> n'
                   &&
                   match lookup hypotheses n' n with
-                  | Some l -> (
-                      match weight l with Some w -> w <= 0 | None -> false)
+                  | Some l -> weight l <= 0
                   | None -> false)
                 candidates))
       candidates
@@ -372,14 +355,10 @@ let largest hypotheses candidates =
                   n <> n'
                   &&
                   match lookup hypotheses n n' with
-                  | Some l -> (
-                      match weight l with Some w -> w <= 0 | None -> false)
+                  | Some l -> weight l <= 0
                   | None -> false)
                 candidates))
       candidates
-
-let max_weight a b =
-  match (a, b) with Some a, Some b -> Some (max a b) | _ -> None
 
 (* [lub'] and [glb']: the unique smallest common successor, or largest
    common predecessor, in the hypotheses. *)
@@ -403,15 +382,8 @@ let common hypotheses ~successors (node1, n) (node2, m) =
   match chosen with
   | [ n0 ] ->
       let _, l1, l2 = List.find (fun (node, _, _) -> node = n0) shared in
-      let offset =
-        max_weight
-          (Option.map (( + ) n) (weight l1))
-          (Option.map (( + ) m) (weight l2))
-      in
-      Some
-        (match offset with
-        | Some o -> plus (expr_of_node n0) o
-        | None -> Infinity)
+      let offset = max (n + weight l1) (m + weight l2) in
+      Some (plus (expr_of_node n0) offset)
   | _ -> None
 
 let lub hypotheses a1 a2 =
@@ -462,9 +434,8 @@ let rigid_below hypotheses = function
       let candidates =
         List.filter_map
           (fun (source, _, label) ->
-            match weight label with
-            | Some o when o <= m -> Some (source, o)
-            | _ -> None)
+            let offset = weight label in
+            if offset <= m then Some (source, offset) else None)
           (incoming hypotheses (Rigid_node i))
       in
       let pick =

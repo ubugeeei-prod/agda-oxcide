@@ -41,9 +41,9 @@ let () =
       require
         (Result.is_ok (solve ~hypotheses:[ lt j i ] [ le (Rigid (1, 1)) i ]))
         "↑ j ≤ i";
-      require
-        (Result.is_error (solve ~hypotheses:[] [ le j i ]))
-        "unrelated rigids");
+      assert_eq
+        ~expected:(Error "size constraint not consistent with size hypotheses")
+        (solve ~hypotheses:[] [ le j i ]));
   it "should detect constraints that are contradictory on their own" (fun () ->
       require (not (consistent (le Infinity i))) "∞ ≤ i";
       require (consistent (le i Infinity)) "i ≤ ∞";
@@ -146,7 +146,15 @@ let () =
       (* ↑ ↑ X ≤ i reaches k. *)
       assert_eq
         ~expected:(Ok [ (4, Rigid (2, 0)) ])
-        (solve ~hypotheses:[ lt j i; lt k j ] [ le (Flex (4, 2)) i ]));
+        (solve ~hypotheses:[ lt j i; lt k j ] [ le (Flex (4, 2)) i ]);
+      (* A constant is enough if it is the only predecessor. *)
+      assert_eq
+        ~expected:(Ok [ (4, Const 1) ])
+        (solve ~hypotheses:[ lt (Const 1) i ] [ le (Flex (4, 1)) i ]);
+      (* Among several predecessors, the solver prefers a rigid to zero. *)
+      assert_eq
+        ~expected:(Ok [ (4, j) ])
+        (solve ~hypotheses:[ lt (Const 1) i; lt j i ] [ le (Flex (4, 1)) i ]));
   it "should reject negative cycles and inconsistent constraints" (fun () ->
       require
         (Result.is_error

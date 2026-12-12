@@ -25,3 +25,24 @@ collecting comparisons. Whole-project check time and peak RSS were outside
 this run's scope.
 
 [Raw paired samples](samples.csv)
+
+## Edge label refactor
+
+The follow-up compares `263e9a37` with the removal of the disconnected label
+on the same machine and compiler. Besides the repeated comparison, it solves
+`rᵢ ≤ X` for each rigid in a chain with hypotheses `rᵢ < rᵢ₊₁`. Each run
+checks that the solver selects the final rigid in the chain. The nine paired
+rounds use 60 solves for 32 repeats, 15 for 8,192 repeats, and 20 for each
+chain size. Warmup, GC, and alternation follow the first run.
+
+| Workload | Median CPU ms before | Median CPU ms after | Heap bytes in both |
+| --- | ---: | ---: | ---: |
+| 32 repeats | 0.00562 | 0.00568 | 15,809 |
+| 8,192 repeats | 1.263 | 1.270 | 3,410,373 |
+| 12 rigids | 0.552 | 0.549 | 687,684 |
+| 36 rigids | 14.650 | 14.346 | 16,505,484 |
+
+Heap allocation matched in all four cases. Median CPU time moved by at most
+about 2.1% in either direction in these samples.
+
+[Raw paired samples for the refactor](edge_labels_samples.csv)
