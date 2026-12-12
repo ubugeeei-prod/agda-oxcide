@@ -383,6 +383,36 @@ example = refl
       rejects ~options
         (counter ^ "count (step rest) = count (copy (step (step rest)))\n")
         "termination checking failed for count");
+  it "should ignore dotted higher constructors but keep ordinary descent"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --cubical #-}\n" in
+      let family =
+        {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to Path)
+data N : Set where
+  start : N
+  next : N → N
+  step : (x : N) → Path (next x) x
+data Seen : N → Set where
+  seen : (x : N) → Seen (next x)
+|}
+      in
+      accepts ~options
+        (family
+       ^ {|
+count : ℕ → (x : N) → Seen x → ℕ
+count zero x p = zero
+count (suc n) .(next x) (seen x) = count n (next x) (seen x)
+|}
+        );
+      rejects ~options
+        (family
+       ^ {|
+loop : (all : (x : N) → Seen x) → (x : N) → Seen x → ℕ
+loop all .(next x) (seen x) = loop all x (all x)
+|}
+        )
+        "termination checking failed for loop");
   it "should count descent only at datatypes without K" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       (* At the type [X], [f] is smaller than [wrap f] only because matching

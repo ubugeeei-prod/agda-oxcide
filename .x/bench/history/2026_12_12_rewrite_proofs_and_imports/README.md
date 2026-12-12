@@ -518,3 +518,9 @@ The 2,099-definition control took a median 528.08 ms at 7598f71e and
 502.27 ms with symbolic validation of fixed indices. Concurrent builds
 and corpus checks increased variability, so the difference does not
 establish a speedup. [Raw milliseconds](syminj_ms.csv)
+
+## Dotted higher constructors
+
+The 195-definition HLevels control took a median 246.79 ms at e26523fd
+and 245.60 ms with higher point constructors hidden in dotted patterns.
+Concurrent corpus work adds noise. [Raw milliseconds](forcedhit_ms.csv)

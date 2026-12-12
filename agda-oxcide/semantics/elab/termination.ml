@@ -1050,6 +1050,24 @@ let check e group =
         Core.project core value field projection
     | _ -> opaque
   in
+  (* A path can equate a point constructor with one of its fields. A
+     forced occurrence of that constructor therefore gives no structural
+     descent. Keep real splits and the ordinary constructors around a
+     dotted higher constructor visible. *)
+  let rec forced_shape env term =
+    match Core.spine_view [] term with
+    | Con id, _
+      when Ids.mem e.session.higher_inductive
+             (Core.constructor_info core id).datatype ->
+        opaque
+    | ((Con _ | Def _) as head), arguments ->
+        List.fold_left
+          (fun value argument ->
+            Core.tick core;
+            Core.apply core value (forced_shape env argument))
+          (Core.eval core env head) arguments
+    | _ -> shape env term
+  in
   (* Solved metavariables in an argument, such as inferred types, are read
      through before deciding whether inlining may drop the argument. *)
   let rec solved level env term =
@@ -1800,7 +1818,12 @@ let check e group =
                 match values with
                 | value :: tail ->
                     if index = next then
-                      shape env term :: update (index + 1) tail remaining
+                      let value =
+                        if Ids.length e.session.higher_inductive = 0 then
+                          shape env term
+                        else forced_shape env term
+                      in
+                      value :: update (index + 1) tail remaining
                     else value :: update (index + 1) tail refinements
                 | [] -> raise (Internal "termination index refinement"))
           in

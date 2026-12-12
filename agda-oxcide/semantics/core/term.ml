@@ -184,7 +184,7 @@ type tree =
       data : int;
       branches : (int * tree) option iarray;
       (* Forced shapes of existing slots, by branch and de Bruijn index.
-         Only termination checking reads these. *)
+         Used by termination checking and inverse-head construction. *)
       index_refinements : (int * term) list iarray option;
     }
   | Split_literal of {

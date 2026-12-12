@@ -52,6 +52,8 @@ SafeFlagNoUniverseCheck.agda	SafeFlagNoUniverseCheck	@9:1: typing: [SafeFlagNoUn
 # Positivity, termination, and guardedness
 AbstractTermination.agda	TerminationIssue	typing: termination checking failed for f: a recursive call does not decrease any argument
 Issue503.agda	TerminationIssue	typing: termination checking failed for div: a recursive call does not decrease any argument
+Issue4606.agda	TerminationIssue	@40:3: typing: termination checking failed for α: a recursive call does not decrease any argument
+Issue7346.agda	TerminationIssue	@26:1: typing: termination checking failed for not-suc: a recursive call does not decrease any argument
 BadInductionRecursion1.agda	NotStrictlyPositive	typing: D is not strictly positive, because it occurs in the definition of D′
 CoinductiveUnitRecord.agda	TerminationIssue	typing: termination checking failed for bad: a recursive call does not decrease any argument
 NotStrictlyPositiveInMutual.agda	NotStrictlyPositive	typing: Cheat is not strictly positive, because it occurs to the left of an arrow
