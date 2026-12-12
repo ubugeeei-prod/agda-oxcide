@@ -196,6 +196,38 @@ open Pack
         ~modules:[ ("Packed", imported) ]
         "open import Packed\nopen Pack\nbad : Pack → Set\nbad p = value p\n"
         "p .Carrier !=< Set");
+  let exact =
+    "{-# OPTIONS -Wignore --exact-split -WUselessPragma \
+     -WInvalidCatchallPragma -Werror #-}\n"
+  in
+  let mark = "{-# CATCHALL #-}\n" in
+  let first = "f : Bool → Bool\nf true = false\n" in
+  it "should suppress exact split warnings only on the marked clause" (fun () ->
+      accepts ~options:exact (first ^ mark ^ "f _ = true\n");
+      rejects ~options:exact (first ^ "f _ = true\n") "CoverageNoExactSplit";
+      rejects ~options:exact
+        ("f : Bool → Bool → Bool\nf true true = true\n" ^ mark
+       ^ "f _ false = false\nf _ _ = true\n")
+        "CoverageNoExactSplit");
+  it "should flag a redundant catchall after checking the whole clause"
+    (fun () ->
+      accepts ~options:exact ("f : Bool → Bool\n" ^ mark ^ "f x = x\n");
+      rejects ~options:exact
+        (first ^ mark ^ "f false = true\n")
+        "[UselessPragma] Superfluous CATCHALL pragma");
+  it "should diagnose dangling and repeated catchall pragmas" (fun () ->
+      rejects ~options:exact
+        ("f : Bool → Bool\nf x = x\n" ^ mark)
+        "InvalidCatchallPragma";
+      rejects ~options:exact
+        (first ^ mark ^ mark ^ "f _ = false\n")
+        "InvalidCatchallPragma");
+  it "should still check the body and coverage of a marked clause" (fun () ->
+      rejects (first ^ mark ^ "f _ = zero\n") "!=< Bool";
+      rejects
+        ("f : Bool → Bool → Bool\nf true true = true\n" ^ mark
+       ^ "f _ false = false\n")
+        "incomplete pattern matching");
   it "should ensure that options that cannot be honoured are refused" (fun () ->
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";

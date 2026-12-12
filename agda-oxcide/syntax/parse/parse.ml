@@ -455,6 +455,7 @@ and clause cursor first lhs =
     decl =
       Clause
         {
+          catchall = None;
           lhs;
           with_patterns = List.rev !with_patterns;
           rewrites;

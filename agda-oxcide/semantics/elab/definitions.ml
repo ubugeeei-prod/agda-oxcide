@@ -100,7 +100,28 @@ and compare_arguments core (earlier : arg_pattern list)
   | _ -> More_patterns
 
 let rec copy_clause (node : node) =
-  { node with used = false; children = List.map copy_clause node.children }
+  let catchall =
+    match node.catchall with Needed token -> Marked token | other -> other
+  in
+  {
+    node with
+    catchall;
+    used = false;
+    children = List.map copy_clause node.children;
+  }
+
+(* A single inexact leaf justifies the pragma on the whole source clause. *)
+let rec check_catchalls e id nodes =
+  List.iter
+    (fun node ->
+      (match node.catchall with
+      | Marked token ->
+          warn e token UselessPragma
+            ("Superfluous CATCHALL pragma\nwhen checking the definition of "
+            ^ Core.short_name (Core.global e.core id).name)
+      | Unmarked | Needed _ -> ());
+      if node.children <> [] then check_catchalls e id node.children)
+    nodes
 
 let rec wrap count tree =
   if count = 0 then tree else wrap (count - 1) (Bind tree)
@@ -355,7 +376,7 @@ let rec define_function ?(trailing = As_written) ?written_in e ctx id token
                definition_ctx = ctx;
                written_in = written;
                definition_token = token;
-               clauses = nodes;
+               clauses = List.map copy_clause nodes;
                trailing;
                open_before = signature_open_count e id;
                stuck = (stuck_token, message);
@@ -370,6 +391,7 @@ and finish_function e ctx id token nodes mark outer_modules tree =
   | Some node ->
       fail e node.token "this clause is unreachable and was not checked"
   | None -> ());
+  check_catchalls e id nodes;
   (* The enclosing definition's mark also covers its where declarations. *)
   let own, others =
     List.partition (fun (other, _, _) -> other = id) e.deferred

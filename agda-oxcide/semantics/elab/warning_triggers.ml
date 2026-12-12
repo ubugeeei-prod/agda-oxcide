@@ -52,8 +52,8 @@ let trigger options (warning : Warnings.name) =
   (* Reported when a clause's variables are named, at its leaf or absurd
      split. *)
   | PatternShadowsConstructor -> Decided
-  (* Reported at a leaf whose clause is not exact; CATCHALL is refused. *)
-  | CoverageNoExactSplit -> Decided
+  (* Check placement when grouping clauses and exactness at their leaves. *)
+  | CoverageNoExactSplit | InvalidCatchallPragma -> Decided
   (* agx rejects a clause that no case reaches. Its case tree reaches other
      clauses than Agda's only when a literal split meets a dot pattern,
      which is refused there. *)
@@ -126,7 +126,6 @@ let trigger options (warning : Warnings.name) =
   | EmptyConstructor | InvalidConstructorBlock -> Around [ lone_constructors ]
   | CantGeneralizeOverSorts -> Around [ "variable" ]
   | UselessMacro -> Around [ "macro" ]
-  | InvalidCatchallPragma -> Around (pragmas [ "CATCHALL" ])
   | InvalidCoverageCheckPragma -> Around (pragmas [ "NON_COVERING" ])
   | InvalidNoPositivityCheckPragma -> Around (pragmas [ "NO_POSITIVITY_CHECK" ])
   | InvalidNoUniverseCheckPragma -> Around (pragmas [ "NO_UNIVERSE_CHECK" ])

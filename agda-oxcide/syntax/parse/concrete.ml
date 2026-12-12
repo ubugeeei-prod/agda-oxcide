@@ -187,6 +187,8 @@ and block =
   | Overlap
 
 and clause = {
+  (* Linked to the preceding pragma when grouping adjacent declarations. *)
+  catchall : int option;
   lhs : expr;
   with_patterns : expr list;
   rewrites : expr list;

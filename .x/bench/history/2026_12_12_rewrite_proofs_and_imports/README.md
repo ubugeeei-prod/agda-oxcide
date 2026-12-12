@@ -412,3 +412,9 @@ and 395.50 ms with local postulate type inference, a 0.5% increase.
 The 2,099-definition control took a median 381.82 ms at c2e5a56f
 and 382.54 ms with inferred let function types, a 0.2% increase.
 [Raw milliseconds](letpi_ms.csv)
+
+## Catchall clauses
+
+The 2,099-definition control took a median 383.13 ms at 707c85b3
+and 382.05 ms with clause annotations, a 0.3% decrease.
+[Raw milliseconds](catchonly_ms.csv)

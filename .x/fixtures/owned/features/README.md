@@ -22,7 +22,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 26 | 18 | 8 | 17 | 8 |  |  |  | 1 |  |
 | [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 13 | 7 |  |  |  |  |  |
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 20 | 16 | 4 | 16 | 4 |  |  |  |  |  |
-| [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 13 | 8 |  |  |  | 2 |  |
+| [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 15 | 8 |  |  |  |  |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
 | [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 27 | 12 |  |  |  | 1 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 16 | 7 | 3 |  |  |  |  |
@@ -40,7 +40,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 15 | 5 | 1 |  |  | 1 |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 30 | 20 | 10 | 19 | 10 | 1 |  |  |  |  |
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 19 | 12 | 7 | 12 | 7 |  |  |  |  |  |
-| [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 28 | 15 | 13 | 13 | 13 | 1 |  |  | 1 |  |
+| [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 28 | 15 | 13 | 14 | 13 | 1 |  |  |  |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 39 | 21 | 18 | 17 | 17 | 5 |  |  |  |  |
 | [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 31 | 13 | 18 | 8 | 17 | 6 |  |  |  |  |
 | [`ch28_universe_levels`](ch28_universe_levels/README.md) — Universe Levels | 23 | 11 | 12 | 8 | 10 | 5 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 524 | 418 | 110 | 1 |  | 14 |  |
+| **Total** | 1067 | 606 | 461 | 527 | 418 | 110 | 1 |  | 11 |  |
 
 ## Wrongly accepted (known)
 

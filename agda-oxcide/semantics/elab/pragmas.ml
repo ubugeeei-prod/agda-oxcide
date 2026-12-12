@@ -1776,6 +1776,12 @@ let not_projection_like e ctx token name =
     | Some { entity = Constructors _ | Synonym _; _ } -> expects ()
     | _ -> unsupported e token ("NOT_PROJECTION_LIKE for " ^ name)
 
+let is_catchall e token = pragma_words (pragma_body e token) = [ "CATCHALL" ]
+
+let invalid_catchall e token =
+  warn e token InvalidCatchallPragma
+    "The CATCHALL pragma can only precede a function clause."
+
 let pragma e ctx token =
   let body = pragma_body e token in
   let words = pragma_words body in
@@ -1784,6 +1790,7 @@ let pragma e ctx token =
       Option.iter (fail e token) (unsafe_pragma word)
   | _ -> ());
   match words with
+  | [ "CATCHALL" ] -> invalid_catchall e token
   (* The file's leading OPTIONS pragmas are already applied. Agda ignores the
      others with a benign warning. *)
   | "OPTIONS" :: _ ->

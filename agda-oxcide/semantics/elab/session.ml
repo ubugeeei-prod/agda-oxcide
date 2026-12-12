@@ -354,8 +354,11 @@ type session = {
   mutable bound_generalized : (int * int * value) list;
 }
 
+type catchall = Unmarked | Marked of int | Needed of int
+
 type node = {
   token : int;
+  mutable catchall : catchall;
   patterns : arg_pattern list;
   with_patterns : pattern list;
   rewrites : Parse.expr list;

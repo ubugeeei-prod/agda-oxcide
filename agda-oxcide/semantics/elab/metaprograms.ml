@@ -755,6 +755,7 @@ let clause_node r generation value =
   ( fields,
     {
       token = r.token;
+      catchall = Unmarked;
       patterns;
       with_patterns = [];
       rewrites = [];
@@ -787,6 +788,7 @@ let define_projected r id spelling clauses =
     let clause : Parse.clause =
       {
         lhs = placeholder r.token;
+        catchall = None;
         with_patterns = [];
         rewrites = [];
         using_ = [];

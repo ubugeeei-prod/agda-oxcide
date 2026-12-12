@@ -382,28 +382,33 @@ let mark_inexact e ctx variable (rows : row list) =
    exact. *)
 let inexact_clause e (p : problem) (row : row) =
   let node = row.rhs.node in
-  (* A clause of a pattern-matching lambda starts at its first pattern. *)
-  let token =
-    match node.patterns with
-    | first :: _ when Lex.kind e.tokens node.token = Lex.Lambda -> first.origin
-    | _ -> node.token
-  in
-  (* Agda reports the clauses of a definition together, once. *)
-  let message =
-    "Exact splitting is enabled, but the following clauses could not be \
-     preserved as definitional equalities in the translation to a case tree\n\
-     when checking the definition of "
-    ^ Core.short_name (Core.global e.core p.owner).name
-  in
-  if
-    row.inexact
-    && not
-         (List.exists
-            (fun (report : Warnings.report) ->
-              report.warning = CoverageNoExactSplit
-              && String.equal report.message message)
-            e.warnings)
-  then warn e token CoverageNoExactSplit message
+  match node.catchall with
+  | _ when not row.inexact -> ()
+  | Needed _ -> ()
+  | Marked token -> node.catchall <- Needed token
+  | Unmarked ->
+      (* A clause of a pattern-matching lambda starts at its first pattern. *)
+      let token =
+        match node.patterns with
+        | first :: _ when Lex.kind e.tokens node.token = Lex.Lambda ->
+            first.origin
+        | _ -> node.token
+      in
+      (* Agda reports the clauses of a definition together, once. *)
+      let message =
+        "Exact splitting is enabled, but the following clauses could not be \
+         preserved as definitional equalities in the translation to a case tree\n\
+         when checking the definition of "
+        ^ Core.short_name (Core.global e.core p.owner).name
+      in
+      if
+        not
+          (List.exists
+             (fun (report : Warnings.report) ->
+               report.warning = CoverageNoExactSplit
+               && String.equal report.message message)
+             e.warnings)
+      then warn e token CoverageNoExactSplit message
 
 exception Undecided_split of int * string
 

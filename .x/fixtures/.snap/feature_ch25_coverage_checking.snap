@@ -20,7 +20,7 @@ ex19_absurd_inferred	accept	accepted
 ex20_cyclic_index	accept	accepted
 ex21_occurs_under_function	reject	rejected	ch25_coverage_checking/ex21_occurs_under_function.agda:19:12: typing: cannot decide whether the constructor refl applies: n occurs in suc (pred n)
 ex22_stuck_index	reject	rejected	ch25_coverage_checking/ex22_stuck_index.agda:12:15: typing: cannot decide whether the constructor refl applies: 0 ≟ n + m
-ex23_exact_split_catchall	accept	rejected	ch25_coverage_checking/ex23_exact_split_catchall.agda:11:1: typing: incomplete pattern matching: no clause covers (false) (true)
+ex23_exact_split_catchall	accept	accepted
 ex24_exact_split_unmarked	reject	rejected	ch25_coverage_checking/ex24_exact_split_unmarked.agda:15:1: typing: [CoverageNoExactSplit] Exact splitting is enabled, but the following clauses could not be preserved as definitional equalities in th
 ex25_literal_patterns	reject	rejected	ch25_coverage_checking/ex25_literal_patterns.agda:11:1: typing: incomplete pattern matching: no clause covers (suc (suc (suc n)))
 ex26_unreachable_clause	accept	accepted

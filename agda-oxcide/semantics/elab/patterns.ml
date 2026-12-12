@@ -448,6 +448,10 @@ let rec build_nodes ~allow_named e ctx name
       let node =
         {
           token;
+          catchall =
+            (match clause.catchall with
+            | None -> Unmarked
+            | Some pragma -> Marked pragma);
           patterns;
           with_patterns;
           rewrites = clause.rewrites;

@@ -177,14 +177,34 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
   let rec loop (list : Parse.declaration list) (on_anonymous @ local) =
     match list with
     | [] -> ()
-    | { decl = Parse.Clause _; _ } :: _ ->
-        let rec run clauses = function
+    | first :: _
+      when match first.decl with
+           | Parse.Clause _ -> true
+           | Parse.Pragma -> is_catchall e first.token
+           | _ -> false ->
+        let rec run clauses pending = function
+          | ({ decl = Parse.Pragma; token } : Parse.declaration) :: rest
+            when is_catchall e token -> (
+              match pending with
+              | None -> run clauses (Some token) rest
+              | Some _ ->
+                  invalid_catchall e token;
+                  run clauses pending rest)
           | ({ decl = Parse.Clause clause; token } : Parse.declaration) :: rest
             ->
-              run ((token, clause) :: clauses) rest
-          | rest -> (List.rev clauses, rest)
+              (* Agda retains no pragma range on the first clause. *)
+              let clause =
+                match pending with
+                | Some _ when clauses <> [] ->
+                    { clause with catchall = pending }
+                | _ -> clause
+              in
+              run ((token, clause) :: clauses) None rest
+          | rest ->
+              Option.iter (invalid_catchall e) pending;
+              (List.rev clauses, rest)
         in
-        let clauses, rest = run [] list in
+        let clauses, rest = run [] None list in
         let clauses =
           List.map
             (fun (token, clause) -> (token, clause, lhs e !ctx clause))
@@ -192,7 +212,8 @@ let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
         in
         (match (before_final_clauses, rest, e.pending) with
         | Some use, [], [ (id, _) ]
-          when signature_open_count e id > 0
+          when clauses <> []
+               && signature_open_count e id > 0
                && List.for_all
                     (fun ((_, (source : Parse.clause), lhs) as clause) ->
                       (Copatterns.projected clause
@@ -1541,6 +1562,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
             ( token,
               {
                 Parse.lhs = expr;
+                catchall = None;
                 with_patterns = [];
                 rewrites = [];
                 using_ = [];
@@ -1557,6 +1579,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
       let node patterns body =
         {
           token = expr.first;
+          catchall = Unmarked;
           patterns;
           with_patterns = [];
           rewrites = [];
