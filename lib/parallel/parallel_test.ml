@@ -3,13 +3,6 @@ let raises, invalid_argument = Test.(raises, invalid_argument)
 
 let () =
   describe "parallel" @@ fun it ->
-  let busy n =
-    let total = ref 0 in
-    for step = 1 to 200_000 do
-      total := (!total + (step * n)) land 0xffff
-    done;
-    !total
-  in
   it "should ensure that results keep the order of the items" (fun () ->
       let items = List.init 1000 Fun.id in
       require
@@ -64,26 +57,28 @@ let () =
             "a slot was missing or out of order";
           equal_int ~expected:count (Atomic.get calls))
         counts);
-  it "should ensure that several domains share the work" (fun () ->
-      let items = List.init 200 Fun.id in
-      let domains =
-        Parallel.map
-          (fun n ->
-            ignore (busy n);
-            Multicore.current_domain ())
-          items
-        |> List.sort_uniq Int.compare
+  it "should start a second worker when two are available" (fun () ->
+      (* A single worker can claim every batch before the other runs.
+         Observe both initializers, even when they share a domain. *)
+      let caller = Thread.id (Thread.self ()) in
+      let local = Atomic.make 0 and remote = Atomic.make 0 in
+      let workers = min 2 (Parallel.available ()) in
+      let items =
+        Parallel.map_with ~max_workers:workers
+          ~init:(fun () ->
+            Atomic.incr
+              (if Thread.id (Thread.self ()) = caller then local else remote))
+          (fun () n -> n + 1)
+          [ 1; 2 ]
       in
-      require (domains <> []) "nothing ran";
-      if Parallel.available () >= 2 then
-        require (List.length domains >= 2) "one domain did all the work");
+      require (items = [ 2; 3 ]) "unexpected results";
+      equal_int ~expected:1 (Atomic.get local);
+      equal_int ~expected:(workers - 1) (Atomic.get remote));
   it "should ensure that one worker stays on the calling domain" (fun () ->
       let here = Multicore.current_domain () in
       let domains =
         Parallel.map ~max_workers:1
-          (fun n ->
-            ignore (busy n);
-            Multicore.current_domain ())
+          (fun _ -> Multicore.current_domain ())
           (List.init 20 Fun.id)
       in
       require
