@@ -53,8 +53,11 @@ is not yet general application, equality, or metavariable proof search.
 `agx run FILE` checks one file or `-` and executes the top-level `main` in
 the [supported Bool and Nat subset](../jit/README.md). It prints `true`,
 `false`, or a decimal natural followed by a newline. Every successful value
-returns status 0. The command uses the same checked entry and scalar admission as
-`agx dump clif`, with the usual source and typing budgets.
+returns status 0. Use `agx run --arg false FILE` or `--arg true` to specialize a unary Boolean main, including supported Boolean-indexed result types.
+
+`agx check --eval-mode cached FILE` enables the Boolean type-family cache.
+The `native` mode also compiles hot selections and confirms the selected type
+in the evaluator. The default is `reference`.
 
 `agx build object FILE` writes the verified host object for the same entry
 to standard output. The object exports `agx_entry`, a zero-argument function

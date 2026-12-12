@@ -35,5 +35,12 @@ end
     [magnitude] is the exact, representable result of a natural operation. *)
 module Make (Code : Code) : sig @@ portable
   val boolean : Code.t -> Check.t -> entry:int -> Code.value
+
+  val boolean_function :
+    Code.t -> Check.t -> entry:int -> Code.value -> Code.value
+
+  val indexed_function :
+    Code.t -> Check.t -> entry:int -> (kind * Code.value) * (kind * Code.value)
+
   val natural : Code.t -> Check.t -> entry:int -> Code.value
 end

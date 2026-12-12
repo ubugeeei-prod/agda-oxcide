@@ -19,4 +19,92 @@ let () =
           assert_eq
             ~expected:(Ok (Jit.Bool (case.expected = 1)))
             (Jit.run checked ~entry:case.entry))
-        cases)
+        cases);
+  let check body =
+    let source =
+      Source.of_string
+        ("module example where\n\
+          open import Agda.Builtin.Bool\n\
+          open import Agda.Builtin.Nat\n" ^ body)
+    in
+    match Check.run ~path:"example.agda" source with
+    | Ok checked -> checked
+    | Error diagnostic -> Test.fail diagnostic.message
+  in
+  let last checked = Check.Hir.global_count checked - 1 in
+  it "should specialize every unary Boolean truth table at either binding time"
+    (fun () ->
+      List.iter
+        (fun (no, yes) ->
+          let b = string_of_bool in
+          let source =
+            Printf.sprintf
+              "main : Bool → Bool\nmain false = %s\nmain true = %s\n" (b no)
+              (b yes)
+          in
+          let checked = check source in
+          let entry = last checked in
+          let residual =
+            Result.get_ok (Jit.specialize checked ~entry ~argument:None)
+          in
+          assert_eq
+            ~expected:
+              (if no = yes then Jit.Constant (Bool no)
+               else Jit.Select { if_false = Bool no; if_true = Bool yes })
+            residual;
+          let program =
+            Result.get_ok (Jit.prepare (Jit.session checked) ~entry)
+          in
+          List.iter
+            (fun input ->
+              let expected = Jit.Bool (if input then yes else no) in
+              assert_eq ~expected (Jit.call program input);
+              assert_eq ~expected (Jit.interpret residual input);
+              assert_eq ~expected:(Ok (Jit.Constant expected))
+                (Jit.specialize checked ~entry ~argument:(Some input)))
+            [ false; true ])
+        [ (false, false); (false, true); (true, false); (true, true) ]);
+  it "should preserve the return type at each index across eviction and edits"
+    (fun () ->
+      let family = "F : Bool → Set\nF false = Nat\nF true = Bool\n" in
+      let entry name number =
+        Printf.sprintf "%s : (b : Bool) → F b\n%s false = %d\n%s true = false\n"
+          name name number name
+      in
+      let source number =
+        family
+        ^ String.concat ""
+            (List.init 17 (fun i -> entry ("f" ^ string_of_int i) (number + i)))
+      in
+      let checked = check (source 42) in
+      let session = Jit.session checked in
+      let id = last checked - 16 in
+      let first = Result.get_ok (Jit.prepare session ~entry:id) in
+      Test.require
+        (Result.get_ok (Jit.prepare session ~entry:id) == first)
+        "warm handle changed";
+      let other = Result.get_ok (Jit.prepare session ~entry:(id + 16)) in
+      let revision = check (source 7) in
+      let edited =
+        Result.get_ok (Jit.prepare (Jit.session revision) ~entry:id)
+      in
+      Gc.full_major ();
+      Test.require (fst (Jit.origin first) == checked) "lost original HIR";
+      assert_eq ~expected:(Jit.Nat 42) (Jit.call first false);
+      assert_eq ~expected:(Jit.Nat 58) (Jit.call other false);
+      assert_eq ~expected:(Jit.Nat 7) (Jit.call edited false);
+      assert_eq ~expected:(Jit.Bool false) (Jit.call first true));
+  it "should refuse an unsupported unselected arm before specialization"
+    (fun () ->
+      let checked =
+        check
+          "postulate unknown : Bool\n\
+           main : Bool → Bool\n\
+           main false = unknown\n\
+           main true = true\n"
+      in
+      match
+        Jit.specialize checked ~entry:(last checked) ~argument:(Some true)
+      with
+      | Error (Scalar.Unsupported_entry _) -> ()
+      | _ -> Test.fail "specialization concealed an unsupported arm")

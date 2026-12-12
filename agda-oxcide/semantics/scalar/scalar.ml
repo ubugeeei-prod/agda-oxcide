@@ -57,7 +57,7 @@ end
 type natural = { datatype : int; zero : int; suc : int }
 type boolean = { datatype : int; false_ : int; true_ : int }
 
-let boolean checked datatype =
+let boolean_layout checked datatype =
   let constructor id ordinal name =
     match definition checked id with
     | Core.Def result, Core.Constructor info ->
@@ -93,7 +93,7 @@ let rec selector_type datatype arity = function
 let explicit (binder : Core.binder) =
   binder.visibility = Core.Explicit && not binder.irrelevant
 
-let natural checked datatype =
+let natural_layout checked datatype =
   let constructor id ordinal fields name =
     match definition checked id with
     | type_, Core.Constructor info -> (
@@ -234,9 +234,20 @@ module Make (Code : Code) = struct
     | ( Core.Def datatype,
         Core.Function
           { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
-        let layout = boolean checked datatype in
+        let layout = boolean_layout checked datatype in
         emit { checked; layout; code; remaining = 256 } entry (closed ()) term
     | _ -> unsupported "entry must be a represented zero-argument definition"
+
+  let boolean_function code checked ~entry argument =
+    match definition checked entry with
+    | Core.Pi (_, Core.Def datatype, Core.Def result), _ when datatype = result
+      ->
+        let layout = boolean_layout checked datatype in
+        selector
+          { checked; layout; code; remaining = 256 }
+          entry
+          #{ arity = 1; first = This argument; second = Null }
+    | _ -> unsupported "expected an explicit Bool to Bool definition"
 
   type natural_value = #{ code : Code.value; magnitude : int }
 
@@ -296,7 +307,67 @@ module Make (Code : Code) = struct
     | ( Core.Def datatype,
         Core.Function
           { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
-        let layout = natural checked datatype in
+        let layout = natural_layout checked datatype in
         (emit_nat { checked; layout; code; remaining = 256 } entry term).#code
     | _ -> unsupported "entry must be a represented zero-argument definition"
+
+  (* A closed two-equation type family acts as the result descriptor. Follow
+     the actual checked index in both the family and the value's case tree. *)
+  let indexed_function code checked ~entry =
+    let split datatype = function
+      | Core.Bind
+          (Core.Split
+            {
+              slot = 0;
+              data;
+              branches = [: Some (0, Core.Body no); Some (0, Core.Body yes) :];
+              _;
+            })
+        when data = datatype ->
+          (no, yes)
+      | _ -> unsupported "expected an exhaustive split on the Boolean index"
+    in
+    match definition checked entry with
+    | ( Core.Pi
+          (binder, Core.Def datatype, Core.App (Core.Def family, Core.Var 0)),
+        Core.Function { tree = Some tree; constant = None; builtin = None } )
+      when explicit binder ->
+        earlier ~owner:entry family;
+        let layout = boolean_layout checked datatype in
+        let types =
+          match definition checked family with
+          | ( Core.Pi (b, Core.Def domain, Core.Sort (Core.Universe _)),
+              Core.Function
+                { tree = Some tree; constant = None; builtin = None } )
+            when explicit b && domain = datatype ->
+              split datatype tree
+          | _ -> unsupported "unsupported Boolean-indexed result family"
+        in
+        let no, yes = split datatype tree in
+        let arm remaining index type_ body =
+          match type_ with
+          | Core.Def id when id = datatype ->
+              let state = { checked; layout; code; remaining } in
+              let value =
+                emit state entry
+                  #{
+                     arity = 1;
+                     first = This (Code.literal code index);
+                     second = Null;
+                   }
+                  body
+              in
+              ((Bool_result, value), state.remaining)
+          | Core.Def id ->
+              let state =
+                { checked; layout = natural_layout checked id; code; remaining }
+              in
+              let value = (emit_nat state entry body).#code in
+              ((Nat_result, value), state.remaining)
+          | _ -> unsupported "expected a builtin scalar result at each index"
+        in
+        let first, remaining = arm 256 0 (fst types) no in
+        let second, _ = arm remaining 1 (snd types) yes in
+        (first, second)
+    | _ -> unsupported "expected a function with one explicit Boolean index"
 end

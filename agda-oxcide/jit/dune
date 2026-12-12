@@ -3,17 +3,24 @@
  (public_name agx-jit)
  (modules jit)
  (modes native)
- (libraries agx-semantics.scalar agx-semantics.check agx-semantics.core)
- (foreign_stubs
-  (language c)
-  (names scalar_entry_stubs))
+ (libraries
+  agx-word-select
+  agx-semantics.scalar
+  agx-semantics.check
+  agx-semantics.core)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
  (name jit_test)
  (modules jit_test)
- (libraries agx-jit agx-source-cases.scalar_programs agx-test))
+ (libraries
+  agx-jit
+  agx-source-cases.scalar_programs
+  agx-semantics.scalar
+  agx-semantics.check
+  agx-text-source
+  agx-test))
 
 (install
  (section lib)

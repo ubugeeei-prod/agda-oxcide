@@ -1891,8 +1891,6 @@ let check_io_boundary path =
                   (List.mem name compiler_primitives
                   || path = "lib/cranelift/cranelift.ml"
                      && name = "agx_cranelift_compile"
-                  || path = "agda-oxcide/jit/jit.ml"
-                     && name = "agx_jit_execute_constant"
                   || path = "lib/word_select/word_select.ml"
                      && List.mem name
                           [ "agx_word_select_compile"; "agx_word_select_call" ]

@@ -29,3 +29,19 @@ selection-preserves-result : (b : Bool) (yes no : Scalar) →
   encode (select b yes no) ≡ select-word b (encode yes) (encode no)
 selection-preserves-result false yes no = refl
 selection-preserves-result true yes no = refl
+
+-- A known index selects a typed leaf. At an unknown index the dispatcher
+-- preserves the result type of the checked family at each input.
+data Plan (F : Bool → Set) : Set where
+  split : F false → F true → Plan F
+
+interpret : ∀ {F} → Plan F → (b : Bool) → F b
+interpret (split no yes) false = no
+interpret (split no yes) true = yes
+
+tabulate : ∀ {F : Bool → Set} → ((b : Bool) → F b) → Plan F
+tabulate f = split (f false) (f true)
+
+specialization : ∀ {F : Bool → Set} (f : (b : Bool) → F b) b → interpret {F} (tabulate {F} f) b ≡ f b
+specialization f false = refl
+specialization f true = refl

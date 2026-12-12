@@ -16,8 +16,8 @@ let dump_usage =
 
 let run_usage =
   "Usage: agx run [OPTIONS] FILE\n\n\
-   Execute the checked module's top-level Bool or Nat main and print its \
-   result."
+   Execute a checked main, optionally passing --arg false or --arg true, and \
+   print its result."
 
 let object_usage =
   "Usage: agx build object [OPTIONS] FILE\n\n\
@@ -44,12 +44,17 @@ type command_kind =
 type input_files = { first : string; rest : string list }
 
 type command =
-  | Check of { files : input_files; jobs : int option; safe : bool }
+  | Check of {
+      files : input_files;
+      jobs : int option;
+      safe : bool;
+      eval_mode : Core.eval_mode;
+    }
   | Format of string
   | Check_format of input_files
   | Lint of input_files
   | Prove of { files : input_files; max_search : int }
-  | Run of string
+  | Run of string * bool option
   | Build_object of string
   | Build of { file : string; output : string }
   | Dump of dump_request * string
@@ -322,14 +327,14 @@ type import_cache =
   | Concurrent of Check.import_cache
   | Sequential of Check.serial_import_cache
 
-let check_source ?cache ?(safe = false) ~files ~max_bytes ~includes budget ~path
-    ~display source =
+let check_source ?eval_mode ?cache ?(safe = false) ~files ~max_bytes ~includes
+    budget ~path ~display source =
   with_parsed_source ~files ~max_bytes ~includes budget ~path ~display source
     (fun ~library ~load syntax ->
       match cache with
       | None ->
-          Check.from_syntax ~library ~max_steps:budget.steps ~safe ~path ~load
-            syntax
+          Check.from_syntax ?eval_mode ~library ~max_steps:budget.steps ~safe
+            ~path ~load syntax
       | Some (Concurrent cache) ->
           Check.from_syntax_cached ~library cache ~max_steps:budget.steps ~path
             ~load
@@ -419,8 +424,8 @@ let write_failure { status; out; err } =
 (* Keep source and budget ownership on each worker. Return bounded diagnostic
    text and publish the results in input order on the calling domain. *)
 let check_files ~reader ~use_libraries ~mode ~color ~jobs ~max_bytes ~max_steps
-    ~includes ~safe files =
-  let cache = Check.import_cache ~safe () in
+    ~includes ~safe ~eval_mode files =
+  let cache = Check.import_cache ~safe ~eval_mode () in
   Parallel.map ~max_workers:jobs
     (fun path ->
       check_file ~mode ~color ~cache ~reader ~use_libraries ~max_bytes ~includes
@@ -437,10 +442,10 @@ let parallel_files ~jobs { first; rest } =
   else None
 
 (* An import's checked image can first help its third use. *)
-let serial_cache ~safe files =
+let serial_cache ~safe ~eval_mode files =
   match files.rest with
   | [] | [ _ ] -> None
-  | _ -> Some (Sequential (Check.serial_import_cache ~safe ()))
+  | _ -> Some (Sequential (Check.serial_import_cache ~safe ~eval_mode ()))
 
 let rec process_files process = function
   | [] -> Ok ()
@@ -587,6 +592,8 @@ type settings = {
   mutable includes : string list;
   mutable use_libraries : bool;
   mutable files : string list;
+  mutable eval_mode : Core.eval_mode;
+  mutable argument : bool option;
   mutable check_format : bool;
   mutable max_search : int;
   mutable jobs : int option;
@@ -604,6 +611,8 @@ let default_settings () =
     includes = [];
     use_libraries = true;
     files = [];
+    eval_mode = Core.Reference;
+    argument = None;
     check_format = false;
     max_search = 4096;
     jobs = None;
@@ -629,6 +638,14 @@ let mode_options settings = function
       ]
   | Checking ->
       [
+        ( "--eval-mode",
+          Arg.Symbol
+            ( [ "reference"; "cached"; "native" ],
+              function
+              | "cached" -> settings.eval_mode <- Core.Cached
+              | "native" -> settings.eval_mode <- Core.Native
+              | _ -> settings.eval_mode <- Core.Reference ),
+          "MODE Select Boolean type-family evaluation (default: reference)" );
         ( "--jobs",
           Arg.Int
             (fun value ->
@@ -661,7 +678,18 @@ let mode_options settings = function
               settings.max_dump_bytes <- value),
           "N Maximum dump bytes (up to 1 MiB)" );
       ]
-  | Linting | Running | Building_object -> []
+  | Running ->
+      [
+        ( "--arg",
+          Arg.Symbol
+            ( [ "false"; "true" ],
+              fun value ->
+                if Option.is_some settings.argument then
+                  raise (Arg.Bad "run expects at most one Boolean argument");
+                settings.argument <- Some (value = "true") ),
+          "BOOL Pass a runtime Boolean argument to main" );
+      ]
+  | Linting | Building_object -> []
 
 let common_options settings =
   [
@@ -720,7 +748,14 @@ let mode_command mode settings files =
     | _ :: _ -> raise (Arg.Bad message)
   in
   match mode with
-  | Checking -> Check { files; jobs = settings.jobs; safe = settings.safe }
+  | Checking ->
+      Check
+        {
+          files;
+          jobs = settings.jobs;
+          safe = settings.safe;
+          eval_mode = settings.eval_mode;
+        }
   | Formatting when settings.check_format -> Check_format files
   | Formatting ->
       Format
@@ -728,7 +763,8 @@ let mode_command mode settings files =
            "fmt writes one file to stdout; use --check for multiple files")
   | Linting -> Lint files
   | Proving -> Prove { files; max_search = settings.max_search }
-  | Running -> Run (single_file "run expects exactly one file")
+  | Running ->
+      Run (single_file "run expects exactly one file", settings.argument)
   | Building_object ->
       Build_object (single_file "build object expects exactly one file")
   | Building ->
@@ -847,7 +883,7 @@ let execute ~reader
     |> finish
   in
   match command with
-  | Check { files; jobs; safe } -> (
+  | Check { files; jobs; safe; eval_mode } -> (
       let jobs =
         match jobs with Some value -> value | None -> Parallel.available ()
       in
@@ -855,18 +891,18 @@ let execute ~reader
       | Some paths -> (
           let results =
             check_files ~reader ~use_libraries ~mode:diagnostic_mode ~color
-              ~jobs ~max_bytes ~max_steps ~includes ~safe paths
+              ~jobs ~max_bytes ~max_steps ~includes ~safe ~eval_mode paths
           in
           match process_files (Result.map write_checked) results with
           | Ok () -> 0
           | Error failure -> write_failure failure)
       | None ->
-          let cache = serial_cache ~safe files in
+          let cache = serial_cache ~safe ~eval_mode files in
           process_inputs
             (fun ~path ~display source ->
               let+ checked =
-                check_source ?cache ~safe ~files:reads ~max_bytes ~includes
-                  budget ~path ~display source
+                check_source ~eval_mode ?cache ~safe ~files:reads ~max_bytes
+                  ~includes budget ~path ~display source
               in
               write_checked
                 (check_summary ~mode:diagnostic_mode ~color budget display
@@ -888,8 +924,16 @@ let execute ~reader
         (prove_source ~files:reads ~max_bytes ~includes budget search)
         files
       |> finish
-  | Run file ->
-      process_native ~produce:Jit.run
+  | Run (file, argument) ->
+      let produce checked ~entry =
+        match argument with
+        | None -> Jit.run checked ~entry
+        | Some input ->
+            Result.map
+              (fun plan -> Jit.interpret plan input)
+              (Jit.specialize checked ~entry ~argument:(Some input))
+      in
+      process_native ~produce
         ~publish:(fun value -> publish_stdout (native_value_text value))
         file
   | Build_object file ->

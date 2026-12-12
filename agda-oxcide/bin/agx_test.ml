@@ -37,6 +37,47 @@ let () =
     |> List.filter (fun value -> not (String.starts_with ~prefix:"PATH=" value))
     |> fun retained -> Array.of_list ("PATH=/nonexistent" :: retained)
   in
+  it "should preserve check output across family evaluation modes" (fun () ->
+      let source =
+        "module sample where\n\
+         open import Agda.Builtin.Bool\n\
+         F : Bool → Set\n\
+         F false = Bool\n\
+         F true = Bool\n"
+        ^ String.concat ""
+            (List.init 16 (fun i ->
+                 Printf.sprintf "v%d : F true\nv%d = false\n" i i))
+      in
+      let check mode =
+        run_with_exit ~input:source 0 [ "check"; "--eval-mode"; mode; "-" ]
+      in
+      let baseline = check "reference" in
+      List.iter
+        (fun mode ->
+          let result = check mode in
+          equal_string ~expected:baseline.stdout result.stdout;
+          equal_string ~expected:baseline.stderr result.stderr)
+        [ "cached"; "native" ]);
+  it "should dispatch a Boolean-indexed main only after checking both arms"
+    (fun () ->
+      let body =
+        "module test where\n\
+         open import Agda.Builtin.Bool\n\
+         open import Agda.Builtin.Nat\n\
+         F : Bool → Set\n\
+         F false = Nat\n\
+         F true = Bool\n\
+         main : (b : Bool) → F b\n\
+         main false = 42\n"
+      in
+      let run input arg code =
+        run_with_exit ~input code [ "run"; "--arg"; arg; "-" ]
+      in
+      let source = body ^ "main true = false\n" in
+      equal_string ~expected:"42\n" (run source "false" 0).stdout;
+      equal_string ~expected:"false\n" (run source "true" 0).stdout;
+      equal_string ~expected:""
+        (run (body ^ "main true = 42\n") "false" 1).stdout);
   it "should print help and version and check fixtures without PATH" (fun () ->
       containing (run_with_exit 0 [ "--help" ]).stdout "Usage: agx";
       containing (run_with_exit 0 [ "--version" ]).stdout "agx (development)";

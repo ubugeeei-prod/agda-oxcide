@@ -1,22 +1,48 @@
 # Just-in-time execution
 
-`agx run FILE` selects the checked module's closed builtin Bool or Nat entry.
-All inputs in the supported fragment are known. Applying a Boolean selector
-chooses its result, and each natural operation has an exact bounded magnitude.
-The JIT specializes the entry to one scalar return. It emits no runtime
-arithmetic or branch for these reductions.
+`agx run FILE` checks the module and returns its closed builtin Bool or Nat
+`main` directly. The shared scalar traversal checks both arms, enforces the
+256-visit limit and rejects an out-of-range natural intermediate before
+returning a value. A closed result needs no executable mapping.
 
-[Scalar](../semantics/scalar/scalar.mli) checks the same HIR as the
-[AOT compiler](../aot/README.md). Both arms of a Boolean split count towards
-the 256 visits and must be representable. An overflowing natural intermediate
-is refused even if later arithmetic would discard it.
+`agx run --arg true FILE` supplies an explicit Boolean to a unary `main`.
+The command specializes at that known input. A caller with an unknown Boolean
+can request `Jit.specialize ~argument:None` for a residual constant or a
+single Boolean selection. Nested Boolean cases compose as two-bit truth
+tables. The indexed result may use a checked family such as:
 
-The C stub accepts a scalar and writes a fixed constant-return function into a
-private writable mapping. It changes the mapping to executable, synchronizes
-the instruction cache, calls the zero-argument entry, then releases it. Only the
-return template depends on the host ISA (AArch64 or x86-64). All reduction
-rules live in OxCaml. Each invocation owns its mapping.
+```agda
+F : Bool → Set
+F false = Nat
+F true  = Bool
 
-Build `@agda-oxcide/jit/runtest` with Dune to run the checked enumeration
-without Rust or Cargo. The AOT tests also compare the JIT results with linked
-objects. [Semantic model](jit.agda) · [JIT entry point](jit.mli)
+main : (b : Bool) → F b
+main false = 42
+main true  = false
+```
+
+The checked result at each index supplies the representation used for that
+branch. Admission checks the constructor layout, family, and both branch
+bodies. The natural arms support the same bounded arithmetic as closed
+entries. This experiment covers scalar Boolean-indexed families.
+
+For repeated calls, `Jit.prepare session ~entry` materializes an unknown-input
+selection once. The session pins one checked snapshot and has sixteen cache
+slots. Each published handle keeps its origin and native code alive across
+eviction and source edits. The native mapping contains only immediate data
+and becomes executable after encoding finishes. If mappings are unavailable,
+the same handle interprets the residual. [API](jit.mli) · [Word selection](../../lib/word_select/word_select.mli)
+
+`agx check --eval-mode reference|cached|native FILE` selects an independent
+experiment inside type checking. The default is `reference`. The other modes
+recognize Boolean case trees returning a global type. After eight concrete
+calls a native plan can propose the target id. The evaluator verifies the
+proposal against the selected leaf and then evaluates the target in its
+current environment. Open, blocked, opaque and rewrite-sensitive applications
+follow the ordinary evaluator. Every accepted shortcut charges the reference
+body step. [Core evaluation](../semantics/core/eval.ml)
+
+The AOT comparison still covers 10,080 closed Nat and 3,250 closed Bool
+entries. Native and interpreted residuals also have independent conformance
+tests. The [Agda model](jit.agda) proves specialization preserves the result
+at each Boolean index in the model.

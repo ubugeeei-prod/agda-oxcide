@@ -33,8 +33,8 @@ agree with pinned Agda. The [roadmap](agda-oxcide/roadmap.md) tracks remaining
 language support and proof obligations.
 
 The [JIT](agda-oxcide/jit/README.md) executes closed Boolean and natural-number
-programs with `agx run`. The [AOT compiler](agda-oxcide/aot/README.md) builds
-the same subset with Cranelift. A
+programs with `agx run` and specializes unary Boolean entries with `--arg`. The [AOT compiler](agda-oxcide/aot/README.md) builds
+the closed scalar subset with Cranelift. A
 [browser playground](apps/wasm_editor/README.md) runs the language server in
 WebAssembly.
 
