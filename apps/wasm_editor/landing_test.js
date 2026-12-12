@@ -52,6 +52,18 @@ test("loads every resource from the site itself", async ({ page }) => {
   expect([...hosts]).toEqual(["127.0.0.1:4173"]);
 });
 
+test("serves the same favicon from both pages under the site base", async ({ page, request }) => {
+  for (const path of ["./", "playground/"]) {
+    await page.goto(path);
+    const icon = page.locator('link[rel="icon"]');
+    const url = await icon.evaluate((link) => link.href);
+    expect(new URL(url).pathname).toBe("/agda-oxcide/favicon.svg");
+    const response = await request.get(url);
+    expect(response.ok()).toBe(true);
+    expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  }
+});
+
 test("keeps the page within a 320 pixel viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("./");

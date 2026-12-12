@@ -78,3 +78,7 @@ prototype also colored declared type names such as `Vec` and `Nat`. The
 frontispiece keeps the Documentation and GitHub links. The design's third
 link is to its own design-system page, which the site does not have. Below
 520px the design hides both links, so `playground.css` keeps GitHub visible.
+On desktop both links sit on one row, as in the reference. Both pages use
+a local favicon in the handoff colors so a project Pages deployment does
+not request an icon from the host root. Browser tests verify both paths
+under `/agda-oxcide/`.

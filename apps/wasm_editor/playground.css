@@ -34,8 +34,13 @@
   }
 }
 
-/* The design keeps only its third link below 520px. This page has two, so
-   the repository link stays. */
+/* The handoff gives its final, third link a row of its own. Both project
+   links fit on the first row here. */
+.playground-page .frontispiece-nav a:last-child {
+  flex-basis: auto;
+}
+
+/* Keep the repository link visible below 520px. */
 @media (max-width: 520px) {
   .playground-page .frontispiece-nav a:nth-child(2) {
     display: block;

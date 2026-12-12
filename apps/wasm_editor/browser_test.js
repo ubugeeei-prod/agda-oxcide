@@ -123,6 +123,17 @@ test("translates Agda input abbreviations while typing", async ({ page }) => {
   await expect(lines).not.toContainText("λ");
 });
 
+test("keeps project links on one row in the desktop frontispiece", async ({ page }) => {
+  await page.setViewportSize({ width: 1363, height: 936 });
+  await page.goto("playground/");
+  await page.evaluate(() => document.fonts.ready);
+  const project = page.getByRole("navigation", { name: "Project" });
+  const documentation = await project.getByRole("link", { name: "Documentation" }).boundingBox();
+  const repository = await project.getByRole("link", { name: "GitHub" }).boundingBox();
+  expect(documentation?.y).toBeDefined();
+  expect(repository?.y).toBe(documentation?.y);
+});
+
 test("keeps the title and repository link in a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("playground/");
