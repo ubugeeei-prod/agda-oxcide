@@ -326,6 +326,8 @@ The [rejected trials](history/2026_12_12_rejected_trials/README.md)
 of the fourth round record evaluator and table changes that did not pay.
 The [rewrite proof and qualified import comparison](history/2026_12_12_rewrite_proofs_and_imports/README.md)
 measures both elaboration fixes on the same 2,099 definitions.
+The [two-library rerun](history/2026_12_12_fixture_compatibility_4031c7c8/README.md)
+records 105 Cubical and 1,079 standard library acceptances.
 The [universe gluing control](history/2026_12_12_rewrite_proofs_and_imports/README.md#universe-gluing)
 repeats the same check after adding cubical primitives.
 The [leading import comparison](history/2026_12_12_leading_imports_after_options/README.md)

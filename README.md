@@ -41,8 +41,8 @@ WebAssembly.
 ## Measured progress
 
 The [two-library rerun](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
-through `8a14ffff` accepted 1,079 of 1,187 standard library modules and
-80 of 1,091 Cubical modules. Both runs finished without incomplete checks.
+through `4031c7c8` accepted 1,079 of 1,187 standard library modules and
+105 of 1,091 Cubical modules. Both runs finished without incomplete checks.
 The last five-corpus run below provides a common baseline.
 
 | Compatibility corpus | Modules accepted |

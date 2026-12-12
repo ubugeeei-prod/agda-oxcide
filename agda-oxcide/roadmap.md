@@ -52,11 +52,11 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-The 2026-12-12 rerun through `8a14ffff` checked 1,079 of the 1,187 modules under
+The 2026-12-12 rerun through `4031c7c8` checked 1,079 of the 1,187 modules under
 `src` of the pinned standard library. The remaining 108 checks returned
 ordinary diagnostics. The table groups roots by their first diagnostic,
 including diagnostics from imports.
-[Raw outcomes](../.x/bench/history/2026_12_12_rewrite_proofs_and_imports/standard_library.json)
+[Raw outcomes](../.x/bench/history/2026_12_12_fixture_compatibility_4031c7c8/standard_library/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
@@ -69,12 +69,12 @@ including diagnostics from imports.
 
 Each root can expose further diagnostics after its first failure is fixed.
 
-The [Cubical rerun](../.x/bench/history/2026_12_12_rewrite_proofs_and_imports/cubical.json)
-accepted 80 of 1,091 modules. Of the 1,011 rejections, 541 stopped in
+The [Cubical rerun](../.x/bench/history/2026_12_12_fixture_compatibility_4031c7c8/README.md)
+accepted 105 of 1,091 modules. Of the 986 rejections, 690 stopped in
 `Equiv.Properties` at a [disagreement between Agda's ordinary and internal
-checks](../.x/decisions/0705_square_endpoint_oracle.md), 94 in
-`Unit.Properties` at a generated clause and 83 in `Category.Base` at
-termination checking. Neither library had incomplete checks.
+checks](../.x/decisions/0705_square_endpoint_oracle.md). Category.Base,
+Unit.Properties and Graph.Base now check. Neither library had incomplete
+checks.
 
 - [x] Operator sections, notations from `syntax` declarations, instance
   arguments that are passed explicitly, `rewrite` followed by `with`, the
