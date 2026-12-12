@@ -2078,6 +2078,18 @@ and prune_neutral_arguments st level meta spine value =
         in
         let keep =
           match argument with
+          | VBlocked (id, [ EApp point; EApp path; _; _; _; _ ], blocker)
+            when blocker < rigid && path_application st id -> (
+              (* An as-yet undefined path is neutral in its own clauses.
+                 Only the interval point is an elimination known to
+                 survive here. The definition may ignore its arguments. *)
+              match (force st path, force st point) with
+              | VBlocked (fn, _, wait), VRigid (i, [])
+                when wait = blocker
+                     && undefined_function wait = fn
+                     && clause_neutral st fn ->
+                  This (contains st i mentioned)
+              | _ -> Null)
           | VRigid (head, _) -> This (contains st head mentioned)
           | VBlocked (head, spine, blocker)
             when blocker = rigid && clause_neutral st head ->

@@ -10,11 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let fin_successor =
+  let generated_funext =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Data/FinData/Base.agda:37:25: \
-          typing: ambiguous constructor: the expected type is not yet known\n")
+         ".x/fixtures/git/cubical/Cubical/Functions/FunExtEquiv.agda:25:3: \
+          typing: unsupported: a withheld term in a generated clause\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -144,12 +144,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 66) );
+    ( ".x/fixtures/git/cubical/Cubical/Data/FinData/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 17) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      fin_successor );
+      generated_funext );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      fin_successor );
+      generated_funext );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

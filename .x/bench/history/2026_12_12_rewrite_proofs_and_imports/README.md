@@ -224,3 +224,15 @@ and left none incomplete. Twenty checks changed from rejection to
 acceptance, including Relation.Nullary.Properties, Data.Nat.Properties
 and Induction.WellFounded. No internal errors were reported. 709
 files stopped at Data.FinData.Base line 37.
+
+## Recursive path congruence
+
+The 2,099-definition control took a median 381.04 ms at 33da993d
+and 381.23 ms with recursive path congruence.
+[Raw milliseconds](fin_ms.csv)
+
+The eight-worker Cubical run accepted 68 of 1,091, rejected 1,023
+and left none incomplete. Data.FinData.Base, Data.Vec.Base and
+Data.Vec.NAry changed from rejection to acceptance. No checks
+regressed or reported internal errors. 706 files stopped at
+Functions.FunExtEquiv line 25.

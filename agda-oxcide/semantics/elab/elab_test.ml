@@ -504,6 +504,23 @@ test x y i = elim (squash x y i)
 |}
         )
         "unsolved metavariable");
+  it "should infer an overloaded successor over a recursive path" (fun () ->
+      let congruence =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+data Fin : ℕ → Set where
+  zero : {n : ℕ} → Fin (suc n)
+  suc : {n : ℕ} → Fin n → Fin (suc n)
+cong : {A : Set} {B : A → Set} {x y : A} (f : (a : A) → B a) (p : x ≡p y) →
+       PathP (λ i → B (p i)) (f x) (f y)
+cong f p i = f (p i)
+same : (n : ℕ) → n ≡p n
+same zero i = 0
+same (suc n) = cong suc |}
+      in
+      accepts ~options:cubical (congruence ^ "(same n)\n");
+      rejects ~options:cubical (congruence ^ "(same (suc n))\n") "!=<");
   it "should compare nested path applications under eta" (fun () ->
       let square point =
         interval
