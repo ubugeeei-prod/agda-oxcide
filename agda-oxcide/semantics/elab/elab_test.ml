@@ -869,6 +869,23 @@ intro n j = n
 elim : ∀ n → unpack i1 n ≡ n
 elim n j = n
 |});
+  it "should transport through the two endpoint equivalences" (fun () ->
+      let line =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+eq : ℕ ≃ ℕ
+eq = pathToEquiv (λ _ → ℕ)
+line : I → Set
+line i = primGlue ℕ {φ = ~ i ∨ i} (λ _ → ℕ) (λ _ → eq)
+test : (x : ℕ) → primTransp line i0 x ≡p x
+|}
+      in
+      accepts ~options:cubical (line ^ "test x i = x\n");
+      rejects ~options:cubical
+        (line ^ "test x i = suc x\n")
+        "at the endpoint i0");
   it "should check the image of a glued side on its face" (fun () ->
       let prefix =
         interval

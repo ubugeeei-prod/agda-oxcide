@@ -254,6 +254,9 @@ type interval_names = { zero : int; one : int; min : int; max : int }
    [primShowQName]. *)
 type name_operation = Name_equal | Name_less | Show_name
 
+(* Checked projections used by transport through a glued type. *)
+type glue_names = { equiv_fun : int; fst : int; snd : int; proof : int }
+
 (* The Kan operations of Cubical Agda. [transp] and [hcomp] reduce for the
    type formers that decisions 0607 and 0608 list. [primComp] reduces to the
    [primHComp] and [primTransp] that it names, as decision 0621 records. *)
@@ -264,7 +267,7 @@ type kan_operation =
   | Glue_universe of int
   | Unglue_universe of { transport : int; glue : int }
   | Face_forall
-  | Glue_type
+  | Glue_type of glue_names
   | Glue of int
   | Unglue of { equiv_fun : int; glue : int }
 

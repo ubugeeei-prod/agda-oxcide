@@ -527,7 +527,7 @@ let primitive out (node : Core.primitive) =
   | Kan (Glue_universe _, _) -> add out "glue-universe"
   | Kan (Unglue_universe _, _) -> add out "unglue-universe"
   | Kan (Face_forall, _) -> add out "face-forall"
-  | Kan (Glue_type, _) -> add out "glue-type"
+  | Kan (Glue_type _, _) -> add out "glue-type"
   | Kan (Glue _, _) -> add out "glue"
   | Kan (Unglue _, _) -> add out "unglue"
   | Path_apply -> add out "path-apply"

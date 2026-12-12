@@ -10,15 +10,12 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let glue =
+  let groupoid_laws =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Core/Glue.agda:137:19: typing: Sub \
-          ℓ' (Te i1 _ .fst) i1 (λ _ → primTransp (λ x → ℓ') (λ i → primGlue ℓ \
-          ℓ' (A i) (primIMax i (primINeg i)) (λ x → Te i _ .fst) (λ x → Te i _ \
-          .snd)) i0 t0) !=< Sub ℓ' (Te i1 _ .fst) i1 (λ _ → Te i1 _ .snd .snd \
-          .equiv-proof (primTransp (λ x → ℓ) (λ i → A i) i0 (Te i0 _ .snd .fst \
-          t0)) .fst .fst)\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/GroupoidLaws.agda:46:13: \
+          typing: refl x.A.ℓ x.A x != sym x.A.ℓ x.A x x (refl x.A.ℓ x.A x) at \
+          the endpoint i1 of the path\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -106,12 +103,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Prelude.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 104) );
+    ( ".x/fixtures/git/cubical/Cubical/Core/Glue.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 21) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      glue );
+      groupoid_laws );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      glue );
+      groupoid_laws );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

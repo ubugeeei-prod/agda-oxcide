@@ -616,7 +616,21 @@ let primitive e token name expected =
       let operation =
         match name with
         | "prim^glueU" -> Glue_universe transport
-        | "primGlue" -> Glue_type
+        | "primGlue" -> (
+            let sigma = Core.datatype_info e.core (builtin_id "SIGMA") in
+            let proof =
+              match Scope.find e.scope "isEquiv" with
+              | Some { entity = Global { id; _ }; _ } -> (
+                  match datatype_of e id with
+                  | Some { record = true; projections = [| proof |]; _ } ->
+                      proof
+                  | _ -> fail e token "expected the isEquiv record")
+              | _ -> fail e token "missing isEquiv for primGlue"
+            in
+            match sigma.projections with
+            | [| fst; snd |] ->
+                Glue_type { equiv_fun = builtin_id "EQUIVFUN"; fst; snd; proof }
+            | _ -> fail e token "primGlue needs the standard SIGMA shape")
         | "prim^glue" -> Glue (builtin_id "EQUIVFUN")
         | "prim^unglue" ->
             Unglue

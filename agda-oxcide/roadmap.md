@@ -138,10 +138,10 @@ Each root can expose further diagnostics after its first failure is fixed.
 
 The [owned feature matrix](../.x/fixtures/owned/features/README.md) records
 accepted and rejected cases, unsupported constructs, and resource outcomes
-against the pinned oracle. Examples of remaining work include transport
-through Glue, cumulativity, higher inductive types, constructor-headed
-rewrite rules and confluence
-checking, guarded type theory, and floating-point literals. The matrix links
+against the pinned oracle. Examples of remaining work include general
+Glue transport, cumulativity, higher inductive types, constructor-headed
+rewrite rules and confluence checking, guarded type theory, and
+floating-point literals. The matrix links
 each chapter's inputs and diagnostics.
 
 ### Open soundness fixes

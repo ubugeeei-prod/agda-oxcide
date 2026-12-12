@@ -64,3 +64,15 @@ The two-way protocol on 2,099 definitions measured 388.50 ms at
 was wider (382.37–403.39 ms versus 386.33–393.21 ms). The Cubical
 Prelude has no accepted baseline in the preceding build.
 [Raw milliseconds](pair_ms.csv)
+
+## Transport on the two endpoint faces
+
+With the same two-way protocol, checking 2,099 definitions took a median
+388.53 ms at `e8a88778` and 388.70 ms with the Glue transport rule
+before the named-line extension. [Raw milliseconds](transport_ms.csv)
+
+The pinned Cubical corpus with eight workers accepted 2 of 1,091 at
+`c2b54f2a` and 18 after the Glue transport rule. The file-by-file
+comparison showed 16 new acceptances, no losses and no incomplete
+checks. The other 1,073 files were rejected, including 822 stopped by
+`GroupoidLaws.agda:46` in the second run.

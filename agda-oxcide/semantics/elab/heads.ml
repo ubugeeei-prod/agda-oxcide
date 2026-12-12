@@ -66,7 +66,7 @@ let erased_use ?last e token id =
        || Options.cubical e.options = `Erased
           &&
           match (Core.global e.core id).definition with
-          | Primitive (Kan ((Glue_type | Glue _ | Unglue _), _)) -> true
+          | Primitive (Kan ((Glue_type _ | Glue _ | Unglue _), _)) -> true
           | _ -> false)
   then fail_erased_use ?last e token
 
