@@ -1,0 +1,14 @@
+file,first,before_db9214fa_wall_seconds,after_e6fd8599_wall_seconds,identical_stdout_stderr_and_exit
+.x/fixtures/git/agda_categories/src/Categories/Category/Construction/EnrichedFunctors.agda,before,32.594,32.596,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Construction/LT-Models.agda,after,26.187,26.473,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Distributive.agda,before,23.604,23.471,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Distributive/Properties.agda,after,24.054,24.166,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Duality.agda,before,24.463,24.510,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Exact.agda,after,23.696,23.959,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Instance/Properties/Setoids/Choice.agda,before,27.438,27.474,true
+.x/fixtures/git/agda_categories/src/Categories/Category/Instance/Properties/Setoids/Exact.agda,after,26.947,26.947,true
+.x/fixtures/git/agda_categories/src/Categories/Diagram/Pushout/Properties.agda,before,23.896,24.084,true
+.x/fixtures/git/agda_categories/src/Categories/Enriched/Over/Setoids.agda,after,28.924,29.198,true
+.x/fixtures/git/agda_categories/src/Categories/NaturalTransformation/NaturalIsomorphism/Monoidal.agda,before,15.042,14.997,true
+.x/fixtures/git/agda_categories/src/Categories/NaturalTransformation/NaturalIsomorphism/Monoidal/Braided.agda,after,29.280,29.590,true
+.x/fixtures/git/agda_categories/src/Categories/NaturalTransformation/NaturalIsomorphism/Monoidal/Symmetric.agda,before,29.288,29.097,true

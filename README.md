@@ -52,6 +52,7 @@ These counts come from the pinned fixture collection at `fd308c15`.
 It recorded 118 incomplete checks due to limits in agda-categories and
 agda2hs.
 [Run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
+· [macOS rerun](.x/bench/history/2026_12_12_fixture_compatibility_31198f38/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
 
 The native test run at `9eb63e93` reached 96.48% of lines and 91.19% of
