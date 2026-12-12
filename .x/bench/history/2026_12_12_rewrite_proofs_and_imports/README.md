@@ -394,3 +394,9 @@ from 394.87 to 396.75 ms, a 0.5% increase. After restoring the
 opening-only path and checking warnings inside groups, the same
 comparison against 396e68a0 changed from 383.66 to 382.01 ms.
 [First trial](tele_ms.csv) · [Final comparison](telefinal_ms.csv)
+
+## Hidden parameter labels
+
+The 2,099-definition control took a median 394.05 ms at ee3b3714
+and 396.24 ms with labelled binders, a 0.6% increase.
+[Raw milliseconds](labelled_ms.csv)

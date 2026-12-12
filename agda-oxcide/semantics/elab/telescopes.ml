@@ -172,7 +172,10 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
           bind e ctx
             (if spelling = "_" then "" else spelling)
             {
-              name = spelling;
+              name =
+                (match binding.pattern with
+                | Some { form = Parse.Named (label, _); _ } -> text e label
+                | _ -> spelling);
               visibility = visibility_of binding.visibility;
               irrelevant = binding.irrelevant;
               erased = Option.is_some binding.erasure;
@@ -209,6 +212,11 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
                   | Local_open { token; _ } | Local_let (token, _) -> token
                 in
                 unsupported e token "a declaration in this telescope")
+        | None, Some { form = Parse.Named (_, inner); _ } ->
+            let type_ = annotation inner.first in
+            continue_with_type
+              (bind_one ctx (binder_spelling e inner.first) type_)
+              type_
         | None, Some pattern when not patterns ->
             unsupported e pattern.first "a pattern in a parameter telescope"
         | None, Some pattern ->

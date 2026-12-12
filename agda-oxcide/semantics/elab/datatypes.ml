@@ -182,8 +182,13 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
           | Parse.Implicit -> Implicit
           | Parse.Instance -> Instance
         in
+        let label =
+          match binding.pattern with
+          | Some { form = Parse.Named (label, _); _ } -> Some (text e label)
+          | _ -> None
+        in
         List.map
-          (fun name -> (binder_spelling e name, visibility))
+          (fun name -> (binder_spelling e name, visibility, label))
           binding.names)
       params
   in
@@ -198,6 +203,9 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
   let generalized =
     Option.value ~default:0 (Ids.find_opt e.session.generalized id)
   in
+  let no_parameter label =
+    fail e token ("[NoParameterOfName] No parameter of name " ^ label)
+  in
   for position = ctx.level to info.parameters - 1 do
     match Core.force e.core !type_ with
     | VPi (binder, domain, closure) ->
@@ -205,10 +213,16 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
           if position - ctx.level < generalized then binder.name
           else
             match !names with
-            | (name, visibility) :: rest when visibility = binder.visibility ->
+            | (name, visibility, label) :: rest
+              when visibility = binder.visibility
+                   &&
+                   match label with
+                   | None -> true
+                   | Some label -> String.equal label binder.name ->
                 names := rest;
                 name
             | _ when binder.visibility <> Explicit -> "_"
+            | (_, _, Some label) :: _ -> no_parameter label
             | _ ->
                 fail e token
                   (Printf.sprintf
@@ -217,14 +231,14 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
                      binder.name (show e !inner domain))
         in
         let variable = VRigid (!inner.level, []) in
-        inner :=
-          bind e !inner
-            (if name = "_" then "" else name)
-            { binder with name } domain;
+        inner := bind e !inner (if name = "_" then "" else name) binder domain;
         type_ := Core.instantiate e.core closure variable
     | _ -> raise (Internal "datatype parameter telescope")
   done;
-  if !names <> [] then fail e token "too many parameters in this definition";
+  (match !names with
+  | [] -> ()
+  | (_, _, Some label) :: _ -> no_parameter label
+  | _ -> fail e token "too many parameters in this definition");
   !inner
 
 let data_sort e (inner : ctx) id =

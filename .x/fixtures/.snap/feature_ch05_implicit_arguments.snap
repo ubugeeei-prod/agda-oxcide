@@ -9,7 +9,7 @@ ex08_reject_hidden_lambda_after_insertion	reject	rejected	ch05_implicit_argument
 ex09_implicit_lambda	accept	accepted
 ex10_named_implicit_argument	accept	accepted
 ex11_reject_unknown_argument_name	reject	rejected	ch05_implicit_arguments/ex11_reject_unknown_argument_name.agda:14:15: typing: unexpected hidden argument
-ex12_labelled_binding	accept	rejected	ch05_implicit_arguments/ex12_labelled_binding.agda:10:13: syntax: expected right_brace
+ex12_labelled_binding	accept	accepted
 ex13_reject_shared_labelled_binding	reject	rejected	ch05_implicit_arguments/ex13_reject_shared_labelled_binding.agda:9:18: syntax: expected right_brace
 ex14_omitted_implicit_lambda	accept	accepted
 ex15_implicit_quantifier_notation	accept	accepted

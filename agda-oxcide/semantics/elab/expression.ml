@@ -985,9 +985,12 @@ and pi_type ?(shared = None) e ctx names body =
         | Some sort -> proposition_domain e ctx sort domain
         | None -> false
       in
-      let binder =
-        { name = spelling; visibility; irrelevant; erased; tactic }
+      let label, pattern =
+        match pattern with
+        | Some { Parse.form = Parse.Named (label, _); _ } -> (text e label, None)
+        | _ -> (spelling, pattern)
       in
+      let binder = { name = label; visibility; irrelevant; erased; tactic } in
       refuse_tactic_binder e name binder;
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain

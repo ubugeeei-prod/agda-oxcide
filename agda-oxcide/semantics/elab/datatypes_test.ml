@@ -4,6 +4,17 @@ open Source_cases
 
 let () =
   describe "datatypes" @@ fun it ->
+  it "should select a hidden parameter by its signature label" (fun () ->
+      let tagged label =
+        "data D {A : Set} {B : Set} (x : A) : Set\ndata D {" ^ label
+        ^ " = Y} x where\n  tag : Y → D x\n"
+      in
+      let use label =
+        tagged "B" ^ "v : D {B = Bool} 1\nv = tag {" ^ label ^ " = Bool} true\n"
+      in
+      accepts (use "B");
+      rejects (use "Y") "unexpected hidden argument";
+      rejects (tagged "C") "No parameter of name C");
   it "should erase constructors declared with @0" (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in
       let tagged = "data T : Set where\n  live : ℕ → T\n  @0 dead : ℕ → T\n" in

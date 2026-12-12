@@ -177,6 +177,14 @@ let at_typed_binding cursor =
   in
   let scan ~mixed position =
     let position = attributes_end position in
+    let position =
+      if
+        (not mixed)
+        && raw_kind cursor position = Lex.Name
+        && raw_kind cursor (position + 1) = Lex.Equals
+      then position + 2
+      else position
+    in
     let ending = groups_end ~mixed position in
     ending > position && raw_kind cursor ending = Lex.Colon
   in
@@ -358,6 +366,17 @@ and typed_bindings cursor reversed =
     | _ -> fail cursor "expected a binding"
   in
   let erasure, tactic = attributes cursor in
+  if
+    visibility <> Explicit
+    && kind cursor = Lex.Name
+    && raw_kind cursor (cursor.position + 1) = Lex.Equals
+  then (
+    let binding = named_binding cursor visibility in
+    close_group cursor visibility;
+    { binding with irrelevant; erasure; tactic } :: reversed)
+  else ordinary_bindings cursor reversed visibility irrelevant erasure tactic
+
+and ordinary_bindings cursor reversed visibility irrelevant erasure tactic =
   let append_names visibility names groups =
     if names = [] then groups else (visibility, List.rev names, None) :: groups
   in
@@ -559,7 +578,7 @@ and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
       && kind cursor = Lex.Left_paren
     then read (pattern_binding cursor visibility :: bindings)
     else if
-      lambda_patterns && (not irrelevant) && erasure = None
+      (not irrelevant) && erasure = None && tactic = None
       && visibility <> Explicit
       && kind cursor = Lex.Name
       && raw_kind cursor (cursor.position + 1) = Lex.Equals

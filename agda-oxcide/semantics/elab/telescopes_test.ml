@@ -4,6 +4,23 @@ open Source_cases
 
 let () =
   describe "telescopes" @@ fun it ->
+  it "should keep a hidden parameter label out of local scope" (fun () ->
+      let signature = "ident : {A = X : Set} → X → X\n" in
+      let use = signature ^ "ident x = x\nv : ℕ\nv = ident " in
+      accepts (use ^ "{A = ℕ} 2\n");
+      rejects (use ^ "{X = ℕ} 2\n") "unexpected hidden argument";
+      rejects
+        (signature ^ "ident {X = Y} x = x\n")
+        "unexpected hidden argument pattern";
+      rejects "ident : {A = X : Set} → A → A\nident x = x\n" "not in scope: A";
+      accepts
+        {|
+module M {A = X : Set} (x : X) where
+  get : X
+  get = x
+ok : M.get {A = ℕ} 3 ≡ 3
+ok = refl
+|});
   let levels =
     {|
 open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
