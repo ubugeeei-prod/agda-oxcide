@@ -141,6 +141,107 @@ OpaqueSibling.agda	UnequalTerms	typing: suc (suc (suc h)) ≡ suc (suc (suc h)) 
 UnequalTerms.agda	UnequalTerms	typing: One !=< Zero
 UnsolvedMetas.agda	UnsolvedMetaVariables	typing: unsolved goal
 
+# Missing constructor and projection clauses
+Issue1236.agda	CoverageIssue	@8:1: typing: incomplete pattern matching: no clause covers (Zero)
+Issue2594.agda	CoverageIssue	@15:1: typing: incomplete pattern matching: no clause covers (true) (_)
+Issue3012.agda	CoverageIssue	@12:1: typing: incomplete pattern matching: no clause defines the field snd of partial
+
+# Unimplemented declarations in signatures and local scopes
+Issue2862fun1.agda	MissingDefinitions	@10:3: typing: missing definition of val
+Issue4881a.agda	MissingDefinitions	@1:1: typing: missing definition of _
+Issue4950.agda	MissingDefinitions	@5:3: typing: missing definition of B
+Issue6729.agda	MissingDefinitions	@2:3: typing: missing definition of test
+LetAxiom.agda	MissingDefinitions	@9:5: typing: missing definition of x
+
+# Irrelevant variables in relevant proofs and types
+IrrelevantData.agda	VariableIsIrrelevant	@9:11: typing: x is irrelevant, so it cannot be used in a relevant position
+IrrelevantFamilyIndex.agda	VariableIsIrrelevant	@26:9: typing: n is irrelevant, so it cannot be used in a relevant position
+IrrelevantFin.agda	VariableIsIrrelevant	@10:33: typing: n is irrelevant, so it cannot be used in a relevant position
+IrrelevantLevelHurkens.agda	VariableIsIrrelevant	@12:31: typing: i is irrelevant, so it cannot be used in a relevant position
+IrrelevantModuleParameter.agda	VariableIsIrrelevant	@4:7: typing: A is irrelevant, so it cannot be used in a relevant position
+IrrelevantModuleParameter1.agda	VariableIsIrrelevant	@5:9: typing: a is irrelevant, so it cannot be used in a relevant position
+IrrelevantTelescope.agda	VariableIsIrrelevant	@6:10: typing: A is irrelevant, so it cannot be used in a relevant position
+IrrelevantTelescopeRecord.agda	VariableIsIrrelevant	@7:11: typing: A is irrelevant, so it cannot be used in a relevant position
+IrrelevantVar.agda	VariableIsIrrelevant	@8:9: typing: x is irrelevant, so it cannot be used in a relevant position
+Relevance-subtyping-4.agda	VariableIsIrrelevant	@2:11: typing: x is irrelevant, so it cannot be used in a relevant position
+
+# Field and constructor universe bounds
+IUnivNotFibrant.agda	ConstructorDoesNotFitInData	@4:1: typing: a field does not fit in the universe of its record
+Issue689.agda	ConstructorDoesNotFitInData	@8:7: typing: this constructor does not fit in the universe of its datatype	Common/Level.agda
+Issue776.agda	ConstructorDoesNotFitInData	@7:11: typing: this constructor does not fit in the universe of its datatype
+Issue830.agda	ConstructorDoesNotFitInData	@8:9: typing: this constructor does not fit in the universe of its datatype
+Issue998e.agda	ConstructorDoesNotFitInData	@7:7: typing: this constructor does not fit in the universe of its datatype	Common/Level.agda
+LargeIndices.agda	ConstructorDoesNotFitInData	@5:9: typing: this constructor does not fit in the universe of its datatype
+NotLeqSort.agda	ConstructorDoesNotFitInData	@5:9: typing: this constructor does not fit in the universe of its datatype
+
+# Blocked index equations and elimination without K
+Issue1025.agda	SplitError.UnificationStuck	@15:10: typing: cannot decide whether the constructor refl applies: cannot apply constructor injectivity without K
+Issue1435-helper.agda	SplitError.UnificationStuck	@28:29: typing: cannot decide whether the constructor refl applies: C (Box B) ≟ C (Box A)
+Issue160.agda	SplitError.UnificationStuck	@13:7: typing: cannot decide whether the constructor refl applies: f b ≟ f a
+Issue292d.agda	SplitError.UnificationStuck	@33:5: typing: cannot decide whether the constructor d₂ applies: i₁ ≟ i₂
+Issue413.agda	SplitError.UnificationStuck	@14:9: typing: cannot decide whether the constructor isℕ applies: Bool ≟ ℕ
+Issue765.agda	SplitError.UnificationStuck	@63:11: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation
+Issue865Big.agda	SplitError.UnificationStuck	@9:7: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation A = A without K
+LevelUnification.agda	SplitError.UnificationStuck	@12:20: typing: cannot decide whether the constructor refl applies: lsuc b ≟ lsuc a	Common/Level.agda
+Stuck.agda	SplitError.UnificationStuck	@12:3: typing: cannot decide whether the constructor e applies: i ≟ j
+UsingEq.agda	SplitError.UnificationStuck	@13:35: typing: cannot decide whether the constructor refl applies: q + p ≟ p + q
+WithoutK-PatternMatchingLambdas2.agda	SplitError.UnificationStuck	@11:20: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+WithoutK-PatternSynonyms2.agda	SplitError.UnificationStuck	@13:14: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+WithoutK1.agda	SplitError.UnificationStuck	@13:7: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+WithoutK2.agda	SplitError.UnificationStuck	@13:8: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+WithoutK3.agda	SplitError.UnificationStuck	@25:9: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation A = A without K
+WithoutK5.agda	SplitError.UnificationStuck	@12:24: typing: cannot decide whether the constructor refl applies: cannot apply constructor injectivity without K
+WithoutK6.agda	SplitError.UnificationStuck	@11:45: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation a = a without K
+WithoutK9.agda	SplitError.UnificationStuck	@17:26: typing: cannot decide whether the constructor refl applies: cannot apply constructor injectivity without K
+
+# Open proof goals
+InstanceMeta.agda	UnsolvedInteractionMetas	@34:8: typing: unsolved goal
+Issue1644.agda	UnsolvedInteractionMetas	@11:8: typing: unsolved goal
+Issue1886-dont-duplicate-ip.agda	UnsolvedInteractionMetas	@8:25: typing: unsolved goal
+Issue2420.agda	UnsolvedConstraints,UnsolvedInteractionMetas	@10:10: typing: unsolved goal
+Issue3660.agda	UnsolvedConstraints,UnsolvedInteractionMetas	@15:31: typing: unsolved goal
+Issue3855c.agda	UnsolvedConstraints,UnsolvedInteractionMetas	@15:29: typing: unsolved goal
+Issue512.agda	UnsolvedInteractionMetas	@13:23: typing: unsolved goal	Common/Equality.agda,Common/Level.agda
+
+# Unresolved arguments in declarations and applications
+InjectivityHITs.agda	UnsolvedConstraints,UnsolvedMetaVariables	@34:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue2436.agda	UnsolvedMetaVariables	@14:8: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue2854.agda	UnsolvedMetaVariables	@10:11: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue3157.agda	UnsolvedMetaVariables	@6:11: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue427.agda	UnsolvedMetaVariables	@7:28: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue452.agda	UnsolvedMetaVariables	@21:19: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue526.agda	UnsolvedMetaVariables	@11:8: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue631.agda	UnsolvedMetaVariables	@20:15: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Level.agda
+Issue6757.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:10: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue6781TacticModalityExplicitArgument.agda	UnsolvedConstraints,UnsolvedMetaVariables	@27:14: typing: unsolved metavariable: this implicit argument cannot be inferred
+RewriteRuleOpenMeta.agda	UnsolvedMetaVariables	@10:12: typing: unsolved metavariable: this implicit argument cannot be inferred
+Unsolved-meta-in-module-application.agda	UnsolvedMetaVariables	@5:8: typing: unsolved metavariable: this implicit argument cannot be inferred
+Unsolved-meta-in-module-telescope.agda	UnsolvedMetaVariables	@1:47: typing: unsolved metavariable: this implicit argument cannot be inferred
+Unsolved-meta-in-postulate.agda	UnsolvedMetaVariables	@3:15: typing: unsolved metavariable: this implicit argument cannot be inferred
+WrongMetaLeft.agda	UnsolvedMetaVariables	@28:39: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Level.agda
+
+# Missing instance arguments
+Issue1273.agda	InstanceNoCandidate	@21:16: typing: No instance of type Eq (A .set) was found in scope.
+Issue1955.agda	InstanceNoCandidate	@17:17: typing: No instance of type Y unit was found in scope.
+Issue2044.agda	InstanceNoCandidate	@8:5: typing: No instance of type C was found in scope.
+Issue2372.agda	InstanceNoCandidate	@21:5: typing: No instance of type R was found in scope.
+Issue2489.agda	InstanceNoCandidate	@28:8: typing: No instance of type ⊤ was found in scope.
+Issue3464.agda	InstanceNoCandidate	@22:16: typing: No instance of type Le 1 1 was found in scope.
+Issue4530.agda	InstanceNoCandidate	@12:8: typing: No instance of type IsTrue false was found in scope.
+Issue551.agda	InstanceNoCandidate	@30:17: typing: No instance of type PackBool was found in scope.
+NoQualifiedInstances.agda	InstanceNoCandidate	@10:8: typing: No instance of type A was found in scope.
+
+# Ambiguous instance arguments
+InstanceArgumentsAmbiguous.agda	UnsolvedConstraints	@8:8: typing: Failed to solve the following constraints: Resolve instance argument of type A; candidates a₁, a₂
+InstanceErrorMessageMultiple.agda	UnsolvedConstraints	@32:14: typing: Failed to solve the following constraints: Resolve instance argument of type Semiring Nat; candidates ringNat′, ringNat
+Issue4071.agda	UnsolvedConstraints	@15:13: typing: Failed to solve the following constraints: Resolve instance argument of type List-like (_0 list-like)
+Issue6364.agda	UnsolvedConstraints	@31:36: typing: Failed to solve the following constraints: Resolve instance argument of type Semigroup lzero A; candidates _, s
+Issue7911.agda	UnsolvedConstraints	@14:13: typing: Failed to solve the following constraints: Resolve instance argument of type I; candidates j, i
+Overlap1.agda	UnsolvedConstraints	@19:13: typing: Failed to solve the following constraints: Resolve instance argument of type C Int Int; candidates CaI, CIa
+Overlap2.agda	UnsolvedConstraints	@40:36: typing: Failed to solve the following constraints: Resolve instance argument of type Extensional lzero (Σ lzero lzero A (λ _ → A) → B) lzero
+OverlapLocal1.agda	UnsolvedConstraints	@15:9: typing: Failed to solve the following constraints: Resolve instance argument of type C true; candidates Ct, local
+OverlapLocal2.agda	UnsolvedConstraints	@14:9: typing: Failed to solve the following constraints: Resolve instance argument of type C true; candidates local, Ct
+
 # Sized types
 BoundedSizeNoMatch.agda	TerminationIssue	@9:1: typing: termination checking failed for T: a recursive call does not decrease any argument	Common/Equality.agda,Common/Level.agda,Common/Size.agda
 Issue1015OnlyRecord.agda	ComatchingDisabledForRecord	@14:8: typing: Copattern matching is disabled for record R	Common/Size.agda
