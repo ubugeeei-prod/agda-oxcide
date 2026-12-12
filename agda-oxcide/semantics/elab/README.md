@@ -161,16 +161,22 @@ block or a parameter of the enclosing module. A function's clauses may solve
 metavariables its signature left open; a postulate's must be solved by the
 signature alone.
 
-Only `Set` is always in scope. `Setω` and `LevelUniv` are names of
-`Agda.Primitive`, and `Prop` needs an option that is not supported.
+The [implicit import of `Agda.Primitive`](../../../.x/decisions/0512_primitive_sort_scope.md)
+opens `Set`, [`Prop` under `--prop`](../../../.x/decisions/0528_prop.md),
+and `SSet` under `--two-level`. With `--no-import-sorts` the source must
+import the sorts it uses. An explicit open can also bring `Setω` and
+`LevelUniv` into scope. Numeric suffixes such as `Setω₁` and `Setω1`
+resolve through the same scope as the base name.
+
 `--level-universe` gives `Level` the dedicated sort `LevelUniv`. Among small
 universes, a function into `LevelUniv` can quantify over `LevelUniv` only.
 Without the option, `LevelUniv` reduces to `Set`. The option is coinfective,
 so a module that enables it also requires it on its imports.
 
-Options that change what is accepted, such as `--no-import-sorts`, are
-refused until their checking rules are implemented. A function is bound to
-an arithmetic builtin only if it has the builtin's type and its clauses
+## Builtin bindings
+
+A function is bound to an arithmetic builtin only if it has the builtin's
+type and its clauses
 satisfy the builtin's defining equations on open terms, because the kernel
 then computes it on literals by machine arithmetic.
 
@@ -238,25 +244,36 @@ precedes it.
 [Sized types](../../../.x/decisions/0535_sized_types.md) ·
 [Size decrease in termination](../../../.x/decisions/0549_size_decrease_in_termination.md)
 
-## Not implemented
+## Compatibility boundaries
 
-Generalization over instance arguments, erasure quantities, `INLINE` on a
-coinductive constructor, definitions by projection mixed with ordinary
-clauses, sized types,
-declarations between record fields, natural literal patterns above 256,
-floating-point literals, reflection, rewrite
-rules outside the first-order linear fragment of
-[decision 0567](../../../.x/decisions/0567_rewrite_rules.md), confluence
-checks, and cubical features. Each is an explicit error. String and character
-literal patterns are supported.
+The [feature matrix](../../../.x/fixtures/owned/features/README.md) compares
+individual programs with pinned Agda. Check the examples when extending a
+feature whose syntax is already accepted.
 
-Known gaps against Agda that are *not* errors yet: injectivity of indexed
-constructors is not restricted under `--without-K`. The
-[open soundness fixes](../../roadmap.md#open-soundness-fixes) in the roadmap,
-such as positivity across a mutual block, are further gaps of this kind.
+- [Run-time irrelevance](../../../.x/fixtures/owned/features/ch35_runtime_irrelevance/README.md)
+  includes erased arguments and matching restrictions. The `@0` annotation
+  requires [`--erasure`](../../../.x/decisions/0533_erasure.md).
+- [Reflection](../../../.x/fixtures/owned/features/ch49_reflection/README.md)
+  includes quoted names and terms. Generating a datatype with
+  `unquoteDecl data` remains unsupported.
+- [Rewriting](../../../.x/fixtures/owned/features/ch40_rewriting/README.md)
+  includes linear rules. Both `--confluence-check` and
+  `--local-confluence-check` are unsupported.
+- [Cubical](../../../.x/fixtures/owned/features/ch45_cubical/README.md)
+  covers paths and selected Glue computations. The circle and torus example
+  reaches an unsupported path constructor.
 
-Unit-like eta between two neutral values and `Setω₁` and above are not
-implemented; both reject programs that Agda accepts.
+Other unsupported cases include floating-point literals, `INLINE` on a
+coinductive constructor, nested mixed projection clauses, and irrelevant
+generalizable variables.
+
+The [without-K cases](../../../.x/fixtures/owned/features/ch32_without_k/README.md)
+exercise reflexive equations and ordinary constructor injectivity.
+[Linear index fields](../../../.x/decisions/0210_linear_constructor_indices.md)
+let a split skip equations already determined by the indices. General
+proof-relevant unification for indexed constructors remains open.
+
+## Evidence
 
 Each safe model proves laws of a small model of its module: for example
 soundness of a bidirectional checker for simple types, that abstracting a
