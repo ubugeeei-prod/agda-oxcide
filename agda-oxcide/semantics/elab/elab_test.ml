@@ -761,6 +761,21 @@ let () =
          postulate inS : I\n\
          {-# BUILTIN SUBIN inS #-}\n"
         "SUBIN does not have the type of the builtin");
+  it "should infer the face of a local system from its use in hcomp" (fun () ->
+      let source last =
+        interval ^ "use : I → ℕ\nuse i = primHComp sys 0\n  where\n"
+        ^ "    sys = λ { j (i = i0) → 0 ; j (i = i1) → " ^ last ^ " }\n"
+      in
+      accepts ~options:cubical (source "0");
+      rejects ~options:cubical (source "1") "0 != 1";
+      accepts ~options:cubical
+        (interval
+       ^ {|
+open import Agda.Builtin.Cubical.Equiv
+asEquiv : (P : I → Set) → P i0 ≃ P i1
+asEquiv P = pathToEquiv P
+|}
+        ));
   let universe =
     {|module Universe where
 open import Agda.Builtin.Cubical.HCompU

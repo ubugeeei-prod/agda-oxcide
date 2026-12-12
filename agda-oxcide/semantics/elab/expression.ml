@@ -104,8 +104,10 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
   | Parse.Ext_lambda clauses when List.for_all face_clause clauses ->
       check_system e ctx expr.first clauses expected
-  | Parse.Ext_lambda clauses when leading_variable e clauses <> None ->
-      check_variable_then_system e ctx expr clauses expected
+  | Parse.Ext_lambda clauses when leading_variable e clauses <> None -> (
+      match Core.force e.core expected with
+      | VFlex _ -> postpone_lambda e ctx expr expected
+      | _ -> check_variable_then_system e ctx expr clauses expected)
   | Parse.Ext_lambda clauses when waits_for_domain e ctx clauses expected ->
       postpone_lambda e ctx expr expected
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
@@ -426,6 +428,14 @@ and endpoint names positive =
    no metavariable blocks them, which only strengthens a check. *)
 and face_contexts e ctx token names face =
   let core = e.core in
+  (* The sides can be a postponed system. Its expected type now fixes
+     the leading binder and checking its clauses determines the face. *)
+  let formula = eval e ctx face in
+  (match Core.force core formula with
+  | (VFlex _ | VBlocked _) when e.constructor_obligations <> [] ->
+      settle e;
+      ignore (settle_constructors e)
+  | _ -> ());
   List.filter_map
     (fun conjunction ->
       List.fold_left
@@ -442,7 +452,7 @@ and face_contexts e ctx token names face =
                 (text e token ^ ": a formula that waits for a metavariable")
           | Some map, _ -> Some map)
         (Some []) conjunction)
-    (Core.interval_form core (eval e ctx face))
+    (Core.interval_form core formula)
   |> List.map
        (List.fold_left
           (fun ctx (slot, positive) ->
@@ -678,6 +688,15 @@ and check_system e ctx token (clauses : Parse.lam_clause list) expected =
   in
   agree checked;
   let erased = Def Core.erased in
+  (* The kernel rechecks a postponed solution. Keep the result family
+     of primPOr available for inferring its type in that check. *)
+  let family =
+    lazy
+      (Lam
+         ( binder,
+           Core.quote core (ctx.level + 1)
+             (Core.instantiate core closure (VRigid (ctx.level, []))) ))
+  in
   let rec system = function
     | [ ((_, term), _) ] -> Lam (binder, term)
     | ((_, term), face) :: rest ->
@@ -689,7 +708,14 @@ and check_system e ctx token (clauses : Parse.lam_clause list) expected =
         List.fold_left
           (fun fn argument -> App (fn, argument))
           (Def (known "primPOr"))
-          [ erased; face; others; erased; Lam (binder, term); system rest ]
+          [
+            erased;
+            face;
+            others;
+            Lazy.force family;
+            Lam (binder, term);
+            system rest;
+          ]
     | [] -> raise (Internal "empty system")
   in
   system (List.combine checked faces)
@@ -2089,6 +2115,7 @@ let rec resolve_lambda ~force e obligation =
       e.field_notations <- lambda_notations;
       e.erasing <- lambda_erasing;
       e.compile_time <- lambda_compile_time;
+      let system = leading_variable e clauses <> None in
       let restore () =
         e.scope <- scope;
         e.fixities <- fixities;
@@ -2098,7 +2125,12 @@ let rec resolve_lambda ~force e obligation =
       in
       if
         (not force)
-        && waits_for_domain e ctx clauses obligation.constructor_type
+        && (waits_for_domain e ctx clauses obligation.constructor_type
+           || system
+              &&
+              match Core.force e.core obligation.constructor_type with
+              | VFlex _ -> true
+              | _ -> false)
       then (
         restore ();
         false)
@@ -2112,7 +2144,11 @@ let rec resolve_lambda ~force e obligation =
               e.nesting <- e.nesting - 1;
               restore ())
             (fun () ->
-              e.hooks.extended_lambda e ctx lambda obligation.constructor_type)
+              if system then
+                check_variable_then_system e ctx lambda clauses
+                  obligation.constructor_type
+              else
+                e.hooks.extended_lambda e ctx lambda obligation.constructor_type)
         in
         Core.set_origin e.core obligation.constructor_token;
         match

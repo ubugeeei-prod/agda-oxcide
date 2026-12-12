@@ -40,8 +40,7 @@ type session = Session.session
 (* Upstream's always-available cubical modules that agx does not embed yet.
    Importing one is not an error of the program, so it is refused as
    unsupported. *)
-let unembedded_builtin_modules =
-  [ "Agda.Builtin.Cubical.Equiv"; "Agda.Builtin.Cubical.Glue" ]
+let unembedded_builtin_modules = [ "Agda.Builtin.Cubical.Glue" ]
 
 let add_sort name universe scope =
   Scope.add scope name (Scope.entry (Sort_name universe) Mixfix.default_fixity)

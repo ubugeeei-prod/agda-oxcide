@@ -454,7 +454,12 @@ and nested e ~where (declaration : Parse.declaration) =
   | Module { body; params; _ } ->
       not_affected e where declaration.token;
       List.iter (binding e ~where) params;
-      block e ~where body
+      (* Private names in the module have their own scope, even when the
+         module itself is local to an anonymous where block. *)
+      let block_kind =
+        if where.block = `Anonymous then `Named else where.block
+      in
+      block e ~where:{ where with block = block_kind } body
   | Module_alias { params; _ } -> List.iter (binding e ~where) params
   | Record { body = Some body; params; _ } ->
       not_affected e where declaration.token;

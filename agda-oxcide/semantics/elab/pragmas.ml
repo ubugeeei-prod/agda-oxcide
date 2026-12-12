@@ -1506,8 +1506,10 @@ let bind_builtin e token builtin name =
       )
   | "ITISONE" | "ISONE1" | "ISONE2" | "ISONEEMPTY" | "PATHP" | "SUBIN" ->
       cubical_postulate e token builtin name
-  | "TRANSPPROOF" -> (
-      require_embedded e token builtin "Agda.Builtin.Cubical.HCompU";
+  | "TRANSPPROOF" | "EQUIV" | "EQUIVFUN" | "EQUIVPROOF" -> (
+      require_embedded e token builtin
+        (if builtin = "TRANSPPROOF" then "Agda.Builtin.Cubical.HCompU"
+         else "Agda.Builtin.Cubical.Equiv");
       match Scope.find e.scope name with
       | Some { entity = Global { id; _ }; _ } -> bind builtin id
       | _ -> fail e token ("not in scope: " ^ name))

@@ -257,6 +257,17 @@ let () =
       (* As pinned Agda 2.8.0 decides. *)
       assert_eq ~expected:(Ok []) (warnings "private\n  module N where\n");
       assert_eq ~expected:(Ok []) (warnings "private\n  data D : Set where\n");
+      assert_eq ~expected:(Ok [])
+        (warnings
+           {|
+f : Set₁
+f = Set
+  where
+  module _ (X : Set) where
+    private
+      Y : Set
+      Y = X
+|});
       assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
         (warnings "data D : Set\nprivate\n  data D where\n");
       assert_eq
