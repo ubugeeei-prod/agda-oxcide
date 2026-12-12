@@ -360,35 +360,36 @@ let primitive e token name expected =
     Core.convertible e.core 0 (Core.global e.core id).type_value
       (Core.eval e.core [] type_)
   in
-  let two_constructors name fields absent_type present_type =
+  (* [element_container] checked the datatype and both constructor types at
+     binding time. Specialize the optional level argument to zero. *)
+  let container name fields element =
     let data = builtin_id name in
     let info = Core.datatype_info e.core data in
     let malformed () =
       fail e token ("primitive needs the standard " ^ name ^ " shape")
     in
     match info.constructors with
-    | [| first; second |]
-      when info.parameters = 2 && info.indices = 0 && not info.record ->
+    | [| first; second |] when info.indices = 0 && not info.record ->
         let absent, present =
           if (Core.constructor_info e.core first).fields = 0 then (first, second)
           else (second, first)
         in
         if
-          (Core.constructor_info e.core present).fields <> fields
-          || (not (has_type absent (quantify_item absent_type)))
-          || not (has_type present (quantify_item present_type))
+          (Core.constructor_info e.core absent).fields <> 0
+          || (Core.constructor_info e.core present).fields <> fields
         then malformed ();
-        (absent, present)
+        let head =
+          match info.parameters with
+          | 1 -> Def data
+          | 2 -> App (Def data, Def Core.level_zero)
+          | _ -> malformed ()
+        in
+        (absent, present, App (head, element))
     | _ -> malformed ()
   in
   let char_list () =
-    let list = known "LIST" in
-    let at level element = App (App (list, level), element) in
-    let nil, cons =
-      two_constructors "LIST" 2 (at (Var 1) (Var 0))
-        (arrow (Var 0) (arrow (at (Var 2) (Var 1)) (at (Var 3) (Var 2))))
-    in
-    ({ nil; cons }, at (Def Core.level_zero) (known "CHAR"))
+    let nil, cons, chars = container "LIST" 2 (known "CHAR") in
+    ({ nil; cons }, chars)
   in
   let injective conversion =
     let label, conversion_key, operation, source, target =
@@ -490,17 +491,12 @@ let primitive e token name expected =
           pair
       | _ -> fail e token "primitive needs the standard SIGMA shape"
     in
-    let maybe = known "MAYBE" in
-    let at level item = App (App (maybe, level), item) in
-    let nothing, just =
-      two_constructors "MAYBE" 1 (at (Var 1) (Var 0))
-        (arrow (Var 0) (at (Var 2) (Var 1)))
-    in
     let zero = Def Core.level_zero and string = known "STRING" in
     let payload =
       product zero zero (known "CHAR") (Lam (Core.explicit "", string))
     in
-    ({ nothing; just; pair }, arrow string (at zero payload))
+    let nothing, just, result = container "MAYBE" 1 payload in
+    ({ nothing; just; pair }, arrow string result)
   in
   match name with
   | "primIMin" | "primIMax" ->
@@ -1330,7 +1326,24 @@ let bind_builtin e token builtin name =
   let closed (info : Core.datatype) id =
     info.parameters = 0 && info.indices = 0 && has_type id set_zero
   in
+  (* Agda.Primitive is preloaded even with --no-import-sorts. *)
+  let preloaded previous =
+    fail e token
+      ("Duplicate binding for built-in thing " ^ builtin
+     ^ ", previous binding to " ^ previous)
+  in
   match builtin with
+  | "TYPE" -> preloaded "Set"
+  | "PROP" -> preloaded "Prop"
+  | "STRICTSET" -> preloaded "SSet"
+  | "SETOMEGA" -> preloaded "Setω"
+  | "PROPOMEGA" -> preloaded "Propω"
+  | "STRICTSETOMEGA" -> preloaded "SSetω"
+  | "LEVELUNIV" -> preloaded "LevelUniv"
+  | "LEVEL" -> preloaded "Agda.Primitive.Level"
+  | "LEVELZERO" -> preloaded "Agda.Primitive.lzero"
+  | "LEVELSUC" -> preloaded "Agda.Primitive.lsuc"
+  | "LEVELMAX" -> preloaded "Agda.Primitive._⊔_"
   | "INFINITY" | "SHARP" | "FLAT" -> musical e token builtin name bind has_type
   | "SIZEUNIV" | "SIZE" | "SIZELT" | "SIZESUC" | "SIZEINF" | "SIZEMAX" ->
       sized e token builtin name bind
@@ -1414,8 +1427,9 @@ let bind_builtin e token builtin name =
             when (Core.global core id).definition = Primitive primitive ->
               bind builtin id
           | _ when (Core.global core id).definition = Axiom ->
-              unsupported e token
-                (builtin ^ " bound to a postulate instead of its primitive type")
+              if not (has_type id set_zero) then
+                fail e token (builtin ^ " needs a postulate of type Set");
+              bind builtin id
           | _ -> fail e token (builtin ^ " needs its primitive type"))
       | _ -> fail e token ("expected a type: " ^ name))
   | "BOOL" ->
@@ -1796,7 +1810,7 @@ let invalid_catchall e token =
   warn e token InvalidCatchallPragma
     "The CATCHALL pragma can only precede a function clause."
 
-let pragma e ctx token =
+let pragma e (ctx : Context.t) token =
   let body = pragma_body e token in
   let words = pragma_words body in
   (match words with
@@ -1812,6 +1826,8 @@ let pragma e ctx token =
         warn e token UselessPragma
           "OPTIONS pragma only allowed at beginning of file, before top module \
            declaration"
+  | [ "BUILTIN"; _; _ ] when ctx.level <> 0 ->
+      fail e token "The BUILTIN pragma cannot appear inside a bound context"
   | [ "BUILTIN"; "REWRITE"; name ] -> Rewriting.bind_relation e token name
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
   | "POLARITY" :: _ ->

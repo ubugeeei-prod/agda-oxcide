@@ -485,3 +485,9 @@ The 2,099-definition control took a median 395.45 ms at b43fa30f and
 395.69 ms with the primitive dispatch change, a 0.1% increase.
 This control measures unrelated checking overhead. The newly supported
 modules have no successful baseline. [Raw milliseconds](eqdata_ms.csv)
+
+## Literal type bindings
+
+The 2,099-definition control took a median 394.39 ms at 0e4bc83e and
+394.01 ms with the revised primitive signature checks, a 0.1% decrease.
+[Raw milliseconds](postbind_ms.csv)

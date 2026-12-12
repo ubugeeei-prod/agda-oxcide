@@ -6,5 +6,5 @@ ex05_hidden_and_instances_inside_block	accept	accepted
 ex06_inconsistent_assumption	accept	accepted
 ex07_reject_assumption_under_safe	reject	rejected	ch12_postulates/ex07_reject_assumption_under_safe.agda:11:1: typing: postulates are not allowed with --safe
 ex08_parameterised_assumptions	accept	accepted
-ex09_postulated_builtin	accept	unsupported	ch12_postulates/ex09_postulated_builtin.agda:9:1: typing: unsupported: CHAR bound to a postulate instead of its primitive type
+ex09_postulated_builtin	accept	accepted
 ex10_local_assumption	accept	accepted

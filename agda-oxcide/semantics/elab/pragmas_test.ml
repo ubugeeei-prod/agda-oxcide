@@ -524,8 +524,7 @@ data Bad {a : Level} (A : Set a) : Set a where
         \  nothing : M A\n\
          {-# BUILTIN MAYBE M #-}\n"
         "MAYBE needs nothing : Maybe A and just : A → Maybe A";
-      (* The string primitives need the level-polymorphic list. *)
-      rejects ~bare:true
+      let declarations =
         {|primitive
   primCharType : Set
   primStringType : Set
@@ -536,9 +535,12 @@ data L (A : Set) : Set where
   cons : A → L A → L A
 {-# BUILTIN LIST L #-}
 primitive
-  primStringToList : primStringType → L primCharType
-|}
-        "primitive needs the standard LIST shape");
+  primStringToList : primStringType → L |}
+      in
+      accepts ~bare:true (declarations ^ "primCharType\n");
+      rejects ~bare:true
+        (declarations ^ "primStringType\n")
+        "does not have the type of the primitive");
   it "should bind each builtin once among a module and its imports" (fun () ->
       let rebind = "data N : Set where\n  z : N\n  s : N → N\n" in
       rejects ~bare:true
@@ -933,7 +935,7 @@ primitive
          \  conv : N\n\
          \  conv = n\n\
          \  {-# BUILTIN FROMNAT conv #-}\n")
-        "a literal converter with module parameters");
+        "cannot appear inside a bound context");
   it "should check the universe and shape of each datatype builtin" (fun () ->
       rejects ~bare:true
         "data N : Set₁ where\n  z : N\n  s : N → N\n{-# BUILTIN NATURAL N #-}\n"
@@ -966,8 +968,17 @@ primitive
       accepts ~bare:true
         (sigma "record"
            "  constructor _,_\n  field\n    fst : A\n    snd : B fst\n");
-      rejects ~bare:true "postulate C : Set\n{-# BUILTIN CHAR C #-}\n"
-        "unsupported: CHAR bound to a postulate";
+      List.iter
+        (fun builtin ->
+          let pragma = "{-# BUILTIN " ^ builtin ^ " C #-}\n" in
+          accepts ~bare:true ("postulate C : Set\n" ^ pragma);
+          rejects ~bare:true
+            ("postulate C : Set₁\n" ^ pragma)
+            "needs a postulate of type Set";
+          rejects ~bare:true
+            ("postulate C : Set\nmodule _ (A : Set) where\n  " ^ pragma)
+            "cannot appear inside a bound context")
+        [ "CHAR"; "STRING"; "WORD64" ];
       (* Agda accepts any polymorphic relation as EQUALITY, but rewriting
          needs the shape of Agda.Builtin.Equality. *)
       let relation =
