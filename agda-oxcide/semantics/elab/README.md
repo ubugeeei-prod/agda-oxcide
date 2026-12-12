@@ -270,8 +270,9 @@ generalizable variables.
 The [without-K cases](../../../.x/fixtures/owned/features/ch32_without_k/README.md)
 exercise reflexive equations and ordinary constructor injectivity.
 [Linear index fields](../../../.x/decisions/0210_linear_constructor_indices.md)
-let a split skip equations already determined by the indices. General
-proof-relevant unification for indexed constructors remains open.
+let a split skip equations already determined by the indices. The
+[nested equality probes](../../../.x/decisions/0742_health_index_injectivity.md)
+show why a split must also account for index generalization.
 
 ## Evidence
 
