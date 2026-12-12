@@ -188,11 +188,10 @@ type tree =
       fallback : tree;
     }
   | Unreachable
-  (* A definition by copatterns of a value of [record], a record without
-     eta. The value is stuck until it is projected: projecting field [i] runs
-     the function [fields.(i)] on the same arguments, or gives the erased
-     value where that is [erased]. Nothing else unfolds it, so a coinductive
-     value is never expanded beyond what is observed. *)
+  (* A definition by copatterns of a record without eta or of a path
+     through a record. Projecting field [i] runs [fields.(i)] on the same
+     arguments, or gives the erased value where that is [erased].
+     Conversion can expose all fields only for a record with eta. *)
   | Copattern of { record : int; fields : int iarray }
 
 type builtin =

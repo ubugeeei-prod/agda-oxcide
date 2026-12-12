@@ -317,6 +317,33 @@ dep : Bool → Σ Bool T
         (pair ^ sigma ^ "p : ℕ → ℕ × Bool\nπ₁ (p n) = true\nsnd (p n) = true\n")
         "π₁ is not a field of the record type Nat × Bool";
       rejects (pair ^ "fst (p n) = 1\n") "missing type signature for p");
+  it "should distinguish calls to different fields of a path" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let path first second =
+        pair
+        ^ {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+p : (zero , zero) ≡p (zero , zero)
+p i .fst = |}
+        ^ first ^ "\np i .snd = " ^ second ^ "\n"
+      in
+      accepts ~options
+        (path "zero" "p i .fst"
+       ^ {|
+test : (i : I) → p i .snd ≡p zero
+test i j = zero
+r : (zero , zero) ≡p (zero , zero)
+r i .fst = zero
+r i .snd = zero
+eq : (i : I) → p i ≡p r i
+eq i j = p i
+|}
+        );
+      rejects ~options (path "zero" "p i .snd") "termination checking failed";
+      rejects ~options
+        (path "p i .snd" "p i .fst")
+        "termination checking failed");
   it "should ensure that recursion through a field must decrease" (fun () ->
       rejects
         (pair ^ "p : ℕ → ℕ × Bool\nfst (p n) = fst (p n)\nsnd (p n) = true\n")

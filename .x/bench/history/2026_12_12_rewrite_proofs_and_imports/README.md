@@ -317,3 +317,16 @@ The eight-worker runs kept all 1,187 standard library outcomes from
 055b2a4d (1,079 accepted) and all 1,091 Cubical outcomes from 1082becc
 (80 accepted). Neither run reported incomplete checks or internal errors.
 541 Cubical files moved from line 189 to line 195 of Equiv.Properties.
+
+## Projected path calls
+
+Against 36f35eca with the combined JIT changes, ten alternating
+development CLI pairs after two warmups retained 195 checked
+definitions in Foundations.HLevels and 2,099 in Data.Nat.Properties.
+The [HLevels median](hlevels_ms.csv) changed from 229.53 to 229.61 ms
+and the [standard library control](fieldeta_ms.csv) from 389.26
+to 389.80 ms. Both changes were below 0.2%.
+
+The eight-worker Cubical run kept 80 of 1,091 accepted and 1,011
+rejected with no incomplete checks. Category.Base advanced from
+termination of a sibling field call to a projection inverse.

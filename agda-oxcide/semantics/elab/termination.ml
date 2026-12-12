@@ -1213,20 +1213,39 @@ let check e group =
   let projected eliminations =
     List.exists (function Project _ -> true | Apply _ -> false) eliminations
   in
+  let rec projected_call head eliminations extra =
+    match (head, eliminations) with
+    | ( Def id,
+        Apply level
+        :: Apply family
+        :: Apply left
+        :: Apply right
+        :: Apply path
+        :: Apply point
+        :: rest )
+      when (Core.global core id).definition = Primitive Path_apply ->
+        (* A path copattern has an interval argument. The primitive
+           stores its type and both endpoints too. Scan those terms
+           for calls without treating them as arguments of the field. *)
+        Core.tick core;
+        let head, prefix = view path in
+        projected_call head
+          (prefix @ (Apply point :: rest))
+          (Apply level :: Apply family :: Apply left :: Apply right :: extra)
+    | Def callee, _ when Hashtbl.mem copatterns callee ->
+        let target, arguments, rest = through_fields callee [] eliminations in
+        if target <> callee && group_member target functions then
+          Field (target, arguments, List.rev_append extra rest)
+        else Ordinary
+    | _ -> Ordinary
+  in
   let field_call term =
     match term with
     | (App _ | Proj _) when (not guarded_group) && Hashtbl.length copatterns > 0
-      -> (
-        match view term with
-        | Def callee, eliminations
-          when projected eliminations && Hashtbl.mem copatterns callee ->
-            let target, arguments, rest =
-              through_fields callee [] eliminations
-            in
-            if target <> callee && group_member target functions then
-              Field (target, arguments, rest)
-            else Ordinary
-        | _ -> Ordinary)
+      ->
+        let head, eliminations = view term in
+        if projected eliminations then projected_call head eliminations []
+        else Ordinary
     | _ -> Ordinary
   in
   (* Agda's [tryReduceNonRecursiveClause]: a call to a function of the

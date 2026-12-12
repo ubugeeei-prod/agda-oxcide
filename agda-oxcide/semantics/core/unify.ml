@@ -554,6 +554,40 @@ let trial ~commit st run =
       rollback ();
       raise error
 
+(* Projected paths compute only the requested field to allow a field to
+   use its siblings. During whole-record conversion expose the constructor
+   again, but only for fully applied definitions of records with eta. *)
+let force_record st value =
+  match force st value with
+  | VBlocked (id, spine, blocker) as value
+    when blocker = rigid && st.faces.path >= 0 -> (
+      let rec expose tree = function
+        | EApp _ :: rest -> (
+            match tree with Bind tree -> expose tree rest | _ -> value)
+        | [] -> (
+            match tree with
+            | Copattern { record; fields } when eta_record st record ->
+                let info = datatype_info st record in
+                let arguments = arguments_of spine in
+                let values = ref [] in
+                Iarray.iter
+                  (fun field ->
+                    tick st;
+                    let v =
+                      if field = erased then VDef (erased, [])
+                      else apply_global st field arguments
+                    in
+                    values := v :: !values)
+                  fields;
+                VCon (info.constructors.(0), !values)
+            | _ -> value)
+        | EProj _ :: _ -> value
+      in
+      match (global st id).definition with
+      | Function { tree = Some tree; _ } -> expose tree spine
+      | _ -> value)
+  | value -> value
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -581,7 +615,7 @@ and unify st solving level left right =
   if left != right then (
     tick st;
     enter st;
-    (match (force st left, force st right) with
+    (match (force_record st left, force_record st right) with
     | VLam (a, left), VLam (b, right) ->
         let fresh =
           if a.irrelevant && b.irrelevant then VDef (erased, [])

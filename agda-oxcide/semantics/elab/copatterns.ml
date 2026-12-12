@@ -359,7 +359,9 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
   (* An irrelevant field holds the one erased value, whatever its clauses
      say; they are checked all the same. *)
   let leaf =
-    if lazy_ then
+    (* A projected path can use a sibling field at the same point.
+       Building the whole constructor eagerly would re-enter the caller. *)
+    if lazy_ || boundaries <> [] then
       Copattern
         {
           record = data;
