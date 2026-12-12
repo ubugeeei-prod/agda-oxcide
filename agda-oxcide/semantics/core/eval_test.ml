@@ -541,6 +541,43 @@ let () =
       assert_eq
         ~expected:(VLit (Word { high = 0; low = 42 }))
         (Eval.force st stuck));
+  it "should resume equality erasure after a nested endpoint meta is solved"
+    (fun () ->
+      let st = create () in
+      let _, refl, suc, _ = naturals st in
+      let erase = add st "erase" set (Primitive (Erase_equality refl)) in
+      let meta = fresh_meta st in
+      let endpoint field = VCon (suc, [ field ]) in
+      let left = endpoint (VFlex (meta, [])) in
+      let right = endpoint (VLit (Nat 42)) in
+      let ignored = VDef (erased, []) in
+      let partial =
+        List.fold_left (Eval.apply st)
+          (VDef (erase, []))
+          [ ignored; ignored; left; right ]
+      in
+      let stuck = Eval.apply st partial ignored in
+      (match stuck with
+      | VBlocked (id, _, blocker) ->
+          equal_int ~expected:erase id;
+          equal_int ~expected:meta blocker
+      | _ -> fail "the endpoint meta did not block erasure");
+      st.metas.(meta).solution <- Some (VLit (Nat 42));
+      assert_eq ~expected:(VCon (refl, [])) (Eval.force st stuck));
+  it "should charge the equality erasure comparison for nested endpoints"
+    (fun () ->
+      let st = create ~max_steps:1 () in
+      let erase = add st "erase" set (Primitive (Erase_equality erased)) in
+      let ignored = VDef (erased, []) in
+      let endpoint field = VCon (erased, [ VLit (Nat field) ]) in
+      let partial =
+        List.fold_left (Eval.apply st)
+          (VDef (erase, []))
+          [ ignored; ignored; endpoint 1; endpoint 2 ]
+      in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Eval.apply st partial ignored)));
   it "should wait for reflexivity before reducing conversion injectivity"
     (fun () ->
       let st = create () in

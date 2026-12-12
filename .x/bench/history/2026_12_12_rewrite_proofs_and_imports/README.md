@@ -478,3 +478,10 @@ and 393.74 ms with unnamed variable dependencies, a 0.1% decrease.
 The 195-definition Cubical HLevels control took a median 230.33 ms
 at 69e58a00 and 231.87 ms with closed component levels on Pi binders,
 a 0.7% increase. [Raw milliseconds](pilevel_ms.csv)
+
+## Data equality erasure
+
+The 2,099-definition control took a median 395.45 ms at b43fa30f and
+395.69 ms with the primitive dispatch change, a 0.1% increase.
+This control measures unrelated checking overhead. The newly supported
+modules have no successful baseline. [Raw milliseconds](eqdata_ms.csv)

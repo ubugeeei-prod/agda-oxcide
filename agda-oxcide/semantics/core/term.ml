@@ -290,6 +290,7 @@ type primitive =
   | Word_type
   | Word_operation of word_operation
   | Conversion_injective of injective_conversion * int
+  | Erase_equality of int
   (* The cubical interval [I], its endpoints, and its De Morgan operations. *)
   | Interval_type
   | Interval_zero

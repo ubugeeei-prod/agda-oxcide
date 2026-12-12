@@ -23,9 +23,9 @@ ex22_reject_surrogate_char_literal	reject	rejected	ch19_built_ins/ex22_reject_su
 ex23_equality_binding	accept	accepted
 ex24_equality_variant	accept	accepted
 ex25_reject_equality_two_constructors	reject	rejected	ch19_built_ins/ex25_reject_equality_two_constructors.agda:12:1: typing: EQUALITY needs a datatype with exactly one constructor
-ex26_erase_equality	accept	rejected	ch19_built_ins/ex26_erase_equality.agda:10:1: typing: module not found: Agda.Builtin.Equality.Erase
-ex27_trust_me	accept	rejected	ch19_built_ins/ex27_trust_me.agda:13:1: typing: module not found: Agda.Builtin.TrustMe
-ex28_reject_trust_me_safe	reject	rejected	ch19_built_ins/ex28_reject_trust_me_safe.agda:10:1: typing: module not found: Agda.Builtin.TrustMe
+ex26_erase_equality	accept	accepted
+ex27_trust_me	accept	accepted
+ex28_reject_trust_me_safe	reject	rejected	ch19_built_ins/ex28_reject_trust_me_safe.agda:10:1: typing: [CoInfectiveImport] Importing module Agda.Builtin.TrustMe not using the --safe flag from a module which does.
 ex29_renamed_sorts	accept	accepted
 ex30_reject_sort_rebinding	reject	unsupported	ch19_built_ins/ex30_reject_sort_rebinding.agda:11:1: typing: unsupported: builtin TYPE
 ex31_unimported_sorts	accept	accepted
@@ -40,4 +40,4 @@ ex39_fromstring_binding	accept	accepted
 ex40_rewriting_relation	accept	accepted
 ex41_static_pragma	accept	accepted
 ex42_strictness	accept	accepted
-ex43_reject_erase_equality_function_eta	reject	rejected	ch19_built_ins/ex43_reject_erase_equality_function_eta.agda:9:1: typing: module not found: Agda.Builtin.Equality.Erase
+ex43_reject_erase_equality_function_eta	reject	rejected	ch19_built_ins/ex43_reject_erase_equality_function_eta.agda:14:15: typing: primEraseEquality lzero (Nat → Nat) (λ x → x) (λ x → x) p ≡ primEraseEquality lzero (Nat → Nat) (λ x → x) (λ 

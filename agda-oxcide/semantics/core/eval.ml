@@ -593,6 +593,11 @@ and apply_definition st id definition arguments =
       | Name_operation operation, _ -> apply_name st id operation arguments
       | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
+      | Erase_equality refl, [ _; _; left; right; _ ] -> (
+          match erase_endpoints st left right with
+          | Matched -> VCon (refl, [])
+          | Waiting blocker -> VBlocked (id, spine_of arguments, blocker)
+          | Unmatched | Undecided -> VBlocked (id, spine_of arguments, rigid))
       | (Interval_min | Interval_max), [ left; right ] ->
           interval_connection st id primitive left right arguments
       | Interval_negation names, [ operand ] ->
@@ -1113,6 +1118,38 @@ and apply_word st id operation arguments =
           VLit (Nat ((high lsl 32) lor low))
       | _, input -> blocked_primitive id arguments input)
   | _ -> VDef (id, spine_of arguments)
+
+(* The primitive compares untyped normal forms. Restrict comparison to
+   data and bare variables, even under constructors. In particular neither
+   normalizing a lambda body nor typed eta conversion is sound here (0664). *)
+and erase_endpoints st left right =
+  tick st;
+  enter st;
+  let rec fields left right =
+    match (left, right) with
+    | [], [] -> Matched
+    | x :: xs, y :: ys -> (
+        match erase_endpoints st x y with
+        | Matched -> fields xs ys
+        | outcome -> outcome)
+    | _ -> Unmatched
+  in
+  let result =
+    match (force st left, force st right) with
+    | VFlex (meta, _), _ | _, VFlex (meta, _) -> Waiting meta
+    | VBlocked (_, _, blocker), _ when blocker <> rigid -> Waiting blocker
+    | _, VBlocked (_, _, blocker) when blocker <> rigid -> Waiting blocker
+    | VLit x, VLit y ->
+        (match x with
+        | Text (bytes, start) -> charge st (String.length bytes - start)
+        | _ -> ());
+        if equal_literals x y then Matched else Unmatched
+    | VRigid (x, []), VRigid (y, []) when x = y -> Matched
+    | VCon (x, xs), VCon (y, ys) when x = y -> fields xs ys
+    | _ -> Undecided
+  in
+  st.depth <- st.depth - 1;
+  result
 
 and apply_injective st id refl arguments =
   match arguments with
