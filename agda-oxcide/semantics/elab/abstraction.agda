@@ -242,3 +242,96 @@ closed-entry (_ ∷ cs) (pop found) = closed-entry cs found
 alias-restores : ∀ e {ts n t} → AllClosed ts → ts ∋ n ↦ t →
   plug e (generalize e t) ≡ t
 alias-restores e cs found = plug-generalize e _ (closed-entry cs found)
+
+------------------------------------------------------------------------
+-- Irrelevant with-expressions
+
+-- For one irrelevant item, a reference to its placeholder anywhere in a
+-- generated type is grounds for rejection. Include the goal among the
+-- types to check. A witness gives the offending index in the original
+-- list and a path to the expression in the type at that index.
+data Dependency (e : Term) (ts : List Term) : Set where
+  at-index : ∀ {n t} → ts ∋ n ↦ t → Sub e t → Dependency e ts
+
+_∨_ : Bool → Bool → Bool
+true ∨ b = true
+false ∨ b = b
+
+mentions : Term → Bool
+mentions (var _) = false
+mentions □ = true
+mentions (a · b) = mentions a ∨ mentions b
+
+reject : List Term → Bool
+reject [] = false
+reject (t ∷ ts) = mentions t ∨ reject ts
+
+mentions-hole : ∀ t → mentions t ≡ true → Holes t
+mentions-hole □ p = hole
+mentions-hole (a · b) p with mentions a in h
+... | true = in-left (mentions-hole a h)
+... | false = in-right (mentions-hole b p)
+
+hole-mentioned : ∀ {t} → Holes t → mentions t ≡ true
+hole-mentioned hole = refl
+hole-mentioned (in-left h) rewrite hole-mentioned h = refl
+hole-mentioned (in-right {a} h) with mentions a
+... | true = refl
+... | false = hole-mentioned h
+
+reject-witness : ∀ e ts → AllClosed ts →
+  reject (map (generalize e) ts) ≡ true → Dependency e ts
+reject-witness e [] [] ()
+reject-witness e (t ∷ ts) (c ∷ cs) p with mentions (generalize e t) in h
+... | true = at-index top (retyped-occurs e t c (mentions-hole _ h))
+... | false with reject-witness e ts cs p
+...   | at-index found sub = at-index (pop found) sub
+
+reject-entry : ∀ {ts n t} → ts ∋ n ↦ t → Holes t → reject ts ≡ true
+reject-entry top h rewrite hole-mentioned h = refl
+reject-entry (pop {s} found) h with mentions s
+... | true = refl
+... | false = reject-entry found h
+
+reject-iff : ∀ e ts → AllClosed ts →
+  (reject (map (generalize e) ts) ≡ true) ⇔ Dependency e ts
+reject-iff e ts cs = equivalent (reject-witness e ts cs) from-dependency
+  where
+  from-dependency : Dependency e ts → reject (map (generalize e) ts) ≡ true
+  from-dependency (at-index found sub) =
+    reject-entry (alias-type e found) (occurs-retyped e _ (closed-entry cs found) sub)
+
+-- For an accepted list even an arbitrary replacement has no effect.
+plug-unused : ∀ x t → mentions t ≡ false → plug x t ≡ t
+plug-unused x (var n) p = refl
+plug-unused x (a · b) p with mentions a in h
+... | false rewrite plug-unused x a h | plug-unused x b p = refl
+
+plug-accepted : ∀ x ts → reject ts ≡ false → map (plug x) ts ≡ ts
+plug-accepted x [] p = refl
+plug-accepted x (t ∷ ts) p with mentions t in h
+... | false rewrite plug-unused x t h | plug-accepted x ts p = refl
+
+-- In particular, acceptance preserves every original type verbatim.
+accepted-unchanged : ∀ e ts → AllClosed ts →
+  reject (map (generalize e) ts) ≡ false → map (generalize e) ts ≡ ts
+accepted-unchanged e ts cs p =
+  same (plug-accepted e (map (generalize e) ts) p) (plug-context e ts cs)
+  where
+  same : ∀ {xs ys zs : List Term} → xs ≡ ys → xs ≡ zs → ys ≡ zs
+  same refl q = q
+
+closed-unused : ∀ {t} → Closed t → mentions t ≡ false
+closed-unused (var′ _) = refl
+closed-unused (ca ·′ cb) rewrite closed-unused ca = closed-unused cb
+
+closed-accepted : ∀ {ts} → AllClosed ts → reject ts ≡ false
+closed-accepted [] = refl
+closed-accepted (c ∷ cs) rewrite closed-unused c = closed-accepted cs
+
+accepted-iff : ∀ e ts → AllClosed ts →
+  (reject (map (generalize e) ts) ≡ false) ⇔ (map (generalize e) ts ≡ ts)
+accepted-iff e ts cs = equivalent (accepted-unchanged e ts cs) unchanged-accepted
+  where
+  unchanged-accepted : map (generalize e) ts ≡ ts → reject (map (generalize e) ts) ≡ false
+  unchanged-accepted same rewrite same = closed-accepted cs
