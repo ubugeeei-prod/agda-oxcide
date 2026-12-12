@@ -76,21 +76,6 @@ Action A = IO A
          which enables erasure, as --erasure does. *)
       accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n" "";
       accepts ~options:"{-# OPTIONS --erasure #-}\n" "");
-  it "should erase equality proofs only when their endpoints normalize alike"
-    (fun () ->
-      let erase = "open import Agda.Builtin.Equality.Erase\n" in
-      accepts ~options:"{-# OPTIONS --safe --with-K #-}\n"
-        (erase
-       ^ "recover : (p : 1 + 1 ≡ 2) → primEraseEquality p ≡ refl\n\
-          recover p = refl\n");
-      rejects
-        (erase
-       ^ "stays : (p : 0 ≡ 1) → primEraseEquality p ≡ p\nstays p = refl\n")
-        "!=<";
-      rejects ~options:"{-# OPTIONS --safe --without-K #-}\n" erase
-        "--without-K";
-      rejects "primitive primEraseEquality : ℕ → ℕ\n"
-        "does not have the type of the primitive");
   it "should reject what --safe forbids even when agx does not implement it"
     (fun () ->
       rejects ~options:"{-# OPTIONS --safe --sized-types #-}\n" ""

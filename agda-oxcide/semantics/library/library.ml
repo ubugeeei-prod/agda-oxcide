@@ -120,16 +120,6 @@ data _≡_ {a} {A : Set a} (x : A) : A → Set a where
 {-# BUILTIN EQUALITY _≡_ #-}
 |}
 
-let equality_erase =
-  {|{-# OPTIONS --with-K --safe --no-sized-types --no-guardedness --level-universe #-}
-
-module Agda.Builtin.Equality.Erase where
-
-open import Agda.Builtin.Equality
-
-primitive primEraseEquality : ∀ {a} {A : Set a} {x y : A} → x ≡ y → x ≡ y
-|}
-
 let equality_rewrite =
   {|{-# OPTIONS --cubical-compatible --rewriting --no-sized-types --no-guardedness --level-universe #-}
 
@@ -1099,7 +1089,6 @@ let modules =
     ("Agda.Builtin.List", list);
     ("Agda.Builtin.Maybe", maybe);
     ("Agda.Builtin.Equality", equality);
-    ("Agda.Builtin.Equality.Erase", equality_erase);
     ("Agda.Builtin.Equality.Rewrite", equality_rewrite);
     ("Agda.Builtin.Unit", unit);
     ("Agda.Builtin.Sigma", sigma);

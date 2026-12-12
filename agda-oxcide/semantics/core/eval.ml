@@ -383,7 +383,6 @@ and apply_definition st id definition arguments =
       | Name_operation operation, _ -> apply_name st id operation arguments
       | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
-      | Erase_equality refl, _ -> erase_equality st id refl arguments
       | (Interval_min | Interval_max), [ left; right ] ->
           interval_connection st id primitive left right arguments
       | Interval_negation names, [ operand ] ->
@@ -875,19 +874,6 @@ and apply_injective st id refl arguments =
       match force st proof with
       | VCon (constructor, []) when constructor = refl -> VCon (refl, [])
       | proof -> blocked_primitive id arguments proof)
-  | _ -> VDef (id, spine_of arguments)
-
-and erase_equality st id refl arguments =
-  match arguments with
-  | [ _; _; left; right; _ ] ->
-      tick st;
-      if left == right then VCon (refl, [])
-      else
-        let blocker = ref rigid in
-        let left = quote_value st ~wait:(Some blocker) unknown_level left in
-        let right = quote_value st ~wait:(Some blocker) unknown_level right in
-        if equal_terms left right then VCon (refl, [])
-        else VBlocked (id, spine_of arguments, !blocker)
   | _ -> VDef (id, spine_of arguments)
 
 (* Agda's reduction of the De Morgan operations on the interval. A
@@ -1751,94 +1737,57 @@ and same_atom st left right =
   | _ ->
       equal_terms (quote st unknown_level left) (quote st unknown_level right)
 
-and quote st level value = quote_value st ~wait:None level value
-
-(* Untyped primitive equality charges for every piece of normal form it
-   reads. A blocked subterm may make an unequal comparison succeed later. *)
-and quote_value st ~wait level value =
-  if Option.is_some wait then tick st;
+and quote st level value =
   enter st;
   let term =
     match force st value with
     | VRigid (variable, spine) ->
-        quote_spine st ~wait level (var (level - variable - 1)) spine
-    | VFlex (meta, spine) ->
-        record_quote_blocker wait meta;
-        quote_spine st ~wait level (Meta meta) spine
-    | VBlocked (id, spine, blocker) ->
-        record_quote_blocker wait blocker;
-        quote_spine st ~wait level (Def id) spine
-    | VDef (id, spine) -> quote_spine st ~wait level (Def id) spine
+        quote_spine st level (var (level - variable - 1)) spine
+    | VFlex (meta, spine) -> quote_spine st level (Meta meta) spine
+    | VDef (id, spine) | VBlocked (id, spine, _) ->
+        quote_spine st level (Def id) spine
     | VCon (constructor, fields) ->
-        quote_fields st ~wait level (Con constructor) fields
+        List.fold_right
+          (fun field head -> App (head, quote st level field))
+          fields (Con constructor)
     | VLam (binder, closure) ->
         Lam
           ( binder,
-            quote_value st ~wait (level + 1)
-              (instantiate st closure (VRigid (level, []))) )
+            quote st (level + 1) (instantiate st closure (VRigid (level, [])))
+          )
     | VPi (binder, type_, closure) ->
         Pi
           ( map_tactic
-              (fun tactic ->
-                quote_value st ~wait level (eval st closure.env tactic))
+              (fun tactic -> quote st level (eval st closure.env tactic))
               binder,
-            quote_value st ~wait level type_,
-            quote_value st ~wait (level + 1)
-              (instantiate st closure (VRigid (level, []))) )
-    | VSort (VUniverse sort) ->
-        Sort (Universe (quote_value st ~wait level sort))
-    | VSort (VProposition sort) ->
-        Sort (Proposition (quote_value st ~wait level sort))
+            quote st level type_,
+            quote st (level + 1) (instantiate st closure (VRigid (level, [])))
+          )
+    | VSort (VUniverse sort) -> Sort (Universe (quote st level sort))
+    | VSort (VProposition sort) -> Sort (Proposition (quote st level sort))
     | VSort (VOmega sort) -> Sort (Omega sort)
-    | VSort (VStrict sort) -> Sort (Strict (quote_value st ~wait level sort))
+    | VSort (VStrict sort) -> Sort (Strict (quote st level sort))
     | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
     | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
     | VSort VLevel_universe -> Sort Level_universe
     | VSort VSize_universe -> Sort Size_universe
-    | VLit (Text (bytes, start) as literal) when Option.is_some wait ->
-        charge st (String.length bytes - start);
-        Lit literal
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant
-          (List.map
-             (fun (atom, offset) -> (quote_value st ~wait level atom, offset))
-             atoms)
+          (List.map (fun (atom, offset) -> (quote st level atom, offset)) atoms)
   in
   st.depth <- st.depth - 1;
   term
 
-and record_quote_blocker wait blocker =
-  match wait with
-  | Some waiting when !waiting = rigid -> waiting := blocker
-  | _ -> ()
-
-and quote_fields st ~wait level head = function
-  | [] -> head
-  | field :: fields ->
-      if Option.is_some wait then enter st;
-      let constructor = quote_fields st ~wait level head fields in
-      let field = quote_value st ~wait level field in
-      if Option.is_some wait then st.depth <- st.depth - 1;
-      App (constructor, field)
-
-and quote_spine st ~wait level head spine =
+and quote_spine st level head spine =
   match spine with
   | [] -> head
   | EApp argument :: rest ->
-      if Option.is_some wait then enter st;
-      let fn = quote_spine st ~wait level head rest in
-      let argument = quote_value st ~wait level argument in
-      if Option.is_some wait then st.depth <- st.depth - 1;
-      App (fn, argument)
+      let fn = quote_spine st level head rest in
+      App (fn, quote st level argument)
   | EProj (field, projection) :: rest ->
-      if Option.is_some wait then (
-        tick st;
-        enter st);
-      let record = quote_spine st ~wait level head rest in
-      if Option.is_some wait then st.depth <- st.depth - 1;
-      Proj (record, field, projection)
+      Proj (quote_spine st level head rest, field, projection)
 
 (* Quotation reads a value graph back as a term tree. Evaluation shares a
    value wherever an environment holds it, and the normal form of a copied
