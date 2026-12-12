@@ -324,9 +324,7 @@ let cases =
       Lossless "" );
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Cubes/Base.agda",
       [],
-      Lossless
-        ".x/fixtures/git/cubical/Cubical/Foundations/Cubes/Base.agda:31:1: \
-         syntax: unsupported syntax: declaration interleaved\n" );
+      Lossless "" );
     ( ".x/fixtures/git/standard_library/src/Algebra/Construct/Initial.agda",
       [],
       Lossless "" );

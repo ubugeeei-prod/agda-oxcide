@@ -17,5 +17,7 @@ heads, anonymous targets and block members stop checking.
 Pinned Agda 2.8.0 and agx agreed on 52 probes (28 accepted, 24 rejected).
 Tests cover scope, missing signatures, termination, positivity, duplicate
 constructors and coverage over the combined datatype. Chapters 11 and
-35 now agree throughout.
+35 now agree throughout. The pinned Cubes.Base lossless dump now
+parses the interleaved block at line 31 without a diagnostic. This
+check only covers syntax and preservation of the source bytes.
 [Measurements](../bench/history/2026_12_12_rewrite_proofs_and_imports/README.md#interleaved-mutual-blocks)
