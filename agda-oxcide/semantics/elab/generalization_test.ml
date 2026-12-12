@@ -14,6 +14,22 @@ variable
   n : ℕ
 |}
   in
+  it "should check unused variable types before putting them in scope"
+    (fun () ->
+      rejects "variable .bad : Missing\n" "not in scope: Missing";
+      rejects "variable {{bad}} : zero\n" "not a sort";
+      rejects "variable bad : ?\n" "unsolved goal";
+      accepts indexed);
+  it "should generalize instance variables as instance arguments" (fun () ->
+      let signature = "variable {{x}} : ℕ\np : x ≡ x → ℕ\n" in
+      accepts (signature ^ "p {{x}} _ = x\n");
+      rejects (signature ^ "p {x} _ = x\n") "unexpected hidden");
+  it "should check relevance before and after generalizing a variable"
+    (fun () ->
+      let declaration = "postulate T : .ℕ → Set\nvariable .x : ℕ\n" in
+      accepts (declaration ^ "p : T x → T x\np a = a\n");
+      rejects (declaration ^ "p : x ≡ x\np = refl\n") "DefinitionIsIrrelevant";
+      rejects (declaration ^ "p : T x → ℕ\np {x} _ = x\n") "x is irrelevant");
   it "should insert unnamed dependencies before their owner" (fun () ->
       let use args =
         indexed

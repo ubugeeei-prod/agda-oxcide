@@ -107,9 +107,7 @@ let rec bind_generalized e ctx bound index =
     in
     let bind_variable ctx type_ =
       bound := (index, ctx.level) :: !bound;
-      bind e ctx variable.variable
-        { (binder variable.variable) with erased = variable.variable_erased }
-        type_
+      bind e ctx variable.variable variable.variable_binder type_
     in
     match open_levels with
     | [] -> bind_variable ctx (eval e ctx type_)

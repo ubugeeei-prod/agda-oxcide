@@ -14,7 +14,7 @@ ex13_reject_hierarchical_named_argument	reject	rejected	ch22_generalization_of_d
 ex14_placement_order	accept	accepted
 ex15_inner_signature_parent	accept	accepted
 ex16_indexed_datatypes	accept	accepted
-ex17_instanceargs_and_irrelevance	accept	unsupported	ch22_generalization_of_declared_variables/ex17_instanceargs_and_irrelevance.agda:22:3: typing: unsupported: irrelevant generalizable variables
+ex17_instanceargs_and_irrelevance	accept	accepted
 ex18_exported_variables	accept	accepted
 ex19_imported_variables	accept	accepted
 ex20_reject_hidden_generalizable_name	reject	rejected	ch22_generalization_of_declared_variables/ex20_reject_hidden_generalizable_name.agda:13:19: typing: not in scope: m

@@ -183,6 +183,13 @@ let rec head_of_entity ?last e ctx token = function
   | Generalizable index -> (
       match e.generalizing with
       | Some _ ->
+          if
+            e.session.generalizables.(index).variable_binder.irrelevant
+            && e.erasing = 0 && not e.irrelevant_body
+          then
+            fail e token
+              ("[DefinitionIsIrrelevant] " ^ text e token
+             ^ " is declared irrelevant, so it cannot be used here");
           let meta, type_ = e.hooks.generalize e index in
           Head_term (quote e ctx meta, type_)
       | None ->

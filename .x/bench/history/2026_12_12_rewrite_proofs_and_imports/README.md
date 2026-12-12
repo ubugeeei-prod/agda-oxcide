@@ -503,3 +503,11 @@ and 396.62 ms with optional where module names, a 0.3% increase.
 The 2,099-definition control took a median 395.81 ms at 3018c317 and
 393.22 ms with annotated with-expressions, a 0.7% decrease.
 [Raw milliseconds](withmod_ms.csv)
+
+## Variable declarations
+
+The 2,099-definition control took a median 470.00 ms at 8a1857c4 and
+483.46 ms with eager declaration checks and binder annotations, a 2.9%
+increase. Concurrent corpus checks and builds contributed substantial
+variation. The new checks also cover declarations that have no uses.
+[Raw milliseconds](annvars_ms.csv)

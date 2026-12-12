@@ -592,6 +592,11 @@ let generalize e (ctx : ctx) (g : generalization) term =
       List.iter (fun (meta, _, _) -> Core.freeze_meta e.core meta) held;
       let variables = order_variables e ctx (variables @ held) in
       let metas = List.map (fun (meta, _, _) -> meta) variables in
+      let binder_for meta name =
+        match List.assoc_opt meta g.annotated_variables with
+        | Some binder -> { binder with name }
+        | None -> { (Core.explicit name) with visibility = Implicit }
+      in
       (* A relevant instance argument that waited for the variables is
          searched for now that they stand for bound ones, before the other
          open metavariables take them as arguments. *)
@@ -605,9 +610,9 @@ let generalize e (ctx : ctx) (g : generalization) term =
       if waiting <> [] then (
         e.session.bound_generalized <-
           List.map
-            (fun (meta, _, _) ->
+            (fun (meta, name, _) ->
               let level, type_ = Ids.find e.session.kept_types meta in
-              (meta, level, type_))
+              (meta, level, type_, binder_for meta name))
             variables;
         Fun.protect
           ~finally:(fun () -> e.session.bound_generalized <- [])
@@ -624,14 +629,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
       let rec binders earlier = function
         | [] -> []
         | (meta, name, type_) :: rest ->
-            ( {
-                name;
-                visibility = Implicit;
-                irrelevant = false;
-                erased = List.mem meta g.erased_variables;
-                tactic = None;
-                transport_levels = Unknown_levels;
-              },
+            ( binder_for meta name,
               abstract_metas ~arity (List.rev earlier) (quote e ctx type_) )
             :: binders (meta :: earlier) rest
       in
@@ -640,6 +638,29 @@ let generalize e (ctx : ctx) (g : generalization) term =
           (fun (binder, type_) body -> Pi (binder, type_, body))
           (binders [] variables) body,
         List.length variables )
+
+let variable_parameters e (g : generalization) mark name term =
+  (* A level that the type leaves open, as in [Whatever : Set _], is
+     generalized with the variable. *)
+  List.iter
+    (fun obligation ->
+      match open_level e g.outer mark obligation with
+      | Some meta
+        when not
+               (List.exists
+                  (fun (other, _, _) -> Int.equal other meta)
+                  g.created) ->
+          let type_ = VDef (Core.level_type, []) in
+          Core.keep_meta e.core meta;
+          Ids.replace e.session.kept_types meta (g.outer.level, type_);
+          Ids.replace e.session.meta_names meta (name ^ ".ℓ");
+          g.created <- (meta, name ^ ".ℓ", type_) :: g.created
+      | _ -> ())
+    (List.rev e.obligations);
+  (* In [variable v : V _ _], insert the open parameters before
+     [v] and before any independent variable encountered later. *)
+  if Core.meta_count e.core > mark then
+    inherit_dependencies e g.outer g name (open_metas e (zonk e g.outer term))
 
 (* The metavariable that stands for a generalizable variable in the
    signature being elaborated. The variables its type mentions are made for
@@ -677,28 +698,7 @@ let instance e index =
           g.instances <- instances;
           g.owner <- owner;
           settle e;
-          (* A level that the type leaves open, as in [Whatever : Set _], is
-             generalized with the variable. *)
-          List.iter
-            (fun obligation ->
-              match open_level e g.outer mark obligation with
-              | Some meta
-                when not
-                       (List.exists
-                          (fun (other, _, _) -> Int.equal other meta)
-                          g.created) ->
-                  let type_ = VDef (Core.level_type, []) in
-                  Core.keep_meta e.core meta;
-                  Ids.replace e.session.kept_types meta (g.outer.level, type_);
-                  Ids.replace e.session.meta_names meta (name ^ ".ℓ");
-                  g.created <- (meta, name ^ ".ℓ", type_) :: g.created
-              | _ -> ())
-            (List.rev e.obligations);
-          (* In [variable v : V _ _], insert the open parameters before
-             [v] and before any independent variable encountered later. *)
-          if Core.meta_count e.core > mark then
-            inherit_dependencies e g.outer g name
-              (open_metas e (zonk e g.outer term));
+          variable_parameters e g mark name term;
           e.obligations <- e.obligations @ outer_obligations;
           let type_ = eval e g.outer term in
           Core.set_origin e.core g.token;
@@ -709,8 +709,12 @@ let instance e index =
               Ids.replace e.session.kept_types id (g.outer.level, type_);
               Ids.replace e.session.meta_names id name;
               g.created <- (id, name, type_) :: g.created;
-              if variable.variable_erased then
-                g.erased_variables <- id :: g.erased_variables
+              let binder = variable.variable_binder in
+              if
+                binder.erased || binder.irrelevant
+                || binder.visibility = Instance
+              then
+                g.annotated_variables <- (id, binder) :: g.annotated_variables
           | _ -> raise (Internal "a generalizable variable's metavariable"));
           let entry = (index, meta, type_) in
           g.instances <- entry :: g.instances;
@@ -731,7 +735,7 @@ let new_scope ?(share_levels = false) ~mark outer token =
     instances = [];
     telescope_levels = (if share_levels then Some [] else None);
     created = [];
-    erased_variables = [];
+    annotated_variables = [];
     owner = "";
     captured_references = None;
   }
@@ -741,7 +745,7 @@ let new_scope ?(share_levels = false) ~mark outer token =
    it is elaborated; those that are left become hidden arguments. *)
 (* A type signature is checked in compile-time mode, except, without K, the
    type of a constructor or a field ([compile_time] false). *)
-let signature ?(sorts = false) ?(compile_time = true) e (ctx : ctx)
+let signature ?(sorts = false) ?(compile_time = true) ?variable e (ctx : ctx)
     (type_ : Parse.expr) =
   let enclosing = e.generalizing in
   let g = new_scope ~mark:(Core.meta_count e.core) ctx type_.first in
@@ -775,5 +779,6 @@ let signature ?(sorts = false) ?(compile_time = true) e (ctx : ctx)
         else obligation)
       e.instance_obligations;
   e.generalizing <- enclosing;
+  Option.iter (fun name -> variable_parameters e g first name term) variable;
   let term, count = generalize e ctx g term in
   (term, sort, count)

@@ -797,7 +797,8 @@ let declare_signature ?(irrelevant = false) ?(erased = false)
   if not anonymous then declare e spelling (global_entity id ctx.level 0);
   declared id
 
-let declare_variable e (ctx : ctx) ~erased name (type_ : Parse.expr) =
+let declare_variable e (ctx : ctx) ~visibility ~irrelevant ~erased name
+    (type_ : Parse.expr) =
   let session = e.session in
   if session.generalizable_count = Array.length session.generalizables then (
     let capacity = max 16 (2 * session.generalizable_count) in
@@ -812,7 +813,7 @@ let declare_variable e (ctx : ctx) ~erased name (type_ : Parse.expr) =
           variable_names = [];
           variable_telescope = [];
           variable_type = type_;
-          variable_erased = false;
+          variable_binder = Core.explicit "";
         }
     in
     Array.blit session.generalizables 0 grown 0 session.generalizable_count;
@@ -828,7 +829,8 @@ let declare_variable e (ctx : ctx) ~erased name (type_ : Parse.expr) =
       variable_names = ctx.names;
       variable_telescope = ctx.telescope;
       variable_type = type_;
-      variable_erased = erased;
+      variable_binder =
+        { (Core.explicit (text e name)) with visibility; irrelevant; erased };
     };
   session.generalizable_count <- index + 1;
   fresh e name (text e name) Definition;

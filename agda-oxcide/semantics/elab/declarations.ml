@@ -506,15 +506,25 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ }
-                ->
+              | Parse.Signature
+                  { names; type_; visibility; irrelevant; erasure; tactic } ->
                   refuse_tactic e tactic;
-                  if irrelevant then
-                    unsupported e inner.token
-                      "irrelevant generalizable variables";
+                  (* A variable can go unused. Check the shared type now,
+                     before any of the names enter scope. Each later use
+                     still needs fresh parameters for its dependencies. *)
+                  let mark = Core.meta_count e.core in
+                  ignore (Generalization.signature ~variable:"_" e ctx type_);
+                  finish_declaration e mark;
                   let erased = Option.is_some erasure in
+                  let visibility =
+                    match visibility with
+                    | Parse.Instance -> Instance
+                    | Explicit | Implicit -> Implicit
+                  in
                   List.iter
-                    (fun name -> declare_variable e ctx ~erased name type_)
+                    (fun name ->
+                      declare_variable e ctx ~visibility ~irrelevant ~erased
+                        name type_)
                     names
               | _ ->
                   fail e inner.token
