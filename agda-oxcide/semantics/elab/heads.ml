@@ -974,6 +974,41 @@ let check_application ~check ~apply e ctx token term type_
   let rec plan term applied_family defer_functions type_
       (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
+    | ( VPi (binder, domain, ({ body = Pi (next, input, _); _ } as closure)),
+        family :: proof :: rest )
+      when Options.cubical e.options <> `None
+           && binder.visibility = Explicit
+           && next.visibility = Explicit
+           && (not
+                 (binder.erased || binder.irrelevant || next.erased
+                || next.irrelevant))
+           && family.arg_visibility = Explicit
+           && proof.arg_visibility = Explicit
+           && family.arg_name = None && proof.arg_name = None
+           && has_lambda family && operand proof
+           && (not (has_lambda proof))
+           && unknown_domain ctx.level domain
+           && returns_type ctx.level domain
+           &&
+           let path =
+             Core.eval e.core (VRigid (ctx.level, []) :: closure.env) input
+           in
+           Option.is_some (path_type e path)
+           && not
+                (Core.free_in 0 input
+                && mentions e (bind e ctx "" binder domain) ctx.level path) ->
+        (* In [subst (λ p → ...) q], the path [q] can determine whether
+           [p i] is interval application. Its domain is independent of
+           the family. Check it first, but apply in source order. *)
+        let input =
+          Core.eval e.core (VDef (Core.erased, []) :: closure.env) input
+        in
+        let path = check e ctx proof input in
+        let motive = check e ctx family domain in
+        let next = Core.instantiate e.core closure (eval e ctx motive) in
+        let result = instantiate_pi e next (eval e ctx path) in
+        plan term applied_family defer_functions result rest
+          (Ready path :: Ready motive :: operands)
     | VPi (binder, domain, closure), argument :: rest
       when binder.visibility = argument.arg_visibility
            && (match argument.arg_name with

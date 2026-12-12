@@ -37,6 +37,25 @@ record Irr (A : Set) : Set where
 open Irr
 |}
   in
+  it "should infer local record parameters before opening field arguments"
+    (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let program body =
+        {|
+record R (A B : Set) : Set where
+  no-eta-equality
+  field run : A → B
+open R
+get : R (Bool → Bool) (Bool → Bool)
+get = local
+  where
+  local : R _ _
+  run local f x = |}
+        ^ body ^ "\n"
+      in
+      accepts ~options (program "f x");
+      rejects ~options (program "f") "Bool → Bool !=< Bool";
+      rejects ~options (program "missing") "not in scope: missing");
   it "should check both endpoints of a path defined by projections" (fun () ->
       let options = "{-# OPTIONS --cubical #-}\n" in
       let path last =

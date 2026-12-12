@@ -142,7 +142,7 @@ let check_macro_type e token id =
 
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
-let rec declarations_hiding ?(keyword = false) e ctx
+let rec declarations_hiding ?(keyword = false) ?before_copatterns e ctx
     (list : Parse.declaration list) (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
@@ -190,6 +190,19 @@ let rec declarations_hiding ?(keyword = false) e ctx
             (fun (token, clause) -> (token, clause, lhs e !ctx clause))
             (face_systems e clauses)
         in
+        (match (before_copatterns, rest, e.pending) with
+        | Some use, [], [ (id, _) ]
+          when signature_open_count e id > 0
+               && List.for_all
+                    (fun ((_, _, lhs) as clause) ->
+                      Copatterns.projected clause
+                      &&
+                      match lhs_root lhs with
+                      | Some (name, _) -> function_of e name = Some id
+                      | None -> false)
+                    clauses ->
+            use !ctx
+        | _ -> ());
         define_clauses e !ctx clauses on_anonymous;
         (match clauses with (token, _, _) :: _ -> step token | [] -> ());
         loop rest on_anonymous
@@ -1140,7 +1153,25 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.private_ <- true;
   e.nesting <- e.nesting + 1;
   let start = Core.global_count e.core in
-  let inner = declarations e ctx list in
+  (* In a local [r : R _ _], the use of [r] can determine how many
+     arguments a projected function takes. Once all names are in scope,
+     check the enclosing expression before those final field clauses.
+     Still check every field and the pending list before returning. *)
+  let inner, checked =
+    if shadowing || (not defer_types) || Options.cubical e.options = `None then
+      (declarations e ctx list, None)
+    else
+      let checked = ref None in
+      let before_copatterns inner =
+        e.defer_local_types <- defer_local_types;
+        checked := Some (continue inner);
+        e.defer_local_types <- true
+      in
+      let inner, _ =
+        declarations_hiding ~before_copatterns e ctx list ignore_anonymous
+      in
+      (inner, !checked)
+  in
   (match e.pending with
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
@@ -1164,7 +1195,9 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.shadowing <- outer;
   e.defer_local_types <- defer_local_types;
   e.let_outer <- let_outer;
-  let result = continue inner in
+  let result =
+    match checked with Some result -> result | None -> continue inner
+  in
   e.nesting <- e.nesting - 1;
   e.scope <- scope;
   e.exports <- exports;

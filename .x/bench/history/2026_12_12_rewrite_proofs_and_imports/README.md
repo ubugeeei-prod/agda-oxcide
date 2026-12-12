@@ -108,3 +108,17 @@ The eight-worker Cubical run accepted 23 of 1,091 and rejected 1,068,
 with no incomplete outcomes or internal errors. The newly accepted
 modules are HITs.PropositionalTruncation.Base and Data.Sigma.Base.
 No other file changed outcome.
+
+## Local record parameters and substitution motives
+
+The ordinary 2,099-definition control took 389.25 ms at the recursive
+path constructor build and 387.30 ms after the inference changes
+(medians of ten pairs). The first attempt overlapped the feature suite,
+so these measurements repeat the run after the suite exited.
+[Raw milliseconds](motive_ms.csv)
+
+The eight-worker Cubical run accepted 35 of 1,091, rejected 1,056 and
+left none incomplete. Twelve files changed from rejection to acceptance,
+including Foundations.Equiv and Functions.Fixpoint. No file regressed.
+819 checks stopped on the named implicit pattern synonym parameter in
+Reflection.Base.

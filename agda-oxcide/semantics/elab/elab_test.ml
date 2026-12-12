@@ -964,6 +964,21 @@ pack i n = prim^glue {φ = i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → n) 
       rejects ~options (program "") "Identifier prim^glue is declared erased";
       accepts ~options (program "@0 ");
       accepts ~options:cubical (program ""));
+  it "should infer a motive domain from an independent path" (fun () ->
+      let program body =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+postulate
+  substP : {A : Set} {x y : A} → (B : A → Set) → x ≡p y → B x → B y
+  p q : true ≡p false
+  edge : p ≡p q
+test : PathP (λ i → q i ≡p q i) (λ _ → true) (λ _ → false)
+test = substP (λ r → PathP (λ i → r i ≡p r i) (λ _ → true) (λ _ → false)) edge (λ i _ → |}
+        ^ body ^ ")\n"
+      in
+      accepts ~options:cubical (program "p i");
+      rejects ~options:cubical (program "true") "true != p i");
   it "should preserve projections after neutral path applications" (fun () ->
       let record =
         interval
