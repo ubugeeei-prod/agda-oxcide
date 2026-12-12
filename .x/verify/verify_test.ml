@@ -349,6 +349,21 @@ let () =
                 (contains result.stderr
                    "expected Agda exit 42 with error: [UnsolvedConstraints]")
                 result.stderr));
+      it "should reject a malformed warning among valid expectations" (fun () ->
+          List.iter
+            (fun invalid ->
+              let row =
+                Printf.sprintf
+                  "Subject.agda\t\tEmptyField,%s,EmptyGeneralize@2:1\n" invalid
+              in
+              with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted" row
+                (fun verify ->
+                  let result = verify "warnings" 1 in
+                  require
+                    (contains result.stderr
+                       "upstream_accepted.tsv:1: expected optional dependencies")
+                    result.stderr))
+            [ ""; "A.B"; "EmptyField@0:1"; "EmptyField@1:0"; "EmptyField@2" ]);
       it "should require each selected warning in the accepted source"
         (fun () ->
           with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"

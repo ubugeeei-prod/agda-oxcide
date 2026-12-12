@@ -1107,15 +1107,18 @@ let upstream_cases ~directory ~inventory ~expectation_description expectation =
 
 type upstream_warning = { code : string; point : (int * int) option }
 
+let valid_agda_code ~allow_dots code =
+  code <> ""
+  && String.for_all
+       (function
+         | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true
+         | '.' -> allow_dots
+         | _ -> false)
+       code
+
 let upstream_warning expected =
   let warning code point =
-    if
-      code <> ""
-      && String.for_all
-           (function
-             | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true | _ -> false)
-           code
-    then Some { code; point }
+    if valid_agda_code ~allow_dots:false code then Some { code; point }
     else None
   in
   match String.split_on_char '@' expected with
@@ -1136,6 +1139,13 @@ let show_upstream_warning warning =
   | Some (line, column) -> Printf.sprintf "%s@%d:%d" warning.code line column
 
 let upstream_acceptances () =
+  let rec warnings acc = function
+    | [] -> Some (List.rev acc)
+    | field :: rest -> (
+        match upstream_warning field with
+        | None -> None
+        | Some warning -> warnings (warning :: acc) rest)
+  in
   upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
     ~expectation_description:
       "expected optional dependencies and comma-separated Code or \
@@ -1143,21 +1153,14 @@ let upstream_acceptances () =
     | [] -> Some ([], [])
     | [ dependencies ] -> Some ([], [ dependencies ])
     | [ dependencies; expected ] ->
-        let expected = String.split_on_char ',' expected in
-        let warnings = List.filter_map upstream_warning expected in
-        if List.length warnings = List.length expected then
-          Some (warnings, if dependencies = "" then [] else [ dependencies ])
-        else None
+        let paths = if dependencies = "" then [] else [ dependencies ] in
+        Option.map
+          (fun warnings -> (warnings, paths))
+          (warnings [] (String.split_on_char ',' expected))
     | _ -> None)
 
 let agda_rejection codes =
-  let valid_code code =
-    code <> ""
-    && String.for_all
-         (function
-           | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' -> true | _ -> false)
-         code
-  in
+  let valid_code = valid_agda_code ~allow_dots:true in
   let marker = "@unlocated" in
   let only_unlocated = String.ends_with ~suffix:marker codes in
   let codes =
@@ -1233,6 +1236,37 @@ let run_upstream agda case =
       in
       (original, source, result))
 
+let agda_warnings ~source output =
+  let prefix = source ^ ":" in
+  let start = String.length prefix in
+  let parse line =
+    if not (String.starts_with ~prefix line) then None
+    else
+      let header = String.sub line start (String.length line - start) in
+      match String.split_on_char ':' header with
+      | [ range; " warning"; code ] ->
+          let stop =
+            Option.value
+              (String.index_opt range '-')
+              ~default:(String.length range)
+          in
+          Some (String.sub range 0 stop, String.trim code)
+      | _ -> None
+  in
+  String.split_on_char '\n' output |> List.filter_map parse
+
+let matches_agda_warning warnings expected =
+  let code = "-W[no]" ^ expected.code in
+  let point =
+    Option.map
+      (fun (line, column) -> Printf.sprintf "%d.%d" line column)
+      expected.point
+  in
+  List.exists
+    (fun (start, actual) ->
+      actual = code && Option.fold ~none:true ~some:(String.equal start) point)
+    warnings
+
 let check_upstream_acceptances agda ~version =
   let cases = upstream_acceptances () in
   List.iter
@@ -1241,39 +1275,10 @@ let check_upstream_acceptances agda ~version =
       let output = result.stdout ^ "\n" ^ result.stderr in
       if result.status <> Exec.Exited 0 then
         fail (Printf.sprintf "%s: expected Agda acceptance\n%s" path output);
-      let prefix = source ^ ":" in
-      let start = String.length prefix in
-      let warnings =
-        String.split_on_char '\n' output
-        |> List.filter_map (fun line ->
-               if String.starts_with ~prefix line then
-                 let header =
-                   String.sub line start (String.length line - start)
-                 in
-                 match String.split_on_char ':' header with
-                 | [ range; " warning"; code ] ->
-                     let stop =
-                       Option.value
-                         (String.index_opt range '-')
-                         ~default:(String.length range)
-                     in
-                     Some (String.sub range 0 stop, String.trim code)
-                 | _ -> None
-               else None)
-      in
+      let warnings = agda_warnings ~source output in
       List.iter
         (fun warning ->
-          let code = "-W[no]" ^ warning.code in
-          let point =
-            Option.map
-              (fun (line, column) -> Printf.sprintf "%d.%d" line column)
-              warning.point
-          in
-          let matches (start, actual) =
-            actual = code
-            && Option.fold ~none:true ~some:(String.equal start) point
-          in
-          if not (List.exists matches warnings) then
+          if not (matches_agda_warning warnings warning) then
             fail
               (Printf.sprintf
                  "%s: expected Agda warning %s in the selected source\n%s" path

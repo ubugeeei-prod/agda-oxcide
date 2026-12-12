@@ -26,3 +26,16 @@ The dependency parser returns errors to the inventory reader, which attaches
 the file and physical line number. Tests cover a duplicate after blank and
 comment lines, a surplus dependency column and both suite paths in generated
 rules. The same focused checks and three byte comparisons passed again.
+
+## Keep warning parsing separate from oracle execution
+
+Parse the inventory list in order, returning failure at the first malformed
+warning. Error codes may contain dots while warning codes may not. The same
+code parser takes that choice explicitly. Extract headers for the selected
+source once, then match each expected code and optional start point against
+those headers. This keeps process status and diagnostic reporting outside
+the matching logic.
+
+A mixed list test places empty codes, a dotted code, zero coordinates and
+an incomplete position between valid expectations. Each input must fail at
+the inventory row. All 20 verifier cases passed.
