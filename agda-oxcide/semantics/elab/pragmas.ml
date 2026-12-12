@@ -600,8 +600,13 @@ let primitive e token name expected =
       if not (String.equal e.qualifier "Agda.Builtin.Cubical.Sub") then
         fail e token (name ^ " is declared only by Agda.Builtin.Cubical.Sub");
       Primitive (Sub_out (builtin_id "SUBIN"))
-  | "prim^glueU" | "prim^unglueU" | "primFaceForall" ->
-      require_embedded e token name "Agda.Builtin.Cubical.HCompU";
+  | "prim^glueU" | "prim^unglueU" | "primFaceForall" | "primGlue" | "prim^glue"
+  | "prim^unglue" ->
+      require_embedded e token name
+        (match name with
+        | "primGlue" | "prim^glue" | "prim^unglue" ->
+            "Agda.Builtin.Cubical.Glue"
+        | _ -> "Agda.Builtin.Cubical.HCompU");
       let transport = builtin_id "primTransp" in
       let names =
         match (Core.global e.core transport).definition with
@@ -611,6 +616,14 @@ let primitive e token name expected =
       let operation =
         match name with
         | "prim^glueU" -> Glue_universe transport
+        | "primGlue" -> Glue_type
+        | "prim^glue" -> Glue (builtin_id "EQUIVFUN")
+        | "prim^unglue" ->
+            Unglue
+              {
+                equiv_fun = builtin_id "EQUIVFUN";
+                glue = builtin_id "prim^glue";
+              }
         | "prim^unglueU" ->
             Unglue_universe { transport; glue = builtin_id "prim^glueU" }
         | _ -> Face_forall

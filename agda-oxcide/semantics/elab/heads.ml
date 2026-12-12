@@ -58,8 +58,17 @@ let fail_erased_use ?last e token =
        name)
 
 let erased_use ?last e token id =
-  if e.compile_time = 0 && Ids.mem e.session.erased id then
-    fail_erased_use ?last e token
+  (* The same checked Glue interface can be imported by both cubical
+     modes. Its primitives are erased only in the erased consumer. *)
+  if
+    e.compile_time = 0
+    && (Ids.mem e.session.erased id
+       || Options.cubical e.options = `Erased
+          &&
+          match (Core.global e.core id).definition with
+          | Primitive (Kan ((Glue_type | Glue _ | Unglue _), _)) -> true
+          | _ -> false)
+  then fail_erased_use ?last e token
 
 let check_alias_use ?last e token = function
   | Erased_alias _ when e.compile_time = 0 -> fail_erased_use ?last e token

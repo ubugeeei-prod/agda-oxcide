@@ -37,11 +37,6 @@ type session = Session.session
 
 (* Modules and files. *)
 
-(* Upstream's always-available cubical modules that agx does not embed yet.
-   Importing one is not an error of the program, so it is refused as
-   unsupported. *)
-let unembedded_builtin_modules = [ "Agda.Builtin.Cubical.Glue" ]
-
 let add_sort name universe scope =
   Scope.add scope name (Scope.entry (Sort_name universe) Mixfix.default_fixity)
 
@@ -641,8 +636,6 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
         session.primitives)
       else
         match load name with
-        | Missing when List.mem name unembedded_builtin_modules ->
-            unsupported e token ("the builtin module " ^ name)
         | Missing -> fail e token ("module not found: " ^ name)
         | Refused error -> raise (Import_failed error)
         | Loaded (path, source, library) ->

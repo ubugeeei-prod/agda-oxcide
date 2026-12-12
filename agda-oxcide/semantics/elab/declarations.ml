@@ -315,7 +315,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       | Primitive (Kan (Homogeneous_composition, names)) ->
                           happened e (Interface.Bound ("primHComp", id));
                           complete_composition e names ~composition:id
-                      | Primitive (Kan (Glue_universe _, _)) ->
+                      | Primitive (Kan ((Glue_universe _ | Glue _), _)) ->
                           happened e (Interface.Bound (name, id))
                       | Primitive Unevaluated when name = "primComp" ->
                           happened e (Interface.Bound (name, id))

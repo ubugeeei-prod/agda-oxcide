@@ -36,6 +36,8 @@ let () =
           "Agda.Primitive.Cubical";
           "Agda.Builtin.Cubical.Path";
           "Agda.Builtin.Cubical.HCompU";
+          "Agda.Builtin.Cubical.Equiv";
+          "Agda.Builtin.Cubical.Glue";
           "Agda.Builtin.Nat";
           "Agda.Builtin.List";
           "Agda.Builtin.Maybe";

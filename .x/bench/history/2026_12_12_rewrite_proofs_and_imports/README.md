@@ -25,3 +25,10 @@ went from 387.29 ms at `d5068795` to 389.18 ms with decision 0672 (+0.49%).
 This controls for evaluator changes outside Cubical. The new universe
 gluing examples have no equivalent accepted baseline.
 [Raw milliseconds](hcomp_ms.csv)
+
+## Equivalences and Glue
+
+With the original three-way protocol and the same 2,099 definitions, the
+medians were 388.39 ms at `297313c6`, 385.70 ms at `b18ce99b`, and 389.27 ms
+with decision 0674. The last median rose 0.93% over the equivalence build.
+The ranges overlap. [Raw milliseconds](glue_ms.csv)

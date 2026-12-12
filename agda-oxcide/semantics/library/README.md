@@ -13,13 +13,15 @@ Embedded: `Agda.Builtin.Bool`, `Nat`, `List`, `Maybe`, `Equality`, `Unit`,
 converter classes `FromNat`, `FromNeg`, and `FromString`. The strict operations
 are kernel primitives with checked dependent signatures. The library also
 includes declarations for floats, reflection, coinduction, sizes, IO,
-`Agda.Primitive.Cubical`, and the cubical modules `Path`, `Sub`, and `HCompU`.
+`Agda.Primitive.Cubical`, and the cubical modules `Path`, `Sub`, `HCompU`,
+`Equiv`, and `Glue`.
 Some primitive applications remain neutral during evaluation.
 
-`HCompU` embeds Agda 2.8.0's builtin source under the
+`HCompU`, `Equiv`, and `Glue` embed Agda 2.8.0's builtin sources under the
 [Agda MIT license](agda_license.txt). See
 [decision 0672](../../../.x/decisions/0672_universe_gluing.md) for the
-boundary checks and reductions.
+universe boundary checks and [decision 0674](../../../.x/decisions/0674_glue_types.md)
+for gluing along equivalences.
 
 The safe model states arithmetic laws that the kernel's literal fast paths must
 agree with. It also pins, as equations that upstream Agda checks by evaluation,

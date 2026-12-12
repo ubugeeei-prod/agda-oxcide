@@ -408,12 +408,28 @@ and apply_definition st id definition arguments =
           partial_union st id left_face right_face left right rest arguments
       | Kan (Face_forall, names), [ line ] ->
           face_forall st id names line arguments
+      | Kan (Glue_type, _), _ :: _ :: _ :: face :: side :: _ :: rest
+      | Kan (Glue _, _), _ :: _ :: _ :: face :: _ :: _ :: side :: _ :: rest
       | Kan (Glue_universe _, _), _ :: face :: _ :: _ :: side :: _ :: rest -> (
           let face = force st face in
           match interval_endpoint st face with
           | Some Interval_one ->
               apply_all st (apply st side (VDef (erased, []))) rest
           | _ -> interval_stuck id arguments [ face ])
+      | ( Kan (Unglue { equiv_fun; glue }, _),
+          la :: lt :: base :: face :: family :: equiv :: element :: rest ) -> (
+          let face = force st face in
+          match interval_endpoint st face with
+          | Some Interval_one ->
+              apply_all st
+                (glue_image st equiv_fun la lt base family equiv element)
+                rest
+          | _ -> (
+              match force st element with
+              | VDef (head, [ EApp base; _; _; _; _; _; _; _ ]) when head = glue
+                ->
+                  apply_all st base rest
+              | element -> interval_stuck id arguments [ face; element ]))
       | ( Kan (Unglue_universe { transport; glue }, names),
           level :: face :: family :: _ :: element :: rest ) -> (
           let face = force st face in
@@ -966,6 +982,11 @@ and face_forall st id names line arguments =
       | Some result -> result
       | None -> interval_stuck id arguments [ force st body ])
   | line -> interval_stuck id arguments [ line ]
+
+(* On the glue face the equivalence maps the partial type to the base. *)
+and glue_image st equiv_fun la lt base family equiv element =
+  let at side = apply st side (VDef (erased, [])) in
+  apply_global st equiv_fun [ lt; la; at family; base; at equiv; element ]
 
 (* On the total face a universe composition reduces to its final type.
    Both unglueU and the glueU boundary check transport back to the base. *)

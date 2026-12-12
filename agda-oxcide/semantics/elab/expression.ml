@@ -331,27 +331,19 @@ and check_kan_application e ctx token term =
   match spine term [] with
   | Def id, arguments -> (
       match (Core.global e.core id).definition with
+      | Primitive (Kan (Glue equiv_fun, names)) -> (
+          match arguments with
+          | la :: lt :: type_ :: face :: family :: equiv :: side :: base :: _ ->
+              glue_boundary e ctx token names face side base (fun at value ->
+                  Core.glue_image e.core equiv_fun (at la) (at lt) (at type_)
+                    (at family) (at equiv) value)
+          | _ -> fail e token (text e token ^ " must be fully applied"))
       | Primitive (Kan (Glue_universe transport, names)) -> (
           match arguments with
           | level :: face :: family :: _ :: side :: base :: _ ->
-              List.iter
-                (fun restricted ->
-                  let at term = Core.eval e.core restricted.env term in
-                  let value =
-                    Core.apply e.core (at side) (VDef (Core.erased, []))
-                  in
-                  let back =
-                    Core.transport_back e.core names transport (at level)
-                      (at family) value
-                  in
-                  let base = at base in
-                  Core.set_origin e.core token;
-                  try Core.equate e.core ctx.level base back
-                  with Mismatch ->
-                    fail e token
-                      (Printf.sprintf "%s != %s on the glue face"
-                         (show e restricted base) (show e restricted back)))
-                (face_contexts e ctx token names face)
+              glue_boundary e ctx token names face side base (fun at value ->
+                  Core.transport_back e.core names transport (at level)
+                    (at family) value)
           | _ -> fail e token (text e token ^ " must be fully applied"))
       | Primitive (Kan (Transport, names)) -> (
           match arguments with
@@ -372,6 +364,21 @@ and check_kan_application e ctx token term =
           | _ -> fail e token (text e token ^ " must be fully applied"))
       | _ -> ())
   | _ -> ()
+
+and glue_boundary e ctx token names face side base image =
+  List.iter
+    (fun restricted ->
+      let at term = Core.eval e.core restricted.env term in
+      let value = Core.apply e.core (at side) (VDef (Core.erased, [])) in
+      let back = image at value in
+      let base = at base in
+      Core.set_origin e.core token;
+      try Core.equate e.core ctx.level base back
+      with Mismatch ->
+        fail e token
+          (Printf.sprintf "%s != %s on the glue face" (show e restricted base)
+             (show e restricted back)))
+    (face_contexts e ctx token names face)
 
 and transport_side_condition e ctx token names level family face =
   let core = e.core in

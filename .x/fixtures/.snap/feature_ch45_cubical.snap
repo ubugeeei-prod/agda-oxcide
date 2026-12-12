@@ -14,17 +14,17 @@ ex13_partial_face_missing	reject	rejected	ch45_cubical/ex13_partial_face_missing
 ex14_cubical_subtypes	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
 ex15_homogeneous_composition	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
 ex16_hcomp_base_mismatch	reject	rejected	ch45_cubical/ex16_hcomp_base_mismatch.agda:13:25: typing: y != x of type A
-ex17_glue_univalence	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex17_glue_univalence	accept	rejected	ch45_cubical/ex17_glue_univalence.agda:30:11: typing: PathP lzero (λ i → B) (primTransp (λ x₁ → lzero) (λ i → B) i0 (e .fst x)) (e .fst x) !=< PathP lzero (λ i → B) (primTransp (λ x₁ 
 ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
 ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
 ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex20_propositional_truncation.agda:14:3: typing: unsupported: higher inductive types (path constructors)
 ex21_hit_missing_path_case	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
-ex22_indexed_transport	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
-ex23_unsupported_indexed_match	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
-ex24_head_stuck_on_transport	reject	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
-ex25_erased_motive_match	reject	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
-ex26_erased_glue	accept	unsupported	ch45_cubical/ex26_erased_glue.agda:12:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
-ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:12:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex22_indexed_transport	accept	rejected	ch45_cubical/ex17_glue_univalence.agda:30:11: typing: PathP lzero (λ i → B) (primTransp (λ x₁ → lzero) (λ i → B) i0 (e .fst x)) (e .fst x) !=< PathP lzero (λ i → B) (primTransp (λ x₁ 
+ex23_unsupported_indexed_match	accept	rejected	ch45_cubical/ex17_glue_univalence.agda:30:11: typing: PathP lzero (λ i → B) (primTransp (λ x₁ → lzero) (λ i → B) i0 (e .fst x)) (e .fst x) !=< PathP lzero (λ i → B) (primTransp (λ x₁ 
+ex24_head_stuck_on_transport	reject	rejected	ch45_cubical/ex17_glue_univalence.agda:30:11: typing: PathP lzero (λ i → B) (primTransp (λ x₁ → lzero) (λ i → B) i0 (e .fst x)) (e .fst x) !=< PathP lzero (λ i → B) (primTransp (λ x₁ 
+ex25_erased_motive_match	reject	rejected	ch45_cubical/ex17_glue_univalence.agda:30:11: typing: PathP lzero (λ i → B) (primTransp (λ x₁ → lzero) (λ i → B) i0 (e .fst x)) (e .fst x) !=< PathP lzero (λ i → B) (primTransp (λ x₁ 
+ex26_erased_glue	accept	accepted
+ex27_glue_not_erased	reject	rejected	ch45_cubical/ex27_glue_not_erased.agda:15:18: typing: [DefinitionIsErased] Identifier primGlue is declared erased, so it cannot be used here
 ex28_cubical_k_unsafe	reject	rejected	ch45_cubical/ex28_cubical_k_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K
 ex29_transp_type_formers	accept	accepted
 ex30_transp_stuck_line	reject	rejected	ch45_cubical/ex30_transp_stuck_line.agda:14:11: typing: PathP lzero (λ i → A) (primTransp (λ x → lzero) (λ _ → A) i0 a) (primTransp (λ x → lzero) (λ _ → A) i0 a) !=< PathP lzero (λ i 
@@ -48,6 +48,6 @@ ex47_sub_on_faces	accept	accepted
 ex48_sub_differs_on_face	reject	rejected	ch45_cubical/ex48_sub_differs_on_face.agda:14:9: typing: Sub lzero Nat i (λ _ → 1) !=< Sub lzero Nat i (λ o → 0)
 ex49_sub_differs_on_negated_face	reject	rejected	ch45_cubical/ex49_sub_differs_on_negated_face.agda:15:11: typing: Sub lzero Nat (primINeg i) (λ _ → p i) !=< Sub lzero Nat (primINeg i) (λ o → 0)
 ex50_sub_differs_on_total_face	reject	rejected	ch45_cubical/ex50_sub_differs_on_total_face.agda:15:9: typing: Sub lzero Nat i1 (λ _ → 0) !=< Sub lzero Nat i1 u
-ex51_sub_differs_on_one_side	reject	rejected	ch45_cubical/ex51_sub_differs_on_one_side.agda:14:9: typing: Sub lzero Nat (primIMax i (primINeg i)) (λ _ → 0) !=< Sub lzero Nat (primIMax i (primINeg i)) (primPOr _ (primINeg i) i _ (λ o → 0) (
+ex51_sub_differs_on_one_side	reject	rejected	ch45_cubical/ex51_sub_differs_on_one_side.agda:14:9: typing: Sub lzero Nat (primIMax i (primINeg i)) (λ _ → 0) !=< Sub lzero Nat (primIMax i (primINeg i)) (primPOr _ (primINeg i) i (λ o → Nat) (
 ex52_sub_different_partial_elements	reject	rejected	ch45_cubical/ex52_sub_different_partial_elements.agda:14:15: typing: Sub lzero Nat φ u !=< Sub lzero Nat φ v
 ex53_hcomp_sides_differ_on_face	reject	rejected	ch45_cubical/ex53_hcomp_sides_differ_on_face.agda:15:19: typing: PathP lzero (λ i₁ → A) (primHComp lzero A i (λ j → λ o → a) a) (primHComp lzero A i (λ j → λ o → a) a) !=< PathP lzero

@@ -264,6 +264,9 @@ type kan_operation =
   | Glue_universe of int
   | Unglue_universe of { transport : int; glue : int }
   | Face_forall
+  | Glue_type
+  | Glue of int
+  | Unglue of { equiv_fun : int; glue : int }
 
 (* The globals that a Kan operation's reductions build terms from: the
    interval type and its operations. *)

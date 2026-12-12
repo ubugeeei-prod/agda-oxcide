@@ -1274,6 +1274,29 @@ module _ {ℓ : I → Level} (P : (i : I) → Set (ℓ i)) where
   pathToEquiv .snd = pathToisEquiv
 |}
 
+(* Agda 2.8.0, src/data/lib/prim/Agda/Builtin/Cubical/Glue.agda.
+   Distributed under the MIT license in agda_license.txt. *)
+let cubical_glue =
+  {|{-# OPTIONS --cubical --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Cubical.Glue where
+
+open import Agda.Primitive
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Equiv public
+
+primitive
+    primGlue    : ∀ {ℓ ℓ'} (A : Set ℓ) {φ : I}
+      → (T : Partial φ (Set ℓ')) → (e : PartialP φ (λ o → T o ≃ A))
+      → Set ℓ'
+    prim^glue   : ∀ {ℓ ℓ'} {A : Set ℓ} {φ : I}
+      → {T : Partial φ (Set ℓ')} → {e : PartialP φ (λ o → T o ≃ A)}
+      → (t : PartialP φ T) → (a : A) → primGlue A T e
+    prim^unglue : ∀ {ℓ ℓ'} {A : Set ℓ} {φ : I}
+      → {T : Partial φ (Set ℓ')} → {e : PartialP φ (λ o → T o ≃ A)}
+      → primGlue A T e → A
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -1282,6 +1305,7 @@ let modules =
     ("Agda.Builtin.Cubical.Sub", cubical_sub);
     ("Agda.Builtin.Cubical.HCompU", cubical_hcomp_u);
     ("Agda.Builtin.Cubical.Equiv", cubical_equiv);
+    ("Agda.Builtin.Cubical.Glue", cubical_glue);
     ("Agda.Builtin.Nat", nat);
     ("Agda.Builtin.List", list);
     ("Agda.Builtin.Maybe", maybe);

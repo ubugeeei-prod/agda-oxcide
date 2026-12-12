@@ -826,8 +826,80 @@ bad i = prim^glueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → 0)
       standing_in ~name:"Agda.Builtin.Cubical.HCompU"
         (interval ^ "primitive\n  prim^glueU : I\n")
         "declared only by Agda.Builtin.Cubical.HCompU");
-  it "should refuse higher inductive types and unembedded builtin modules"
-    (fun () ->
+  it "should compute glue on the total face and project a glued base" (fun () ->
+      Source_cases.accepts ~options:cubical ~bare:true
+        {|module Gluing where
+open import Agda.Builtin.Cubical.Glue
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path
+open import Agda.Builtin.Nat
+
+eq : Nat ≃ Nat
+eq = pathToEquiv (λ _ → Nat)
+
+G : I → Set
+G i = primGlue Nat {φ = i} (λ _ → Nat) (λ _ → eq)
+
+pack : (i : I) → Nat → G i
+pack i n = prim^glue {φ = i} {T = λ _ → Nat} {e = λ _ → eq} (λ _ → n) n
+
+unpack : (i : I) → G i → Nat
+unpack i = prim^unglue {φ = i} {T = λ _ → Nat} {e = λ _ → eq}
+
+roundtrip : ∀ i n → unpack i (pack i n) ≡ n
+roundtrip i n j = n
+
+intro : ∀ n → pack i1 n ≡ n
+intro n j = n
+
+elim : ∀ n → unpack i1 n ≡ n
+elim n j = n
+|});
+  it "should check the image of a glued side on its face" (fun () ->
+      let prefix =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+eq : ℕ ≃ ℕ
+eq = pathToEquiv (λ _ → ℕ)
+G : I → Set
+G i = primGlue ℕ {φ = i} (λ _ → ℕ) (λ _ → eq)
+|}
+      in
+      rejects ~options:cubical
+        (prefix
+       ^ {|
+bad : (i : I) → ℕ → G i
+bad i n = prim^glue {φ = i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → n) (suc n)
+|}
+        )
+        "suc n != n on the glue face";
+      rejects ~options:cubical
+        (prefix
+       ^ {|
+partial : (i : I) → ℕ → G i
+partial i = prim^glue {φ = i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → 0)
+|}
+        )
+        "must be fully applied");
+  it "should erase Glue operations only in erased cubical consumers" (fun () ->
+      let options = "{-# OPTIONS --erased-cubical --erasure #-}\n" in
+      let program prefix =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+eq : ℕ ≃ ℕ
+eq = pathToEquiv (λ _ → ℕ)
+|}
+        ^ prefix
+        ^ {|pack : (i : I) → ℕ → primGlue ℕ {φ = i} (λ _ → ℕ) (λ _ → eq)
+pack i n = prim^glue {φ = i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → n) n
+|}
+      in
+      rejects ~options (program "") "Identifier prim^glue is declared erased";
+      accepts ~options (program "@0 ");
+      accepts ~options:cubical (program ""));
+  it "should refuse higher inductive types" (fun () ->
       let path =
         interval
         ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
@@ -843,9 +915,7 @@ bad i = prim^glueU {φ = i} {T = λ _ _ → Nat} {A = inS Nat} (λ _ → 0)
       rejects ~options:cubical
         (path ^ "data T : Set where\n  t : T\n  u : missing → T\n")
         "not in scope: missing";
-      rejects "data T : Set where\n  t : T\n  u : t → T\n" "not in scope: t";
-      rejects ~options:cubical "open import Agda.Builtin.Cubical.Glue\n"
-        "unsupported: the builtin module Agda.Builtin.Cubical.Glue");
+      rejects "data T : Set where\n  t : T\n  u : t → T\n" "not in scope: t");
   it "should compare a system on either side of a constant partial element"
     (fun () ->
       (* Pinned Agda 2.8.0 accepts [back] and rejects it when the system
