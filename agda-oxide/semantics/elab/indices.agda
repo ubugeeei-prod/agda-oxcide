@@ -171,6 +171,42 @@ module ClosedEndpoint where
   second-zero : (q : _≡_ {A = (0 ≡ 0)} refl refl) → q ≡ refl
   second-zero = deletion-implies-loop delete-zero
 
+-- Decision 0757. A relevant payload carries a dependent irrelevant
+-- witness. The payload equation retains the whole path between the
+-- packed values, including any nontrivial loops in the payload.
+module IrrelevantField (A : Set) (P : A → Set) where
+  data Packed : Set where
+    pack : (x : A) → .(P x) → Packed
+
+  payload : Packed → A
+  payload (pack x _) = x
+
+  project : ∀ {p q} → p ≡ q → payload p ≡ payload q
+  project refl = refl
+
+  lift : ∀ p q → payload p ≡ payload q → p ≡ q
+  lift (pack x _) (pack y _) refl = refl
+
+  project-lift : ∀ p q (e : payload p ≡ payload q) → project (lift p q e) ≡ e
+  project-lift (pack x _) (pack y _) refl = refl
+
+  lift-project : ∀ p q (e : p ≡ q) → lift p q (project e) ≡ e
+  lift-project (pack x _) ._ refl = refl
+
+-- Asking for equality of the witnesses as well would be unsound.
+module WitnessCounterexample where
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open IrrelevantField ℕ (λ _ → Bool)
+
+  same-payload : pack 0 true ≡ pack 0 false
+  same-payload = refl
+
+  different : ¬ (true ≡ false)
+  different ()
+
+  no-recovery : ¬ (∀ (u v : Bool) → pack 0 u ≡ pack 0 v → u ≡ v)
+  no-recovery recover = different (recover true false same-payload)
+
 -- A record with eta-equality has a value exactly when each field has one, so
 -- one empty field makes the record empty and an absurd pattern may stand for
 -- it. A datatype is different: its constructors are looked at, not what they
