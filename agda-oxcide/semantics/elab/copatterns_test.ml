@@ -54,6 +54,25 @@ line p i .snd = |}
       rejects ~options (path "suc zero") "at the endpoint i0";
       rejects ~options (path "rise i") "at the endpoint i1";
       rejects ~options (path "primIMax i i0") "!=<");
+  it "should check projected endpoints without enabling record eta" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let line =
+        {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+record R : Set where
+  no-eta-equality
+  constructor box
+  field value : ℕ
+open R
+line : (r : R) → box (value r) ≡p r
+|}
+      in
+      accepts ~options (line ^ "value (line r i) = value r\n");
+      rejects ~options
+        (line ^ "value (line r i) = suc (value r)\n")
+        "at the endpoint i0";
+      rejects ~options (line ^ "line r i = r\n") "at the endpoint i0");
   it "should ensure that a function is defined by the fields of its result"
     (fun () ->
       (* Written before the function or after it, the projection is the same. *)

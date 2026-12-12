@@ -89,3 +89,11 @@ Only GroupoidLaws changed outcome relative to the Glue transport run.
 The owned feature suite then found a regression in partial union level
 inference. Decision 0679 narrows the face restriction to path-valued
 elements and retains the previous partial union snapshots.
+
+## Record paths without eta
+
+With eight workers the pinned Cubical run accepted 21 of 1,091 files,
+rejected 1,070 and left none incomplete. Isomorphism and
+Data.Containers.Algebras were the only outcome changes from the
+GroupoidLaws run. 831 files reached the path constructor in
+HITs.PropositionalTruncation.Base.

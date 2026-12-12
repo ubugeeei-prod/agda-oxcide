@@ -112,8 +112,8 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     | _ -> not_a_record ()
   in
   let lazy_ = (not info.eta) || Ids.mem e.session.coinductive data in
-  if lazy_ && Option.is_some boundary then
-    unsupported e head "a path defined by copatterns into a record without eta";
+  if Option.is_some boundary && Ids.mem e.session.coinductive data then
+    unsupported e head "a path defined by copatterns into a coinductive record";
   (* A record that clauses can match on without eta could then tell a
      value by copatterns from its constructor. *)
   if lazy_ && not (Ids.mem e.session.unmatchable data) then

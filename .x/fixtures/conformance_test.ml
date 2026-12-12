@@ -10,12 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let isomorphism =
+  let truncation =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/Isomorphism.agda:153:6: \
-          typing: unsupported: a path defined by copatterns into a record \
-          without eta\n")
+         ".x/fixtures/git/cubical/Cubical/HITs/PropositionalTruncation/Base.agda:16:3: \
+          typing: unsupported: higher inductive types (path constructors)\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -109,12 +108,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/GroupoidLaws.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 59) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/Isomorphism.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 117) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      isomorphism );
+      truncation );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      isomorphism );
+      truncation );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
