@@ -1,0 +1,88 @@
+diff --git a/.tools/measure.ml b/.tools/measure.ml
+new file mode 100644
+index 00000000..149078e5
+--- /dev/null
++++ b/.tools/measure.ml
+@@ -0,0 +1,82 @@
++let repeat count value = String.concat "," (List.init count (fun _ -> value))
++let diagnostic =
++  {|{"range":{"start":{"line":7,"character":3},"end":{"line":7,"character":9}},"severity":1,"message":"Invalid \"name\"\nλ"}|}
++
++let inputs =
++  [
++    ("null", 3_000_000, "null");
++    ("empty", 2_000_000, "{}");
++    ("singleton", 800_000, {|{"id":1}|});
++    ("change", 80_000,
++     {|{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///A.agda","version":7},"contentChanges":[{"text":"module A where\n-- λ\n"}]}}|});
++    ("diagnostics", 75,
++     {|{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///A.agda","diagnostics":[|}
++      ^ repeat 1000 diagnostic ^ "]}}");
++    ("array", 35, "[" ^ repeat 50000 "123" ^ "]");
++    ("spaces", 5000, String.make 8192 ' ' ^ "null");
++    ("pretty", 80000, " {\n  \"a\" : [\t1 , 2 ],\n  \"b\" : { \"x\" : true }\n} ");
++    ("object", 35,
++     "{" ^ String.concat "," (List.init 40000 (fun i ->
++      Printf.sprintf "\"k%d\":null" (i mod 100))) ^ "}");
++  ]
++
++let outcome parse render input =
++  try `Ok (render (parse input)) with
++  | Baseline.Error e -> `Error (e.offset, e.message)
++  | Candidate.Error e -> `Error (e.offset, e.message)
++  | Baseline.Resource_exhausted | Candidate.Resource_exhausted -> `Limit
++
++let check ?(max_nodes = 100_000) ?(max_depth = 128) input =
++  let before = outcome (Baseline.parse ~max_nodes ~max_depth) (fun v -> Baseline.render v) input in
++  let after = outcome (Candidate.parse ~max_nodes ~max_depth) (fun v -> Candidate.render v) input in
++  assert (before = after)
++
++let sample parse input n =
++  Gc.full_major ();
++  let start = Unix.gettimeofday () in
++  let allocated = Gc.allocated_bytes () in
++  for _ = 1 to n do
++    ignore (Sys.opaque_identity (parse (Sys.opaque_identity input)))
++  done;
++  let bytes = Gc.allocated_bytes () -. allocated in
++  let seconds = Unix.gettimeofday () -. start in
++  (seconds *. 1e9 /. float n, bytes /. float n)
++
++let run (name, n, input) =
++  let before_text = Baseline.render (Baseline.parse input) in
++  assert (Candidate.render (Candidate.parse input) = before_text);
++  if name <> "pretty" && name <> "spaces" then assert (before_text = input);
++  let before () = sample (fun text -> Baseline.parse text) input n in
++  let after () = sample (fun text -> Candidate.parse text) input n in
++  let pairs = Array.init 13 (fun i ->
++    let b, a =
++      if i mod 2 = 0 then (let b = before () in b, after ())
++      else (let a = after () in before (), a)
++    in
++    let t0, b0 = b and t1, b1 = a in
++    if i >= 2 then
++      Printf.printf "%s,%d,%d,%d,%.3f,%.3f,%.3f,%.3f\n%!"
++        name (String.length input) n (i-1) t0 t1 b0 b1;
++    t0, t1)
++  in
++  let median f =
++    let a = Array.map f (Array.sub pairs 2 11) in
++    Array.sort compare a;
++    a.(5)
++  in
++  let b = median fst and a = median snd in
++  Printf.eprintf "%s %.3f %.3f %+.2f%%\n%!" name b a ((a /. b -. 1.) *. 100.)
++
++let () =
++  List.iter (fun input ->
++    for length = 0 to String.length input do
++      let prefix = String.sub input 0 length in
++      for max_nodes = 0 to 28 do
++        for max_depth = 0 to 5 do
++          check ~max_nodes ~max_depth prefix
++        done
++      done
++    done)
++    [diagnostic; {|[1,{"a":null,"a":[true,false]},3]|}; "[0,1,2x"; {|{"a":0,"b":1x|}];
++  print_endline "input,bytes,iterations,pair,before_ns,after_ns,before_alloc,after_alloc";
++  List.iter run inputs

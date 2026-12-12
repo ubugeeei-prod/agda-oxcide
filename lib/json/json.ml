@@ -36,12 +36,16 @@ let fail (reader @ local) message =
 let peek (reader @ local) =
   if reader.offset = reader.length then '\000' else reader.text.[reader.offset]
 
-let space (reader @ local) =
-  while
-    match peek reader with ' ' | '\t' | '\n' | '\r' -> true | _ -> false
-  do
-    reader.offset <- reader.offset + 1
-  done
+let rec skip_space (reader @ local) byte =
+  match byte with
+  | ' ' | '\t' | '\n' | '\r' ->
+      reader.offset <- reader.offset + 1;
+      skip_space reader (peek reader)
+  | byte -> byte
+
+let[@inline always] peek_nonspace (reader @ local) =
+  let byte = peek reader in
+  if byte > ' ' then byte else skip_space reader byte
 
 let expect (reader @ local) byte =
   if reader.offset = reader.length || peek reader <> byte then
@@ -249,8 +253,7 @@ let literal (reader @ local) text value =
 let rec read_value (reader @ local) ~max_depth depth =
   if depth > max_depth then raise Resource_exhausted;
   spend reader;
-  space reader;
-  match peek reader with
+  match peek_nonspace reader with
   | 'n' -> literal reader "null" Null
   | 't' -> literal reader "true" (Bool true)
   | 'f' -> literal reader "false" (Bool false)
@@ -258,47 +261,43 @@ let rec read_value (reader @ local) ~max_depth depth =
   | '-' | '0' .. '9' -> number reader
   | '[' ->
       reader.offset <- reader.offset + 1;
-      space reader;
-      let rec elements (reader @ local) pending =
+      let[@tail_mod_cons] rec elements (reader @ local) =
         let element = read_value reader ~max_depth (depth + 1) in
-        space reader;
-        match peek reader with
+        match peek_nonspace reader with
         | ']' ->
             reader.offset <- reader.offset + 1;
-            Array (List.rev (element :: pending))
+            [ element ]
         | ',' ->
             reader.offset <- reader.offset + 1;
-            elements reader (element :: pending)
-        | _ -> fail reader "expected array separator"
+            element :: elements reader
+        | _ -> (fail [@tailcall false]) reader "expected array separator"
       in
-      if peek reader = ']' then (
+      if peek_nonspace reader = ']' then (
         reader.offset <- reader.offset + 1;
         Array [])
-      else elements reader []
+      else Array (elements reader)
   | '{' ->
       reader.offset <- reader.offset + 1;
-      space reader;
-      let rec fields (reader @ local) pending =
-        space reader;
+      let[@tail_mod_cons] rec fields (reader @ local) =
         spend reader;
         let name = read_string reader in
-        space reader;
-        expect reader ':';
+        if peek_nonspace reader <> ':' then fail reader "unexpected JSON byte";
+        reader.offset <- reader.offset + 1;
         let field = read_value reader ~max_depth (depth + 1) in
-        space reader;
-        match peek reader with
+        match peek_nonspace reader with
         | '}' ->
             reader.offset <- reader.offset + 1;
-            Object (List.rev ((name, field) :: pending))
+            [ (name, field) ]
         | ',' ->
             reader.offset <- reader.offset + 1;
-            fields reader ((name, field) :: pending)
-        | _ -> fail reader "expected object separator"
+            ignore (peek_nonspace reader);
+            (name, field) :: fields reader
+        | _ -> (fail [@tailcall false]) reader "expected object separator"
       in
-      if peek reader = '}' then (
+      if peek_nonspace reader = '}' then (
         reader.offset <- reader.offset + 1;
         Object [])
-      else fields reader []
+      else Object (fields reader)
   | _ -> fail reader "expected JSON value"
 
 let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
@@ -311,7 +310,7 @@ let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
       { text; length = String.length text; offset = 0; remaining = max_nodes }
   in
   let result = read_value reader ~max_depth 0 in
-  space reader;
+  ignore (peek_nonspace reader);
   if reader.offset <> reader.length then fail reader "trailing JSON bytes";
   result
 

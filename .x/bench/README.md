@@ -732,3 +732,9 @@ reference, cached and native Boolean-family reduction in the full checker.
 compare direct argument and field selection with the reference case-tree
 evaluator. The trials include allocation, completed projections and remaining
 fuel for three standard library checks.
+
+## JSON container parsing
+
+[Paired parse times and allocations](history/2026_12_12_text_optimization/README.md)
+cover document changes, diagnostic batches, wide containers and whitespace.
+The trial includes the slower first version that changed only list construction.

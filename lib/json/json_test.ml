@@ -49,6 +49,26 @@ let () =
         [ "1E5"; "1e-5"; "1E+5"; "-0.5e-1" ];
       equal_string ~expected:"\"a b\\\"c\\\\d\""
         (Json.render (Json.string "a b\"c\\d")));
+  it "should preserve order and duplicate keys across a wide object" (fun () ->
+      let fields = List.init 49_999 (fun i -> Printf.sprintf "\"x\":%d" i) in
+      let text = "{" ^ String.concat "," fields ^ "}" in
+      let value = Json.parse ~max_nodes:99_999 ~max_depth:1 text in
+      equal_string ~expected:text (Json.render value);
+      resource (fun () -> ignore (Json.parse ~max_nodes:99_998 text)));
+  it "should report the first invalid separator after a valid prefix" (fun () ->
+      List.iter
+        (fun (prefix, message) ->
+          match Json.parse (prefix ^ "x") with
+          | _ -> failf "accepted %S followed by x" prefix
+          | exception Json.Error error ->
+              assert_eq
+                ~expected:(String.length prefix, message)
+                (error.offset, error.message))
+        [
+          ("[1, 2, null \r\n", "expected array separator");
+          ("{\"x\":0, \t\"y\" : [] ", "expected object separator");
+          ("{\"x\":0, \t\"y\" ", "unexpected JSON byte");
+        ]);
   it "should combine every surrogate pair into its supplementary scalar"
     (fun () ->
       (* Conformance with `pair-bounded` and `pair-injective` in json.agda:
