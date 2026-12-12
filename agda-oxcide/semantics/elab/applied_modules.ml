@@ -491,6 +491,11 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace
               if closed != as_bound then
                 Ids.replace e.session.section_types copy as_bound;
               install e copy (bound ctx.level (Body term));
+              (* The copy can refer back to an open definition through its
+                 module arguments. Keep it in the same termination group,
+                 including inside a local block that hides the pending list. *)
+              if e.pending <> [] || e.nesting > 0 then
+                e.group <- (copy, token) :: e.group;
               register_copy e ~member ~copy;
               Instances.register_copy e token ~prefix:ctx.level ~member ~copy;
               (match (site, Ids.find_opt e.session.field_scoped member) with

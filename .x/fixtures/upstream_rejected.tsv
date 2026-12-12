@@ -86,6 +86,9 @@ PositivityAbstract.agda	NotStrictlyPositive	@14:11: typing: D is not strictly po
 PureLambda.agda	NotStrictlyPositive	@5:9: typing: D is not strictly positive, because it occurs to the left of an arrow
 
 # Recursive calls and guarded corecursion
+Issue7751.agda	TerminationIssue	@8:1: typing: termination checking failed for Bad: a recursive call does not decrease any argument
+Issue7751b.agda	TerminationIssue	@8:1: typing: termination checking failed for Bad: a recursive call does not decrease any argument
+Issue7751c.agda	TerminationIssue	@12:1: typing: termination checking failed for Bad: a recursive call does not decrease any argument
 EmptyInductiveRecord.agda	TerminationIssue	@23:3: typing: termination checking failed for empty: a recursive call does not decrease any argument
 GuardednessHintSizedTypes.agda	TerminationIssue	@15:11: typing: termination checking failed for repeat-tail: a recursive call does not decrease any argument
 Issue1035.agda	TerminationIssue	@23:5: typing: termination checking failed for to-∈-intersection′: a recursive call does not decrease any argument

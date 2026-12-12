@@ -373,6 +373,22 @@ discard one warm-up pair. Medians of nine pairs with `/usr/bin/time -lp`
 were 0.13 → 0.14 s wall, 0.11 → 0.11 s user CPU and 25,542,656 →
 26,492,928 bytes peak RSS. The wall-time increase is one timer tick.
 
+### Applied module termination
+
+For [decision 0747](../decisions/0747_applied_module_termination.md),
+compare `bcba8d49` against the same checkout with copies in the active
+termination group. On macOS arm64 with the pinned OxCaml 5.4.0+ox Dune
+development build, use one safe module importing `Agda.Builtin.Nat` for
+`Nat`. Declare `module M (X : Set) where` containing `data T : Set where`.
+Repeat `A : Set`, `module C = M Nat`, `A = C.T` on successive lines with
+128 distinct numeric suffixes on A and C. Agda 2.8.0 accepted this input.
+
+Each fresh `agx check --safe --jobs 1` invocation took fifty copies of
+the same path and produced fifty identical 257-definition summaries.
+Alternate build order and discard one warm-up pair. Across nine pairs
+the median `/usr/bin/time -lp` measurements were 0.15 s wall and 0.10 s
+user CPU for both builds, with peak RSS 21,692,416 → 21,643,264 bytes.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`

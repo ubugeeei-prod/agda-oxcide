@@ -149,6 +149,27 @@ f (suc n) =
       rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
         "termination checking failed for bad";
       rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should follow recursive arguments through applied module members"
+    (fun () ->
+      let source member argument =
+        "module M (X : Set) where\n  " ^ member
+        ^ " T : Set where\nBad : Set\nopen M " ^ argument ^ "\nBad = T\n"
+      in
+      List.iter
+        (fun member ->
+          accepts (source member "ℕ");
+          rejects (source member "Bad") "termination checking failed for Bad")
+        [ "data"; "record" ];
+      rejects
+        {|
+module M (X : Set) where
+  data T : Set where
+Bad : Set
+Bad = T
+  where
+    open M Bad
+|}
+        "termination checking failed for Bad");
   it "should count a smaller numeral below a literal pattern" (fun () ->
       (* As pinned Agda 2.8.0: a numeral is a proper subterm of a larger
          literal pattern, and the same numeral is no decrease. *)
