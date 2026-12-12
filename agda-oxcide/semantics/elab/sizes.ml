@@ -976,16 +976,16 @@ let solve ?(due = fun _ -> false) e ~default =
                     let c, _, _ = List.hd members in
                     cannot_solve e c "no size solves it")
               solution;
-            let unsolved =
-              List.filter (fun id -> not (Core.meta_solved e.core id)) ids
-            in
             constrained := ids @ !constrained;
-            if default then
+            if default then (
+              (* A meta from an uncastable comparison still has its original
+                 spine. It was absent from the solver, but can default to ∞
+                 there before the comparison is retried in its own context. *)
+              let default_meta meta = assign e meta Size_solver.Infinity in
+              List.iter default_meta spines;
               List.iter
-                (fun id ->
-                  if not (Core.meta_frozen e.core id) then
-                    assign e (id, List.assoc id spines) Size_solver.Infinity)
-                unsolved;
+                (fun (_, _, metas) -> List.iter default_meta metas)
+                uncastable);
             if List.for_all (Core.meta_solved e.core) ids then
               List.iter (fun (c, _, _) -> check_solved e c) members
             else List.iter (fun (c, _, _) -> retry e c) members;

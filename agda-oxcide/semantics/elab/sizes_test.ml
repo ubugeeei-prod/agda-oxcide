@@ -89,6 +89,23 @@ div (suc n) m = suc (div (minus n m) m)
       rejects ~options:sized
         "open import Agda.Builtin.Size\ndata D : SizeUniv where\n"
         "does not admit data");
+  it "should default sizes from comparisons in sibling field contexts"
+    (fun () ->
+      accepts ~options:sized
+        (streams
+       ^ {|record Ops (F : Set → Set) : Set₁ where
+  field
+    extract : {A : Set} → F A → A
+    extend : {A B : Set} → (F A → B) → F A → F B
+
+postulate
+  extendStream : {A B : Set} {i j k : Size} →
+    (Stream i A → B) → Stream j A → Stream k B
+
+ops : Ops (λ A → Stream _ A)
+ops = record { extract = hd ; extend = extendStream }
+|}
+        ));
   it "should reject postulated sizes in a context with module parameters"
     (fun () ->
       let preamble =
