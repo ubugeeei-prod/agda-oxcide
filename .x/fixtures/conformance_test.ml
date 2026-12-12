@@ -132,6 +132,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Path.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 85) );
+    ( ".x/fixtures/git/cubical/Cubical/HITs/FreeGroupoid/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 10) );
+    ( ".x/fixtures/git/cubical/Cubical/HITs/MappingCones/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 8) );
+    ( ".x/fixtures/git/cubical/Cubical/HITs/TypeQuotients/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 3) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
       truncation );

@@ -187,3 +187,15 @@ in Relation.Nullary.Properties.
 The same 2,099-definition control took a median 393.07 ms with
 square eta and 390.26 ms with the omitted-face correction.
 [Raw milliseconds](side_ms.csv)
+
+## Earlier points in path endpoints
+
+The same 2,099-definition control took a median 390.10 ms at 1685e664
+and 389.17 ms with earlier point constructors in scope.
+[Raw milliseconds](points_ms.csv)
+
+The eight-worker Cubical run accepted 45 of 1,091, rejected 1,046 and
+left none incomplete. The base modules for FreeGroupoid, MappingCones
+and TypeQuotients now check. No files regressed relative to the square
+run and there were no internal errors. The first diagnostic in 748
+files was the truncation match in Relation.Nullary.Properties.

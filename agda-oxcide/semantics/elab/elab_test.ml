@@ -1170,14 +1170,43 @@ test x y i = x
       rejects ~options:cubical
         (data ^ "  bad : (x y : T Bool) → x ≡p y\n")
         "applied to the declared parameters");
+  it "should check path endpoints built from earlier point constructors"
+    (fun () ->
+      let path =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+      in
+      let circle =
+        path ^ "data S¹ : Set where\n  base : S¹\n  loop : base ≡p base\n"
+      in
+      accepts ~options:cubical
+        (circle ^ "test : loop i0 ≡p base\ntest i = base\n");
+      let join =
+        path
+        ^ {|
+data Join (A : Set) : Set where
+  left : A → Join A
+  right : Join A
+  edge : (a : A) → left a ≡p right
+start : {A : Set} (a : A) → edge a i0 ≡p left a
+|}
+      in
+      accepts ~options:cubical
+        (join
+       ^ "start a i = left a\n\
+          end : {A : Set} (a : A) → edge a i1 ≡p right\n\
+          end a i = right\n");
+      rejects ~options:cubical
+        (join ^ "start a i = right\n")
+        "at the endpoint i0";
+      rejects ~options:cubical
+        (circle ^ "only : S¹ → Bool\nonly base = true\n")
+        "unsupported: pattern matching on higher inductive types");
   it "should refuse unsupported path constructor targets" (fun () ->
       let path =
         interval
         ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
       in
-      rejects ~options:cubical
-        (path ^ "data S¹ : Set where\n  base : S¹\n  loop : base ≡p base\n")
-        "unsupported: higher inductive types";
       rejects ~options:cubical
         (path
        ^ "postulate b : Bool\ndata T : Set where\n  t : T\n  p : b ≡p b\n")

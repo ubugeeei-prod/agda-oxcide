@@ -339,6 +339,8 @@ let data e ctx token name params signature constructors =
       let written = ref [] in
       let instance_names = instance_constructors constructors in
       let instances = ref [] in
+      let outer_scope = e.scope in
+      let cubical = Options.cubical e.options = `Full && info.indices = 0 in
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
@@ -419,16 +421,20 @@ let data e ctx token name params signature constructors =
                         let _, family, left, right =
                           Option.get (path_type e other)
                         in
-                        let field endpoint =
+                        let known_endpoint endpoint =
                           match Core.force e.core endpoint with
                           | VRigid (slot, []) ->
                               slot >= inner.level && slot < level
+                          | VCon (constructor, fields) ->
+                              let point = constructor_of e constructor in
+                              point.datatype = id
+                              && List.compare_length_with fields point.fields
+                                 = 0
                           | _ -> false
                         in
                         if
-                          Options.cubical e.options <> `Full
-                          || info.indices <> 0
-                          || not (field left && field right)
+                          (not cubical)
+                          || not (known_endpoint left && known_endpoint right)
                         then higher_inductive ();
                         let target =
                           Core.apply e.core family (VRigid (level, []))
@@ -479,6 +485,17 @@ let data e ctx token name params signature constructors =
                   if e.root then
                     e.session.definitions <- e.session.definitions + 1;
                   ids := constructor :: !ids;
+                  (if cubical then
+                     (* Later path endpoints can name earlier points. Keep
+                       overloads local until positivity has been checked. *)
+                     let entry =
+                       Scope.entry
+                         (plain_constructors [ constructor ])
+                         (pending_fixity e spelling)
+                     in
+                     e.scope <-
+                       Scope.add e.scope spelling
+                         (add_overloads entry (Scope.find e.scope spelling)));
                   if Option.is_some erasure || e.compile_time > 0 then
                     Ids.replace e.session.erased constructor ();
                   if List.mem constructor_name instance_names then
@@ -491,6 +508,7 @@ let data e ctx token name params signature constructors =
               fail e declaration.token
                 "only constructor signatures can appear in a datatype")
         (flatten_instances constructors);
+      if cubical then e.scope <- outer_scope;
       let ids = List.rev !ids in
       let names = List.rev !names in
       info.constructors <- Array.of_list ids;
