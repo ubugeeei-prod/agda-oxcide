@@ -82,10 +82,14 @@ and binding = {
      [names] is empty and this is the pattern. [(p@(a , b) : T)] names the
      variable as well: then [names] is that one name. *)
   pattern : expr option;
-  (* [(open M e)] in a module's telescope binds nothing: it is this
-     declaration, in force for the rest of the telescope and the body. *)
-  local : declaration option;
+  (* A module telescope can introduce local names without consuming an
+     argument. Keep each let block together for signatures and fixities. *)
+  local : telescope_declaration option;
 }
+
+and telescope_declaration =
+  | Local_open of declaration
+  | Local_let of int * declaration list
 
 and lam_clause = { patterns : expr list; body : expr option }
 and declaration = { token : int; decl : decl }

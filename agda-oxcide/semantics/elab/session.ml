@@ -704,11 +704,7 @@ type state = {
    stage needs a global forward reference. *)
 and hooks = {
   local_block_term :
-    state ->
-    ctx ->
-    Parse.declaration list ->
-    (ctx -> term * value) ->
-    term * value;
+    'a. state -> ctx -> Parse.declaration list -> (ctx -> 'a) -> 'a;
   (* A where block on a clause: scoped over its body, or over the
      expressions of its with-abstraction. *)
   local_block : 'a. state -> ctx -> Parse.declaration list -> (ctx -> 'a) -> 'a;

@@ -17,4 +17,4 @@ ex16_reject_mixed_associativity	reject	rejected	ch14_mixfix_operators/ex16_rejec
 ex17_reject_conflicting_fixities	reject	rejected	ch14_mixfix_operators/ex17_reject_conflicting_fixities.agda:13:10: typing: multiple fixity or syntax declarations for _⊕_
 ex18_fixity_scope	accept	accepted
 ex19_reject_telescope_operator_chain	reject	rejected	ch14_mixfix_operators/ex19_reject_telescope_operator_chain.agda:11:22: typing: could not parse this operator application
-ex20_telescope_fixity_workaround	accept	rejected	ch14_mixfix_operators/ex20_telescope_fixity_workaround.agda:11:46: syntax: expected a module opening in the telescope
+ex20_telescope_fixity_workaround	accept	accepted

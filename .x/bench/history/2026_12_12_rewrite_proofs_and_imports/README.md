@@ -386,3 +386,11 @@ and 380.50 ms with implicit and instance notation arguments.
 The 2,099-definition control took a median 381.74 ms at 4031c7c8
 and 383.49 ms with consecutive notation parts, a 0.5% increase.
 [Raw milliseconds](adjacent_ms.csv)
+
+## Module telescope lets
+
+The first trial on the 2,099-definition control changed median time
+from 394.87 to 396.75 ms, a 0.5% increase. After restoring the
+opening-only path and checking warnings inside groups, the same
+comparison against 396e68a0 changed from 383.66 to 382.01 ms.
+[First trial](tele_ms.csv) · [Final comparison](telefinal_ms.csv)

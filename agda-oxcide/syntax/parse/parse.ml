@@ -309,9 +309,8 @@ let syntax cursor first =
         { name; arguments = List.rev !arguments; notation = List.rev !notation };
   }
 
-(* A telescope entry that binds nothing: a module opening in force for the
-   rest of the telescope and the body. *)
-let local_opening declaration =
+(* A telescope entry in force for the remaining parameters and the body. *)
+let local_entry declaration =
   {
     visibility = Explicit;
     names = [];
@@ -323,9 +322,8 @@ let local_opening declaration =
     local = Some declaration;
   }
 
-(* The telescope of a module: parameters, and between them [(open M e)] or
-   [(let open M e)], which opens a module for the parameters after it and
-   for the body. *)
+(* The telescope of a module can interleave openings and let blocks
+   with its parameters. *)
 let rec module_telescope cursor =
   let params = ref (parameters cursor) in
   let running = ref true in
@@ -337,23 +335,18 @@ let rec module_telescope cursor =
       ignore (take cursor);
       let opened = opened_module cursor (take cursor) in
       expect cursor Lex.Right_paren;
-      params := !params @ [ local_opening opened ] @ parameters cursor)
+      params :=
+        !params @ [ local_entry (Local_open opened) ] @ parameters cursor)
     else if starts_parenthesized cursor "let" then (
       ignore (take cursor);
-      ignore (take cursor);
+      let token = take cursor in
       let declarations = block cursor declaration in
-      if declarations = [] then fail cursor "expected a module opening";
+      if declarations = [] then fail cursor "expected a let declaration";
       expect cursor Lex.Right_paren;
-      List.iter
-        (fun declaration ->
-          match declaration.decl with
-          | Open _ -> ()
-          | _ ->
-              fail_at declaration.token
-                "expected a module opening in the telescope")
-        declarations;
       params :=
-        !params @ List.map local_opening declarations @ parameters cursor)
+        !params
+        @ [ local_entry (Local_let (token, declarations)) ]
+        @ parameters cursor)
     else running := false
   done;
   !params

@@ -648,7 +648,9 @@ two = Set
                    {
                      names = [];
                      local =
-                       Some { decl = Parse.Open { arguments = [ _ ]; _ }; _ };
+                       Some
+                         (Local_open
+                           { decl = Parse.Open { arguments = [ _ ]; _ }; _ });
                      _;
                    };
                    { local = None; _ };
@@ -675,8 +677,17 @@ two = Set
                params =
                  [
                    { local = None; _ };
-                   { local = Some { decl = Parse.Open _; _ }; _ };
-                   { local = Some { decl = Parse.Open _; _ }; _ };
+                   {
+                     local =
+                       Some
+                         (Local_let
+                           ( _,
+                             [
+                               { decl = Parse.Open _; _ };
+                               { decl = Parse.Open _; _ };
+                             ] ));
+                     _;
+                   };
                    { local = None; _ };
                  ];
                _;
@@ -686,10 +697,21 @@ two = Set
       ] ->
           ()
       | _ -> fail "the let openings were not kept in their place");
-      rejects "module T where\nmodule M (let x = y) where\n"
-        "expected a module opening in the telescope";
+      (match
+         declarations "module T where\nmodule M (let x : A; x = y) where\n"
+       with
+      | [
+       {
+         decl =
+           Parse.Module
+             { params = [ { local = Some (Local_let (_, [ _; _ ])); _ } ]; _ };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "the telescope split the let signature from its definition");
       rejects "module T where\nmodule M (let) where\n"
-        "expected a module opening");
+        "expected a let declaration");
   it "should keep the parameters of pattern synonyms" (fun () ->
       (match declarations "pattern yes a = true because ofʸ a" with
       | [

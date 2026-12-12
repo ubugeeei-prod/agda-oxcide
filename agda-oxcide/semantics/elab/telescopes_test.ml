@@ -13,6 +13,28 @@ variable
   x y : A
 |}
   in
+  it "should scope telescope lets over later parameters and the body" (fun () ->
+      accepts
+        {|
+module M (A : Set) (let X : Set; X = A) (x : X) (let y = x) where
+  get : X
+  get = y
+ok : M.get ℕ 3 ≡ 3
+ok = refl
+|};
+      rejects
+        {|
+module M (A : Set) (let X = A) where
+  keep : X → X
+  keep x = x
+bad : Set
+bad = M.X ℕ
+|}
+        "not in scope: M.X";
+      let local source = "module M (let " ^ source ^ ") where\n  y = x\n" in
+      rejects (local "x = x") "not in scope: x";
+      rejects (local "x : ℕ; x = true") "Bool !=< Nat";
+      rejects (local "x : ℕ") "missing definition of x");
   it "should retain lexical parameters and share earlier telescope levels"
     (fun () ->
       accepts

@@ -393,7 +393,9 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
   let hooks =
     {
       local_block_term =
-        Declarations.local_block ~shadowing:true ~defer_types:true;
+        (fun e ctx declarations continue ->
+          Declarations.local_block ~shadowing:true ~defer_types:true e ctx
+            declarations continue);
       local_block =
         (fun e ctx declarations continue ->
           Declarations.local_block ~shadowing:false ~defer_types:true e ctx
@@ -518,9 +520,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
         let ctx =
           Telescopes.bind_parameters ~generalize:true ~infer_generalized:true
             ~patterns:true
-            ~local:(fun ctx declaration ->
-              Declarations.declare_one e ctx declaration;
-              ctx)
+            ~local:(Declarations.telescope_declaration e)
             e (Context.empty ()) params
         in
         (* A parameter written without a type, as [{o ℓ e}], may get its

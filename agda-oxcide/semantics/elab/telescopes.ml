@@ -201,12 +201,14 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
         in
         match (binding.local, binding.pattern) with
         | Some declaration, _ -> (
-            (* [(open M e)]: [local] elaborates it where it stands. *)
             match local with
             | Some elaborate -> bind_group (elaborate ctx declaration) None rest
             | None ->
-                unsupported e declaration.token
-                  "a declaration in this telescope")
+                let token =
+                  match declaration with
+                  | Local_open { token; _ } | Local_let (token, _) -> token
+                in
+                unsupported e token "a declaration in this telescope")
         | None, Some pattern when not patterns ->
             unsupported e pattern.first "a pattern in a parameter telescope"
         | None, Some pattern ->

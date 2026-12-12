@@ -340,7 +340,12 @@ and binding output depth (value : Parse.binding) =
   List.iter (token_ref output (depth + 1) "name") value.names;
   Option.iter (expression output (depth + 1) "pattern") value.pattern;
   Option.iter (expression output (depth + 1) "type") value.type_;
-  Option.iter (declaration output (depth + 1)) value.local
+  match value.local with
+  | None -> ()
+  | Some (Local_open opened) -> declaration output (depth + 1) opened
+  | Some (Local_let (token, declarations)) ->
+      token_ref output (depth + 1) "let" token;
+      List.iter (declaration output (depth + 1)) declarations
 
 and declaration output depth (value : Parse.declaration) =
   let node kind =

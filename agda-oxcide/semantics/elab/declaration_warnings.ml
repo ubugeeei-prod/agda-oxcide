@@ -487,6 +487,9 @@ and nested e ~where (declaration : Parse.declaration) =
 (* Agda checks the type of every typed instance binder. agx checks it in a
    function type and refuses --warning=error at the other binders. *)
 and binding ?(checked = false) e ~where (binding : Parse.binding) =
+  (match binding.local with
+  | Some (Local_let (_, declarations)) -> block e ~where declarations
+  | Some (Local_open _) | None -> ());
   (match (binding.visibility, binding.type_) with
   | Instance, Some type_ when not checked ->
       undecided e type_.first InstanceArgWithExplicitArg;
@@ -559,6 +562,12 @@ and expression e ~where (expr : Parse.expr) =
       ()
 
 let check e (file : Parse.t) =
-  block e
-    ~where:{ block = `None; opaque = false }
-    (Parse.preamble file @ Parse.declarations file)
+  let where = { block = `None; opaque = false } in
+  Option.iter
+    (fun (_, params) ->
+      List.iter
+        (fun (param : Parse.binding) ->
+          if Option.is_some param.local then binding e ~where param)
+        params)
+    (Parse.header file);
+  block e ~where (Parse.preamble file @ Parse.declarations file)

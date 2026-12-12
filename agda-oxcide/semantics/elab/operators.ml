@@ -588,8 +588,8 @@ let lambda_names e (bindings : Parse.binding list) =
   List.concat_map
     (fun (binding : Parse.binding) ->
       (match binding.local with
-      | Some declaration ->
-          unsupported e declaration.token
+      | Some (Local_open { token; _ } | Local_let (token, _)) ->
+          unsupported e token
             "a declaration in a telescope that is not a module's"
       | None -> ());
       match binding.pattern with

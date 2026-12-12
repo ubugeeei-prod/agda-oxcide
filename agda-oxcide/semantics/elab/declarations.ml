@@ -969,6 +969,34 @@ and enclosed :
   e.file_scope <- file_scope;
   result
 
+and telescope_declaration e ctx = function
+  | Parse.Local_open opened ->
+      declare_one e ctx opened;
+      ctx
+  | Local_let (_, declarations)
+    when List.for_all
+           (fun (decl : Parse.declaration) ->
+             match decl.decl with Open _ -> true | _ -> false)
+           declarations ->
+      List.iter (declare_one e ctx) declarations;
+      ctx
+  | Local_let (_, declarations) ->
+      List.iter
+        (fun (decl : Parse.declaration) ->
+          match decl.decl with
+          | Open _ | Fixity _ | Signature _ | Clause _ -> ()
+          | _ ->
+              unsupported e decl.token "this declaration in a module telescope")
+        declarations;
+      (* Only the local scope and shadowing of names survive to the
+         next parameter. The bindings add no module argument or export. *)
+      let inner, scope =
+        e.hooks.local_block_term e ctx declarations (fun inner ->
+            (inner, e.scope))
+      in
+      e.scope <- scope;
+      inner
+
 and module_ e ctx token name params body =
   let mark = Core.meta_count e.core in
   (* The names a pattern in the telescope binds are known inside the module
@@ -977,10 +1005,7 @@ and module_ e ctx token name params body =
   let declared = e.declared in
   let inner =
     bind_parameters ~generalize:true ~infer_generalized:true ~patterns:true
-      ~local:(fun ctx declaration ->
-        declare_one e ctx declaration;
-        ctx)
-      e ctx params
+      ~local:(telescope_declaration e) e ctx params
   in
   (* A parameter written without a type, as [{e}], may get its type from
      the body: what the telescope leaves open is due when the module ends. *)
