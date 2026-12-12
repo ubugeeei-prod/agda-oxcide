@@ -21,3 +21,14 @@ strings, file lookup or the sorting algorithm.
 - In the same worktree, the generated accepted, rejected and feature rules
   compared byte for byte with output captured at `bac19325`. The separate
   self-check rule now includes the new specification by discovery.
+
+## Match the parsed diagnostics
+
+The same library hides the representations of warnings and rejections.
+The caller supplies the selected source and the captured output. The
+verifier still checks process status, chooses how to combine the streams
+and reports failures with the original path. Three additional tests pin
+the first missing warning, the required prefix for a located rejection
+and the exact sequence for a group of unlocated errors. All eight tests
+and the existing verifier suite passed. The three generated fixture rule
+sets remained byte-identical.

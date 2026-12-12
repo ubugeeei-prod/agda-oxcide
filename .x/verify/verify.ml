@@ -1092,37 +1092,6 @@ let run_upstream agda (case : _ Upstream_case.t) =
       in
       (original, source, result))
 
-let agda_warnings ~source output =
-  let prefix = source ^ ":" in
-  let start = String.length prefix in
-  let parse line =
-    if not (String.starts_with ~prefix line) then None
-    else
-      let header = String.sub line start (String.length line - start) in
-      match String.split_on_char ':' header with
-      | [ range; " warning"; code ] ->
-          let stop =
-            Option.value
-              (String.index_opt range '-')
-              ~default:(String.length range)
-          in
-          Some (String.sub range 0 stop, String.trim code)
-      | _ -> None
-  in
-  String.split_on_char '\n' output |> List.filter_map parse
-
-let matches_agda_warning warnings (expected : Upstream_case.warning) =
-  let code = "-W[no]" ^ expected.code in
-  let point =
-    Option.map
-      (fun (line, column) -> Printf.sprintf "%d.%d" line column)
-      expected.point
-  in
-  List.exists
-    (fun (start, actual) ->
-      actual = code && Option.fold ~none:true ~some:(String.equal start) point)
-    warnings
-
 let check_upstream_acceptances agda ~version =
   let cases = upstream_acceptances () in
   List.iter
@@ -1131,45 +1100,17 @@ let check_upstream_acceptances agda ~version =
       let output = result.stdout ^ "\n" ^ result.stderr in
       if result.status <> Exec.Exited 0 then
         fail (Printf.sprintf "%s: expected Agda acceptance\n%s" path output);
-      let warnings = agda_warnings ~source output in
-      List.iter
-        (fun warning ->
-          if not (matches_agda_warning warnings warning) then
-            fail
-              (Printf.sprintf
-                 "%s: expected Agda warning %s in the selected source\n%s" path
-                 (Upstream_case.show_warning warning)
-                 output))
-        case.expected)
+      match Upstream_case.missing_warning ~source ~output case.expected with
+      | None -> ()
+      | Some warning ->
+          fail
+            (Printf.sprintf
+               "%s: expected Agda warning %s in the selected source\n%s" path
+               (Upstream_case.show_warning warning)
+               output))
     cases;
   Printf.printf "oracle: %d upstream modules accepted by Agda %s\n%!"
     (List.length cases) version
-
-let agda_error code = "error: [" ^ code ^ "]"
-
-let matches_agda_rejection ~source (expected : Upstream_case.agda_rejection)
-    output =
-  let headers =
-    String.split_on_char '\n' output
-    |> List.filter (fun line -> contains line "error: [")
-  in
-  let rec matches unlocated headers =
-    match (unlocated, headers) with
-    | code :: rest, line :: headers ->
-        String.equal (String.trim line) (agda_error code)
-        && matches rest headers
-    | [], remaining -> (
-        match (expected.located, remaining) with
-        | None, [] -> true
-        | Some code, line :: _ ->
-            String.starts_with ~prefix:(source ^ ":") line
-            && String.ends_with
-                 ~suffix:(": " ^ agda_error code)
-                 (String.trim line)
-        | _ -> false)
-    | _, [] -> false
-  in
-  matches expected.unlocated headers
 
 let check_upstream_rejections agda ~version =
   let cases = upstream_rejections () in
@@ -1177,21 +1118,13 @@ let check_upstream_rejections agda ~version =
     (fun case ->
       let path, source, result = run_upstream agda case in
       let output = result.stdout ^ result.stderr in
-      let expected = case.expected.Upstream_case.agda in
       if
         result.status <> Exec.Exited 42
-        || not (matches_agda_rejection ~source expected output)
+        || not (Upstream_case.matches_rejection ~source ~output case.expected)
       then
-        let headers = List.map agda_error expected.unlocated in
-        let headers =
-          match expected.located with
-          | Some code ->
-              headers @ [ agda_error code ^ " in the selected source" ]
-          | None -> headers
-        in
         fail
           (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" path
-             (String.concat " followed by " headers)
+             (Upstream_case.show_rejection case.expected)
              output))
     cases;
   Printf.printf
@@ -2114,7 +2047,7 @@ let verification () =
   | "upstream-rejected-rules" ->
       upstream_rules
         ~arguments:(fun case ->
-          Printf.sprintf "\n   reject %S" case.Upstream_case.agx_reason)
+          Printf.sprintf "\n   reject %S" (Upstream_case.agx_reason case))
         (upstream_rejections ());
       0
   | "feature-matrix" ->

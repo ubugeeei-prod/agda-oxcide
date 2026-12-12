@@ -9,14 +9,8 @@ type 'a t = private {
 (** Paths are relative to Agda's test root. Dependencies are distinct, in
     inventory order, and exclude the source. *)
 
-type warning = private { code : string; point : (int * int) option }
-
-type agda_rejection = private {
-  unlocated : string list;
-  located : string option;
-}
-
-type rejection = private { agda : agda_rejection; agx_reason : string }
+type warning
+type rejection
 
 val acceptances :
   inventory:string ->
@@ -36,3 +30,17 @@ val rejections :
 
 val show_warning : warning -> string
 (** Render a warning as [Code] or [Code@line:column]. *)
+
+val missing_warning :
+  source:string -> output:string -> warning list -> warning option
+(** The first expectation absent from [source]. Imported warnings never count. *)
+
+val matches_rejection : source:string -> output:string -> rejection -> bool
+(** Unlocated errors must occur first in order. A located group must then name
+    [source]. An unlocated-only group must exhaust the error headers. *)
+
+val show_rejection : rejection -> string
+(** Describe the required sequence of Agda error headers. *)
+
+val agx_reason : rejection -> string
+(** The diagnostic fragment expected from agx. *)

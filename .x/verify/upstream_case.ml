@@ -151,3 +151,84 @@ let rejections ~inventory ~has_flags text =
           (fun agda -> ({ agda; agx_reason }, dependencies))
           (agda_rejection codes)
     | _ -> None)
+
+let agda_warnings ~source output =
+  let prefix = source ^ ":" in
+  let start = String.length prefix in
+  let parse line =
+    if not (String.starts_with ~prefix line) then None
+    else
+      let header = String.sub line start (String.length line - start) in
+      match String.split_on_char ':' header with
+      | [ range; " warning"; code ] ->
+          let stop =
+            Option.value
+              (String.index_opt range '-')
+              ~default:(String.length range)
+          in
+          Some (String.sub range 0 stop, String.trim code)
+      | _ -> None
+  in
+  String.split_on_char '\n' output |> List.filter_map parse
+
+let matches_agda_warning warnings expected =
+  let code = "-W[no]" ^ expected.code in
+  let point =
+    Option.map
+      (fun (line, column) -> Printf.sprintf "%d.%d" line column)
+      expected.point
+  in
+  List.exists
+    (fun (start, actual) ->
+      actual = code && Option.fold ~none:true ~some:(String.equal start) point)
+    warnings
+
+let missing_warning ~source ~output expected =
+  let warnings = agda_warnings ~source output in
+  List.find_opt
+    (fun warning -> not (matches_agda_warning warnings warning))
+    expected
+
+let agda_error code = "error: [" ^ code ^ "]"
+let agx_reason expected = expected.agx_reason
+
+let show_rejection expected =
+  let headers = List.map agda_error expected.agda.unlocated in
+  let headers =
+    match expected.agda.located with
+    | Some code -> headers @ [ agda_error code ^ " in the selected source" ]
+    | None -> headers
+  in
+  String.concat " followed by " headers
+
+let error_header line =
+  let marker = "error: [" in
+  let length = String.length marker in
+  let rec search start =
+    match String.index_from_opt line start 'e' with
+    | Some index when index + length <= String.length line ->
+        String.sub line index length = marker || search (index + 1)
+    | _ -> false
+  in
+  search 0
+
+let matches_rejection ~source ~output rejection =
+  let expected = rejection.agda in
+  let headers = String.split_on_char '\n' output |> List.filter error_header in
+  let rec matches unlocated headers =
+    match (unlocated, headers) with
+    | code :: rest, line :: headers ->
+        String.equal (String.trim line) (agda_error code)
+        && matches rest headers
+    | [], remaining -> (
+        match (expected.located, remaining) with
+        | None, [] -> true
+        | Some code, line :: _ ->
+            String.starts_with ~prefix:(source ^ ":") line
+            && String.ends_with
+                 ~suffix:(": " ^ agda_error code)
+                 (String.trim line)
+        | _ -> false)
+    | _, [] -> false
+  in
+  matches expected.unlocated headers
