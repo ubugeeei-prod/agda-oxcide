@@ -850,3 +850,15 @@ and 391.635 ms with this change (+0.56%). Each `agx check` accepted
 the same 2,099 definitions of Data.Nat.Properties with identical output.
 The [raw times in milliseconds](history/2026_12_12_symbolic_index_domains/samples.csv)
 include startup and imports. This is a correctness change.
+
+## Instance binders between fields
+
+[Decision 0783](../decisions/0783_record_instance_binders.md) extends
+the existing variable check. The control repeated 128 records with
+one natural field, two private implicit helpers and a proof field,
+each followed by a record value. Both dev binaries accepted the same
+1,152 definitions and printed identical output. Agda 2.8.0 also accepted
+the control. After two warmup pairs, ten alternating fresh-process
+`agx check` pairs on Darwin arm64 took a median 17.615 ms at `e25c8958`
+and 17.635 ms with instance binders (+0.11%).
+[Raw times in milliseconds](history/2026_12_12_record_instances/samples.csv).

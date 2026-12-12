@@ -37,8 +37,8 @@ let rec before_field e (list : Parse.declaration list) =
         match Scope.find e.scope (text e atom.first) with
         | Some { entity = Constructors _ | Synonym _; _ } -> false
         | _ -> true)
-    (* A let binds hidden variables as hidden lambdas, as in [B {X} {Y}]. *)
-    | Parse.Braces inner -> variable inner
+    (* Preserve implicit and instance lambdas, checking the binder inside. *)
+    | Parse.Braces inner | Parse.Double_braces inner -> variable inner
     | _ -> false
   in
   let defines (clause : Parse.clause) =

@@ -41,13 +41,16 @@ let cases =
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Applicative.agda",
       haskell,
       Check (Ok 80) );
+    ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Enum.agda",
+      haskell,
+      Check (Ok 149) );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
       haskell,
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Enum.agda:60:5: \
-            typing: this declaration cannot stand before the last field of a \
-            record\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/Traversable.agda:68:7: \
+            typing: cannot match on a value of type _2716 a: it is not a \
+            defined datatype\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim/List.agda",
       haskell,
       Check (Ok 30) );

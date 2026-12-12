@@ -622,7 +622,25 @@ x m = Magma.Op m
       refused "  f : ℕ → ℕ\n  f zero = zero\n  f (suc n) = n\n";
       refused "  postulate\n    p : A\n";
       refused "  B : Set\n  B = A\n    where\n    C = A\n";
-      refused "  B : {n : ℕ} → Set\n  B {zero} = A\n  B {suc n} = A\n");
+      refused "  B : {n : ℕ} → Set\n  B {zero} = A\n  B {suc n} = A\n";
+      refused "  B : ⦃ n : ℕ ⦄ → Set\n  B ⦃ zero ⦄ = A\n");
+  it "should bind named and anonymous instance arguments between fields"
+    (fun () ->
+      accepts
+        {|
+record R : Set where
+  field
+    n : ℕ
+  private
+    add : ⦃ ℕ ⦄ → ℕ
+    add ⦃ m ⦄ = m + n
+    fixed : ⦃ ℕ ⦄ → ℕ
+    fixed ⦃ _ ⦄ = n
+  field
+    p : add ⦃ 1 ⦄ ≡ suc (fixed ⦃ 2 ⦄)
+r : R
+r = record { n = 3 ; p = refl }
+|});
   it "should ensure that a field takes a name that is free" (fun () ->
       rejects "record R (A : Set) : Set where\n  field\n    A : ℕ\n"
         "duplicate definition of A";
