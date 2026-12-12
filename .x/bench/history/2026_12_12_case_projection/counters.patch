@@ -1,0 +1,12 @@
+--- a/agda-oxcide/bin/cli.ml
++++ b/agda-oxcide/bin/cli.ml
+@@ -354,8 +354,7 @@
+          (render_source_diagnostic ~severity:Warning ~mode ~color
+             ~kind:"warning" display)
+          (Check.warnings result)),
+-    Printf.sprintf "checked %s (%d definitions)\n" display
+-      (Check.declarations result) )
++    Printf.sprintf "checked %s (%d definitions) hits=%d bytes=%.0f fuel=%d\n" display (Check.declarations result) (Check.projection_hits result) (Gc.allocated_bytes ()) (Check.remaining_steps result) )
+
+ let check_file ~mode ~color ~cache ~reader ~use_libraries ~max_bytes ~includes
+     budget path =

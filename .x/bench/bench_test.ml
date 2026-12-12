@@ -19,6 +19,14 @@ let () =
     |> List.filter (fun line -> line <> "")
     |> List.map (fun line -> Array.of_list (String.split_on_char ',' line))
   in
+  it "should count one specialized split per measured field selection"
+    (fun () ->
+      List.iter
+        (fun (mode, expected) ->
+          match rows (invoke [ "jit-trial"; "field-" ^ mode; "8" ]) with
+          | [ row ] -> equal_int ~expected (int_of_string row.(5))
+          | _ -> fail "expected one trial row")
+        [ ("reference", 0); ("projection", 8) ]);
   it "should record checked family reductions and native confirmations"
     (fun () ->
       match rows (invoke [ "jit-trial"; "native"; "2" ]) with

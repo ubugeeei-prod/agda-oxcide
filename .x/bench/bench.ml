@@ -162,6 +162,7 @@ let jit_trial workload iterations =
   let expected = function true -> Jit.Bool false | false -> Jit.Nat 42 in
   let measured_hits = ref (0, 0) in
   let latest = ref None in
+  let projections = ref None in
   let operation =
     match workload with
     | "multiply" | "selector" | "chain" ->
@@ -245,17 +246,31 @@ main true (cons x _) = x
           in
           if Jit.call program b <> Jit.Nat (if b then 7 else 0) then
             failwith "vector projection"
-    | "head-reference" | "head-cached" | "head-native" -> (
+    | "head-reference" | "head-cached" | "head-native" | "field-reference"
+    | "field-projection" -> (
         let mode =
           match workload with
           | "head-native" -> Core.Native
           | "head-cached" -> Core.Cached
+          | "field-projection" -> Core.Projection
           | _ -> Core.Reference
         in
         let session = Elab.session ~eval_mode:mode () in
         let core = session.core in
+        let fields = String.starts_with ~prefix:"field-" workload in
+        let definitions =
+          if fields then
+            {|data Choice : Set where
+  left right : Nat → Nat → Choice
+pick : Choice → Nat
+pick (left x _) = x
+pick (right _ y) = y
+|}
+          else family
+        in
         let syntax =
-          Result.get_ok (Result.bind (Check.scan (source family)) Check.parse)
+          Result.get_ok
+            (Result.bind (Check.scan (source definitions)) Check.parse)
         in
         let load name =
           match Library.find name with
@@ -273,18 +288,37 @@ main true (cons x _) = x
           in
           find (core.global_count - 1)
         in
-        let fn = Core.Def (global "trial.F") in
-        let no = Core.App (fn, Core.Con core.bool_false)
-        and yes = Core.App (fn, Core.Con core.bool_true) in
-        let nat = global "Agda.Builtin.Nat.Nat"
-        and bool = global "Agda.Builtin.Bool.Bool" in
-        fun i ->
-          let term, expected =
-            if i land 1 = 0 then (no, nat) else (yes, bool)
+        if fields then (
+          let fn = Core.Def (global "trial.pick") in
+          let call name =
+            Core.App
+              ( fn,
+                Core.App
+                  ( Core.App (Core.Con (global name), Core.Lit (Core.Nat 17)),
+                    Core.Lit (Core.Nat 42) ) )
           in
-          match Core.eval core [] term with
-          | Core.VDef (id, []) when id = expected -> ()
-          | _ -> failwith "type head")
+          let left = call "trial.left" and right = call "trial.right" in
+          projections := Some core;
+          fun i ->
+            let term, expected =
+              if i land 1 = 0 then (left, 17) else (right, 42)
+            in
+            match Core.eval core [] term with
+            | Core.VLit (Core.Nat n) when n = expected -> ()
+            | _ -> failwith "projected field")
+        else
+          let fn = Core.Def (global "trial.F") in
+          let no = Core.App (fn, Core.Con core.bool_false)
+          and yes = Core.App (fn, Core.Con core.bool_true) in
+          let nat = global "Agda.Builtin.Nat.Nat"
+          and bool = global "Agda.Builtin.Bool.Bool" in
+          fun i ->
+            let term, expected =
+              if i land 1 = 0 then (no, nat) else (yes, bool)
+            in
+            match Core.eval core [] term with
+            | Core.VDef (id, []) when id = expected -> ()
+            | _ -> failwith "type head")
     | "reference" | "cached" | "native" ->
         let mode =
           match workload with
@@ -313,6 +347,9 @@ main true (cons x _) = x
     | _ -> raise (Arg.Bad "unknown JIT trial")
   in
   operation 0;
+  let initial_hits =
+    Option.fold ~none:0 ~some:Core.projection_hits !projections
+  in
   Gc.full_major ();
   let measured =
     Bench.measure ~iterations (fun count ->
@@ -323,7 +360,11 @@ main true (cons x _) = x
   Gc.full_major ();
   let live_words = (Gc.stat ()).live_words in
   ignore (Sys.opaque_identity (operation, latest));
-  let hits, native = !measured_hits in
+  let hits, native =
+    match !projections with
+    | Some core -> (Core.projection_hits core - initial_hits, 0)
+    | None -> !measured_hits
+  in
   Printf.printf "%s,%d,%Ld,%.0f,%d,%d,%d\n" workload iterations measured.wall_ns
     measured.allocated_bytes live_words hits native
 

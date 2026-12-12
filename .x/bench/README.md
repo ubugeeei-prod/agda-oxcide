@@ -725,3 +725,10 @@ a Boolean selector, and an exact-budget alias chain.
 compare closed scalar execution, fresh CLI invocations, residual interpretation,
 native handles and successor-indexed vector projection. The same trial compares
 reference, cached and native Boolean-family reduction in the full checker.
+
+## Applied constructor projections
+
+[Evaluator and full-check measurements](history/2026_12_12_case_projection/README.md)
+compare direct argument and field selection with the reference case-tree
+evaluator. The trials include allocation, completed projections and remaining
+fuel for three standard library checks.
