@@ -1,7 +1,7 @@
 (library
  (name jit)
  (public_name agx-jit)
- (modules jit)
+ (modules jit nonempty)
  (modes native)
  (libraries
   agx-word-select
@@ -24,8 +24,13 @@
 
 (install
  (section lib)
- (files jit.agda))
+ (files jit.agda nonempty.agda))
 
 (install
  (section share)
  (files ../../LICENSE))
+
+(test
+ (name nonempty_test)
+ (modules nonempty_test)
+ (libraries agx-jit agx-semantics.check agx-text-source agx-test))

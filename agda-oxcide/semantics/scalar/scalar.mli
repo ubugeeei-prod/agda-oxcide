@@ -19,6 +19,12 @@ val definition : Check.t -> int -> Core.term * Core.definition @ shared
 val earlier : owner:int -> int -> unit
 val unsupported : string -> 'a
 
+type natural = private { datatype : int; zero : int; suc : int }
+type boolean = private { datatype : int; false_ : int; true_ : int }
+
+val natural_layout : Check.t -> int -> natural
+val boolean_layout : Check.t -> int -> boolean
+
 type arithmetic = Plus | Minus | Times
 
 module type Code = sig @@ portable

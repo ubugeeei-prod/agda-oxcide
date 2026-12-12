@@ -62,16 +62,26 @@ let interpret plan input =
   | Constant value -> value
   | Select { if_false; if_true } -> if input then if_true else if_false
 
-let specialize checked ~entry ~argument =
+type vector = Nonempty.t
+
+let nonempty_vector = Nonempty.of_naturals
+
+let specialize ?vector checked ~entry ~argument =
   admitted (fun () ->
       let if_false, if_true =
-        match Scalar.definition checked entry with
-        | Core.Pi (_, _, Core.App _), _ ->
-            let no, yes = Constants.indexed_function () checked ~entry in
-            (decode (fst no) (snd no), decode (fst yes) (snd yes))
-        | _ ->
-            let bits = Boolean.boolean_function () checked ~entry 2 in
-            (Bool (bits land 1 <> 0), Bool (bits land 2 <> 0))
+        match vector with
+        | Some xs ->
+            let no, yes = Nonempty.project checked ~entry xs in
+            (Nat no, Nat yes)
+        | None -> (
+            match Scalar.definition checked entry with
+            | Core.Pi (_, Core.Def domain, Core.Def result), _
+              when domain = result ->
+                let bits = Boolean.boolean_function () checked ~entry 2 in
+                (Bool (bits land 1 <> 0), Bool (bits land 2 <> 0))
+            | _ ->
+                let no, yes = Constants.indexed_function () checked ~entry in
+                (decode (fst no) (snd no), decode (fst yes) (snd yes)))
       in
       match argument with
       | Some input -> Constant (if input then if_true else if_false)
@@ -89,18 +99,24 @@ type compiled = {
   owner : Check.t;
   entry : int;
   implementation : implementation;
+  vector_head : int;
 }
 
 type session = { checked : Check.t; slots : compiled option array }
 
 let session checked = { checked; slots = Array.make 16 None }
 
-let prepare session ~entry =
+let prepare ?vector session ~entry =
+  let vector_head =
+    match vector with None -> -1 | Some xs -> Nonempty.head xs
+  in
   let slot = entry land 15 in
   match session.slots.(slot) with
-  | Some program when program.entry = entry -> Ok program
+  | Some program when program.entry = entry && program.vector_head = vector_head
+    ->
+      Ok program
   | _ ->
-      Result.bind (specialize session.checked ~entry ~argument:None)
+      Result.bind (specialize ?vector session.checked ~entry ~argument:None)
         (fun plan ->
           let word = function Bool b -> Bool.to_int b | Nat n -> n in
           let implementation =
@@ -114,7 +130,9 @@ let prepare session ~entry =
                 | Some code -> Native { code; no = if_false; yes = if_true }
                 | None -> Interpreted plan)
           in
-          let program = { owner = session.checked; entry; implementation } in
+          let program =
+            { owner = session.checked; entry; vector_head; implementation }
+          in
           session.slots.(slot) <- Some program;
           Ok program)
 

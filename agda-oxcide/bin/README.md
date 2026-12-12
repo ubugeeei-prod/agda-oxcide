@@ -53,7 +53,7 @@ is not yet general application, equality, or metavariable proof search.
 `agx run FILE` checks one file or `-` and executes the top-level `main` in
 the [supported Bool and Nat subset](../jit/README.md). It prints `true`,
 `false`, or a decimal natural followed by a newline. Every successful value
-returns status 0. Use `agx run --arg false FILE` or `--arg true` to specialize a unary Boolean main, including supported Boolean-indexed result types.
+returns status 0. Use `agx run --arg false FILE` or `--arg true` to specialize a unary Boolean main, including supported Boolean-indexed result types. For a successor-indexed Nat vector projection, pass the nonempty input with `--vector 7,8,9`.
 
 `agx check --eval-mode cached FILE` enables the Boolean type-family cache.
 The `native` mode also compiles hot selections and confirms the selected type

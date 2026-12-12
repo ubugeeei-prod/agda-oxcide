@@ -64,6 +64,17 @@ let () =
                 (Jit.specialize checked ~entry ~argument:(Some input)))
             [ false; true ])
         [ (false, false); (false, true); (true, false); (true, true) ]);
+  it "should specialize constant and varying natural results" (fun () ->
+      List.iter
+        (fun (body, expected) ->
+          let checked = check ("main : Bool → Nat\n" ^ body) in
+          assert_eq ~expected:(Ok expected)
+            (Jit.specialize checked ~entry:(last checked) ~argument:None))
+        [
+          ("main _ = 42\n", Jit.Constant (Nat 42));
+          ( "main false = 6 * 7\nmain true = 0\n",
+            Jit.Select { if_false = Nat 42; if_true = Nat 0 } );
+        ]);
   it "should preserve the return type at each index across eviction and edits"
     (fun () ->
       let family = "F : Bool → Set\nF false = Nat\nF true = Bool\n" in

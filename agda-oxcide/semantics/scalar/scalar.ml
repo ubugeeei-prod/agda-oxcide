@@ -328,22 +328,30 @@ module Make (Code : Code) = struct
       | _ -> unsupported "expected an exhaustive split on the Boolean index"
     in
     match definition checked entry with
-    | ( Core.Pi
-          (binder, Core.Def datatype, Core.App (Core.Def family, Core.Var 0)),
+    | ( Core.Pi (binder, Core.Def datatype, codomain),
         Core.Function { tree = Some tree; constant = None; builtin = None } )
       when explicit binder ->
-        earlier ~owner:entry family;
         let layout = boolean_layout checked datatype in
         let types =
-          match definition checked family with
-          | ( Core.Pi (b, Core.Def domain, Core.Sort (Core.Universe _)),
-              Core.Function
-                { tree = Some tree; constant = None; builtin = None } )
-            when explicit b && domain = datatype ->
-              split datatype tree
-          | _ -> unsupported "unsupported Boolean-indexed result family"
+          match codomain with
+          | Core.Def _ -> (codomain, codomain)
+          | Core.App (Core.Def family, Core.Var 0) -> (
+              earlier ~owner:entry family;
+              match definition checked family with
+              | ( Core.Pi (b, Core.Def domain, Core.Sort (Core.Universe _)),
+                  Core.Function
+                    { tree = Some tree; constant = None; builtin = None } )
+                when explicit b && domain = datatype ->
+                  split datatype tree
+              | _ -> unsupported "unsupported Boolean-indexed result family")
+          | _ ->
+              unsupported "expected a scalar or Boolean-indexed result family"
         in
-        let no, yes = split datatype tree in
+        let no, yes =
+          match tree with
+          | Core.Bind (Core.Body body) -> (body, body)
+          | _ -> split datatype tree
+        in
         let arm remaining index type_ body =
           match type_ with
           | Core.Def id when id = datatype ->

@@ -24,7 +24,20 @@ main true  = false
 The checked result at each index supplies the representation used for that
 branch. Admission checks the constructor layout, family, and both branch
 bodies. The natural arms support the same bounded arithmetic as closed
-entries. This experiment covers scalar Boolean-indexed families.
+entries. A second admitted shape is a projection from a successor-indexed vector:
+
+```agda
+main : {n : Nat} → Bool → Vec Nat (suc n) → Nat
+main false _ = zero
+main true (cons x _) = x
+```
+
+With `agx run --arg true --vector 7,8,9 FILE` the result is `7`. The input
+boundary checks each element once. Specialization checks the family and
+constructor indices and follows the reachable constructor in the checked
+case tree. Only the head can reach the residual. A warmed session can
+reuse a handle across lengths and tails with the same head.
+[Projection model](nonempty.agda)
 
 For repeated calls, `Jit.prepare session ~entry` materializes an unknown-input
 selection once. The session pins one checked snapshot and has sixteen cache

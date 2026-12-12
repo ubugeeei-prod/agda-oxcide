@@ -54,7 +54,7 @@ type command =
   | Check_format of input_files
   | Lint of input_files
   | Prove of { files : input_files; max_search : int }
-  | Run of string * bool option
+  | Run of string * bool option * Jit.vector option
   | Build_object of string
   | Build of { file : string; output : string }
   | Dump of dump_request * string
@@ -594,6 +594,7 @@ type settings = {
   mutable files : string list;
   mutable eval_mode : Core.eval_mode;
   mutable argument : bool option;
+  mutable vector : Jit.vector option;
   mutable check_format : bool;
   mutable max_search : int;
   mutable jobs : int option;
@@ -613,6 +614,7 @@ let default_settings () =
     files = [];
     eval_mode = Core.Reference;
     argument = None;
+    vector = None;
     check_format = false;
     max_search = 4096;
     jobs = None;
@@ -626,6 +628,22 @@ let default_settings () =
 let nonnegative name set value =
   if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
   set value
+
+let vector_argument value =
+  let invalid () =
+    raise (Arg.Bad "--vector expects comma-separated natural numbers")
+  in
+  let natural s =
+    if
+      String.length s = 0
+      || not (String.for_all (function '0' .. '9' -> true | _ -> false) s)
+    then invalid ();
+    match int_of_string_opt s with Some n when n >= 0 -> n | _ -> invalid ()
+  in
+  let elements =
+    String.split_on_char ',' value |> List.map natural |> Iarray.of_list
+  in
+  match Jit.nonempty_vector elements with Some xs -> xs | None -> invalid ()
 
 let mode_options settings = function
   | Proving ->
@@ -688,6 +706,13 @@ let mode_options settings = function
                   raise (Arg.Bad "run expects at most one Boolean argument");
                 settings.argument <- Some (value = "true") ),
           "BOOL Pass a runtime Boolean argument to main" );
+        ( "--vector",
+          Arg.String
+            (fun value ->
+              if Option.is_some settings.vector then
+                raise (Arg.Bad "run expects at most one vector");
+              settings.vector <- Some (vector_argument value)),
+          "N,... Pass a nonempty vector of natural numbers after the Boolean" );
       ]
   | Linting | Building_object -> []
 
@@ -764,7 +789,12 @@ let mode_command mode settings files =
   | Linting -> Lint files
   | Proving -> Prove { files; max_search = settings.max_search }
   | Running ->
-      Run (single_file "run expects exactly one file", settings.argument)
+      if Option.is_some settings.vector && Option.is_none settings.argument then
+        raise (Arg.Bad "--vector requires --arg");
+      Run
+        ( single_file "run expects exactly one file",
+          settings.argument,
+          settings.vector )
   | Building_object ->
       Build_object (single_file "build object expects exactly one file")
   | Building ->
@@ -924,14 +954,14 @@ let execute ~reader
         (prove_source ~files:reads ~max_bytes ~includes budget search)
         files
       |> finish
-  | Run (file, argument) ->
+  | Run (file, argument, vector) ->
       let produce checked ~entry =
         match argument with
         | None -> Jit.run checked ~entry
         | Some input ->
             Result.map
               (fun plan -> Jit.interpret plan input)
-              (Jit.specialize checked ~entry ~argument:(Some input))
+              (Jit.specialize ?vector checked ~entry ~argument:(Some input))
       in
       process_native ~produce
         ~publish:(fun value -> publish_stdout (native_value_text value))

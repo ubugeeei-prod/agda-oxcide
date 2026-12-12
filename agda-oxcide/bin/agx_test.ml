@@ -78,6 +78,29 @@ let () =
       equal_string ~expected:"false\n" (run source "true" 0).stdout;
       equal_string ~expected:""
         (run (body ^ "main true = 42\n") "false" 1).stdout);
+  it "should run a checked successor-indexed vector projection" (fun () ->
+      let input =
+        {|module test where
+open import Agda.Builtin.Bool
+open import Agda.Builtin.Nat
+data Vec (A : Set) : Nat → Set where
+  nil : Vec A zero
+  cons : {n : Nat} → A → Vec A n → Vec A (suc n)
+main : {n : Nat} → Bool → Vec Nat (suc n) → Nat
+main false _ = zero
+main true (cons x _) = x
+|}
+      in
+      let run b xs code =
+        run_with_exit ~input code [ "run"; "--arg"; b; "--vector"; xs; "-" ]
+      in
+      equal_string ~expected:"7\n" (run "true" "7,8,9" 0).stdout;
+      equal_string ~expected:"0\n" (run "false" "4" 0).stdout;
+      List.iter
+        (fun xs -> containing (run "false" xs 2).stderr "--vector expects")
+        [ ""; "1,"; "1,-2"; "0x8" ];
+      containing (run_with_exit ~input 2 [ "run"; "--vector"; "1"; "-" ]).stderr
+        "--vector requires --arg");
   it "should print help and version and check fixtures without PATH" (fun () ->
       containing (run_with_exit 0 [ "--help" ]).stdout "Usage: agx";
       containing (run_with_exit 0 [ "--version" ]).stdout "agx (development)";

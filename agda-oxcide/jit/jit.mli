@@ -10,13 +10,20 @@ type residual =
   | Constant of value
   | Select of { if_false : value; if_true : value }
 
+type vector
+
+val nonempty_vector : int iarray -> vector option
+(** Admit an immutable, nonempty sequence of nonnegative machine integers. *)
+
 val specialize :
+  ?vector:vector ->
   Check.t ->
   entry:int ->
   argument:bool option ->
   (residual, Scalar.error) result
 (** Reduce a unary Boolean function at a known or symbolic index. The result may
-    belong to a checked Boolean-indexed family of Nat and Bool. *)
+    belong to a checked Boolean-indexed family of Nat and Bool. With a vector,
+    specialize an admitted projection at its nonempty input. *)
 
 val interpret : residual -> bool -> value
 
@@ -25,7 +32,8 @@ type compiled
 
 val session : Check.t -> session
 
-val prepare : session -> entry:int -> (compiled, Scalar.error) result
+val prepare :
+  ?vector:vector -> session -> entry:int -> (compiled, Scalar.error) result
 (** Cache up to sixteen entries per checked revision. Eviction preserves
     previously returned handles. *)
 
