@@ -716,3 +716,10 @@ change, from rejected to accepted.
 [Paired runtime measurements](history/2026_12_12_scalar_jit/README.md)
 compare whole-process runs with the previous Cranelift JIT for arithmetic,
 a Boolean selector, and an exact-budget alias chain.
+
+## Semantic JIT and type-family evaluation
+
+[Specialization and reuse measurements](history/2026_12_12_semantic_jit/README.md)
+compare closed scalar execution, fresh CLI invocations, residual interpretation,
+native handles and successor-indexed vector projection. The same trial compares
+reference, cached and native Boolean-family reduction in the full checker.

@@ -1,0 +1,112 @@
+diff --git a/timing/dune b/timing/dune
+new file mode 100644
+--- /dev/null
++++ b/timing/dune
+@@ -0,0 +1,6 @@
++(executable
++ (name closed_trial)
++ (modules closed_trial)
++ (modes native)
++ (libraries agx-semantics.check agx-text-source agx-jit agx-bench)
++ (ocamlopt_flags (:standard -g -O3 -zero-alloc-check all)))
+diff --git a/timing/closed_trial.ml b/timing/closed_trial.ml
+new file mode 100644
+--- /dev/null
++++ b/timing/closed_trial.ml
+@@ -0,0 +1,96 @@
++(* The compared runs share source, encoded outputs and step budgets. *)
++let jit_trial workload iterations =
++  let header =
++    "module trial where\n\
++     open import Agda.Builtin.Bool\n\
++     open import Agda.Builtin.Nat\n"
++  in
++  let family =
++    "F : Bool → Set\n\
++     F false = Nat\n\
++     F true = Bool\n\
++     main : (b : Bool) → F b\n\
++     main false = 42\n\
++     main true = false\n"
++  in
++  let uses =
++    String.concat ""
++      (List.init 512 (fun i ->
++           Printf.sprintf "v%d : F %s\nv%d = %s\n" i
++             (if i mod 2 = 0 then "false" else "true")
++             i
++             (if i mod 2 = 0 then "42" else "true")))
++  in
++  let source body = Source.of_string (header ^ body) in
++  let check source =
++    match Check.run ~path:"trial.agda" source with
++    | Ok c -> c
++    | Error d -> failwith d.message
++  in
++  let entry checked = Check.Hir.global_count checked - 1 in
++  let measured_hits = ref (0, 0) in
++  let latest = ref None in
++  let operation =
++    match workload with
++    | "multiply" | "selector" | "chain" ->
++        let body, expected =
++          match workload with
++          | "multiply" -> ("main : Nat\nmain = 6 * 7\n", Jit.Nat 42)
++          | "selector" ->
++              ( "f : Bool → Bool → Bool\n\
++                 f false x = x\n\
++                 f true x = false\n\
++                 main : Bool\n\
++                 main = f false true\n",
++                Jit.Bool true )
++          | _ ->
++              ( "a0 : Nat\na0 = 1\n"
++                ^ String.concat ""
++                    (List.init 254 (fun i ->
++                         Printf.sprintf "a%d : Nat\na%d = a%d\n" (i + 1) (i + 1)
++                           i))
++                ^ "main : Nat\nmain = a254\n",
++                Jit.Nat 1 )
++        in
++        let checked = check (source body) in
++        let entry = entry checked in
++        fun _ ->
++          if Jit.run (Sys.opaque_identity checked) ~entry <> Ok expected then
++            failwith "closed result"
++    | "reference" ->
++        let original = source (family ^ uses) in
++        let edited = source (family ^ uses ^ "edit : F true\nedit = false\n") in
++        let expected s =
++          let c = check s in
++          (Check.declarations c, Check.remaining_steps c)
++        in
++        let original_counts = expected original
++        and edited_counts = expected edited in
++        fun i ->
++          let s, counts =
++            if i land 1 = 0 then (original, original_counts)
++            else (edited, edited_counts)
++          in
++          let c = check s in
++          latest := Some c;
++          if counts <> (Check.declarations c, Check.remaining_steps c) then
++            failwith "checking result";
++          measured_hits := (0, 0)
++    | _ -> raise (Arg.Bad "unknown JIT trial")
++  in
++  operation 0;
++  Gc.full_major ();
++  let measured =
++    Bench.measure ~iterations (fun count ->
++        for i = 1 to count do
++          operation i
++        done)
++  in
++  Gc.full_major ();
++  let live_words = (Gc.stat ()).live_words in
++  ignore (Sys.opaque_identity (operation, latest));
++  let hits, native = !measured_hits in
++  Printf.printf "%s,%d,%Ld,%.0f,%d,%d,%d\n" workload iterations measured.wall_ns
++    measured.allocated_bytes live_words hits native
++
++let () = jit_trial Sys.argv.(1) (int_of_string Sys.argv.(2))
