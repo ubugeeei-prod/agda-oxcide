@@ -522,6 +522,12 @@ and face_clause (clause : Parse.lam_clause) =
   in
   clause.patterns <> [] && List.for_all face clause.patterns
 
+and unannotated_lambda (expr : Parse.expr) =
+  match expr.form with
+  | Parse.Lambda ({ type_ = None; _ } :: _, _) -> true
+  | Parse.Paren inner -> unannotated_lambda inner
+  | _ -> false
+
 (* A system [λ { (i = i0) → u ; (j = i1) → v }] checked against
    [.(o : IsOne φ) → A], the value of [Partial φ A] and [PartialP φ A].
    Each clause [ψ ↦ t] is a conjunction [ψ] of literals on interval
@@ -1952,7 +1958,8 @@ and check_application_head e ctx tree token head arguments expected =
         match (term, arguments, expected) with
         | ( Def id,
             [
-              { arg_visibility = Explicit; _ }; { arg_visibility = Explicit; _ };
+              { arg_visibility = Explicit; arg_tree = side; _ };
+              { arg_visibility = Explicit; _ };
             ],
             VDef
               ( glue,
@@ -1966,12 +1973,16 @@ and check_application_head e ctx tree token head arguments expected =
                 ] ) )
           when Options.cubical e.options <> `None
                && builtin e "prim^glue" = Some id
+               && (match side with
+                  | Mixfix.Leaf expr -> not (unannotated_lambda expr)
+                  | _ -> true)
                &&
                match (Core.global e.core glue).definition with
                | Primitive (Kan (Glue_type _, _)) -> true
                | _ -> false ->
-            (* Infer the hidden arguments from the expected Glue type
-               before checking the side at its restricted context. *)
+            (* A system or a typed side can determine its extent. A plain
+               lambda may leave the face unsolved and needs ordinary
+               inference, even with a known result type. *)
             List.fold_left
               (fun (term, type_) value ->
                 (App (term, quote e ctx value), instantiate_pi e type_ value))

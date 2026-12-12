@@ -181,3 +181,9 @@ rejected 1,049 and left none incomplete. Only Foundations.Path
 changed outcome, from rejection to acceptance. No internal errors
 were reported. 744 files reached the unsupported truncation match
 in Relation.Nullary.Properties.
+
+## Omitted Glue face
+
+The same 2,099-definition control took a median 393.07 ms with
+square eta and 390.26 ms with the omitted-face correction.
+[Raw milliseconds](side_ms.csv)
