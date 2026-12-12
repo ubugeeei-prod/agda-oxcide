@@ -1,8 +1,12 @@
 # agda-oxcide (agx)
 
+![agda-oxcide, an Agda toolchain in OxCaml, with an engraving of Euclid](.x/assets/readme_hero.jpg)
+
 An Agda toolchain in OxCaml: checking, formatting, linting, a language server,
 and native compilation, built on one lossless syntax tree and shared in-memory
 state. Agda specifications of the implementation sit beside the code.
+
+[Open the Playground](https://ubugeeei-prod.github.io/agda-oxcide/playground/)
 
 The goal is checking that feels immediate without weakening Agda's guarantees.
 Compatibility with real Agda packages comes first. Optimization is measured.
