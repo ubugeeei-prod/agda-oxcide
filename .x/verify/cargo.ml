@@ -46,7 +46,6 @@ let direct_crates =
   [
     "cranelift-codegen";
     "cranelift-frontend";
-    "cranelift-jit";
     "cranelift-module";
     "cranelift-native";
     "cranelift-object";
@@ -59,7 +58,7 @@ let check_direct root =
   let names = List.map (fun entry -> text entry "name") dependencies in
   if List.sort String.compare names <> List.sort String.compare direct_crates
   then
-    refuse "only the six reviewed Cranelift crates may be direct dependencies";
+    refuse "only the five reviewed Cranelift crates may be direct dependencies";
   List.iter
     (fun dependency ->
       if
@@ -93,7 +92,6 @@ let shared_license =
     ("cranelift-isle", "0.134.0");
     ("cranelift-srcgen", "0.134.4");
     ("wasmtime-internal-core", "47.0.0");
-    ("wasmtime-internal-jit-icache-coherence", "47.0.0");
   ]
 
 let check_package ~read ~files ~notices ~shared package =

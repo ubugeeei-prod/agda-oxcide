@@ -29,10 +29,10 @@ and linking exception from Jane Street-only files under MIT. Inspect the actual
 runtime components included in a standalone executable and preserve their notices.
 Using the compiler during development is different from redistributing it.
 
-The native adapter pins six direct Cranelift crates to 0.134.0. The
-[lockfile](../../agda-oxcide/native/cranelift/Cargo.lock) records the complete
-resolved graph and registry checksums; [retained notices](../../agda-oxcide/native/cranelift/notices.md)
-cover all 65 locked third-party crates, including build-only and target-specific
+The native adapter pins five direct Cranelift crates to 0.134.0. The
+[lockfile](../../agda-oxcide/aot/cranelift/Cargo.lock) records the complete
+resolved graph and registry checksums; [retained notices](../../agda-oxcide/aot/cranelift/notices.md)
+cover all 47 locked third-party crates, including build-only and target-specific
 dependencies. Cranelift/Wasmtime use Apache-2.0 WITH LLVM-exception. The remaining
 graph selects MIT where offered, Zlib for foldhash, and also retains Unicode-3.0
 for unicode-ident. Some published Wasmtime crates omit a license file; their

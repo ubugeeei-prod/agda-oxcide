@@ -1,0 +1,39 @@
+@@ portable
+
+type kind = Bool_result | Nat_result
+
+type error =
+  | Unsupported_entry of string
+  | Limit of string
+  | Backend_error of string
+
+val kind : Check.t -> entry:int -> (kind, error) result
+val visit_limit : error
+val out_of_range : error
+
+type refusal = Unsupported of string | Resource_limit
+
+exception Refused of refusal
+
+val definition : Check.t -> int -> Core.term * Core.definition @ shared
+val earlier : owner:int -> int -> unit
+val unsupported : string -> 'a
+
+type arithmetic = Plus | Minus | Times
+
+module type Code = sig @@ portable
+  type t
+  type value
+
+  val literal : t -> int -> value
+  val binary : t -> arithmetic -> magnitude:int -> value -> value -> value
+  val branch : t -> value -> yes:(unit -> value) -> no:(unit -> value) -> value
+end
+
+(** Interpret the checked, closed scalar subset. Both branches must be visited
+    exactly once, yes before no, to preserve admission and work accounting.
+    [magnitude] is the exact, representable result of a natural operation. *)
+module Make (Code : Code) : sig @@ portable
+  val boolean : Code.t -> Check.t -> entry:int -> Code.value
+  val natural : Code.t -> Check.t -> entry:int -> Code.value
+end

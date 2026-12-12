@@ -51,9 +51,9 @@ goal budgets are shared across files; `--max-search` controls search work. This
 is not yet general application, equality, or metavariable proof search.
 
 `agx run FILE` checks one file or `-` and executes the top-level `main` in
-the [supported Bool and Nat subset](../native/README.md). It prints `true`,
+the [supported Bool and Nat subset](../jit/README.md). It prints `true`,
 `false`, or a decimal natural followed by a newline. Every successful value
-returns status 0. The command uses the same checked entry and lowering as
+returns status 0. The command uses the same checked entry and scalar admission as
 `agx dump clif`, with the usual source and typing budgets.
 
 `agx build object FILE` writes the verified host object for the same entry
@@ -77,7 +77,7 @@ requires a successful check.
 
 `agx dump clif FILE` checks the entire source and lowers its top-level `main`.
 It handles the closed Boolean and bounded Nat subsets described in the
-[native backend](../native/README.md). Unsupported entry points produce a
+[native backend](../aot/README.md). Unsupported entry points produce a
 native diagnostic and status 1. The command writes official CLIF for the host
 calling convention after Cranelift verifies the lowered function.
 

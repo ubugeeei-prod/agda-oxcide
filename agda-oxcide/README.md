@@ -9,7 +9,8 @@ refused, and still open is tracked in the [roadmap](roadmap.md).
 | [`bin/`](bin/README.md) | The `agx` CLI and all production process I/O |
 | [`syntax/`](syntax/README.md) | [Lexing](syntax/lex/README.md), [layout-aware parsing](syntax/parse/README.md), and [lossless dumps](syntax/dump/README.md) |
 | [`semantics/`](semantics/README.md) | [Scope](semantics/scope/README.md), [elaboration](semantics/elab/README.md), [core terms and conversion](semantics/core/README.md), [source checking](semantics/check/README.md), [builtin modules](semantics/library/README.md), and [checked HIR dumps](semantics/dump/README.md) |
-| [`native/`](native/README.md) | Lowering checked HIR to Cranelift and the Rust bridge |
+| [`aot/`](aot/README.md) | Cranelift object and CLIF emission |
+| [`jit/`](jit/README.md) | Runtime specialization and execution of checked scalar entries |
 | [`fmt/`](fmt/README.md), [`lint/`](lint/README.md) | Formatting and linting over the lossless tokens |
 | [`prove/`](prove/README.md) | Bounded proof search for goals |
 | [`workspace/`](workspace/README.md), [`lsp/`](lsp/README.md) | Versioned editor documents and the language server |
@@ -57,7 +58,7 @@ uses shared closures and environments; conversion checks reduce only as needed.
 Metavariable solutions, transparency, reduction policy, and universe constraints
 are dependencies of checking queries, not hidden mutable global state.
 
-The compilation path is:
+The ahead-of-time compilation path is:
 
 ```
 source snapshot -> lossless green tree / red views -> checked HIR

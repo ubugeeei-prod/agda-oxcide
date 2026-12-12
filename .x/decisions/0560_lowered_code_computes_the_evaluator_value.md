@@ -8,7 +8,7 @@ evaluator's value, and adds an enumerated differential test.
 
 ## What is proved
 
-[`lower.agda`](../../agda-oxcide/native/lower.agda) models the emitted code
+[`lower.agda`](../../agda-oxcide/aot/lower.agda) models the emitted code
 (`Code`): I64 constants, additions, subtractions, and multiplications
 naming earlier values by definition order, `out` for a return or the jump
 carrying a branch's result, and `diamond` for a conditional branch to two

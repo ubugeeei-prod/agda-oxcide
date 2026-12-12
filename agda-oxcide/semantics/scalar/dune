@@ -1,0 +1,16 @@
+(library
+ (name scalar)
+ (public_name agx-semantics.scalar)
+ (modules scalar)
+ (libraries agx-semantics.check agx-semantics.core)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name scalar_test)
+ (modules scalar_test)
+ (libraries agx-semantics.scalar agx-test agx-text-source))
+
+(install
+ (section lib)
+ (files scalar.agda))

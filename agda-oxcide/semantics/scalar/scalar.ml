@@ -1,0 +1,302 @@
+type refusal = Unsupported of string | Resource_limit
+
+exception Refused of refusal
+
+let unsupported message = raise_notrace (Refused (Unsupported message))
+
+let definition checked id =
+  if id < Check.Hir.first_definition || id >= Check.Hir.global_count checked
+  then unsupported "global outside the checked HIR";
+  Check.Hir.definition checked id
+
+let earlier ~owner id =
+  if id >= owner then unsupported "reference must precede its caller"
+
+type kind = Bool_result | Nat_result
+
+type error =
+  | Unsupported_entry of string
+  | Limit of string
+  | Backend_error of string
+
+let kind checked ~entry =
+  let first = Check.Hir.first_definition in
+  let stop = Check.Hir.global_count checked in
+  if entry < first || entry >= stop then
+    Error (Unsupported_entry "entry is outside the checked HIR")
+  else
+    match Check.Hir.definition checked entry with
+    | Core.Def datatype, Core.Function _
+      when datatype >= first && datatype < stop -> (
+        match Check.Hir.global_name checked datatype with
+        | "Agda.Builtin.Bool.Bool" -> Ok Bool_result
+        | "Agda.Builtin.Nat.Nat" -> Ok Nat_result
+        | _ -> Error (Unsupported_entry "entry must return builtin Bool or Nat")
+        )
+    | _ ->
+        Error
+          (Unsupported_entry
+             "entry must be a zero-argument Bool or Nat definition")
+
+let visit_limit = Limit "native lowering visit budget exhausted"
+
+let out_of_range =
+  Unsupported_entry "natural intermediate exceeds the native representation"
+
+type arithmetic = Plus | Minus | Times
+
+module type Code = sig @@ portable
+  type t
+  type value
+
+  val literal : t -> int -> value
+  val binary : t -> arithmetic -> magnitude:int -> value -> value -> value
+  val branch : t -> value -> yes:(unit -> value) -> no:(unit -> value) -> value
+end
+
+type natural = { datatype : int; zero : int; suc : int }
+type boolean = { datatype : int; false_ : int; true_ : int }
+
+let boolean checked datatype =
+  let constructor id ordinal name =
+    match definition checked id with
+    | Core.Def result, Core.Constructor info ->
+        result = datatype && info.datatype = datatype && info.ordinal = ordinal
+        && info.parameters = 0 && info.fields = 0
+        && String.equal (Check.Hir.global_name checked id) name
+    | _ -> false
+  in
+  match definition checked datatype with
+  | _, Core.Datatype info
+    when info.defined && (not info.record) && info.parameters = 0
+         && info.indices = 0
+         && String.equal
+              (Check.Hir.global_name checked datatype)
+              "Agda.Builtin.Bool.Bool" -> (
+      match info.constructors with
+      | [| false_; true_ |]
+        when constructor false_ 0 "Agda.Builtin.Bool.false"
+             && constructor true_ 1 "Agda.Builtin.Bool.true" ->
+          { datatype; false_; true_ }
+      | _ -> unsupported "Boolean constructor representation")
+  | _ -> unsupported "entry must return the checked builtin Boolean type"
+
+let rec selector_type datatype arity = function
+  | Core.Pi (binder, Core.Def domain, codomain)
+    when arity > 0 && domain = datatype
+         && binder.visibility = Core.Explicit
+         && not binder.irrelevant ->
+      selector_type datatype (arity - 1) codomain
+  | Core.Def result -> arity = 0 && result = datatype
+  | _ -> false
+
+let explicit (binder : Core.binder) =
+  binder.visibility = Core.Explicit && not binder.irrelevant
+
+let natural checked datatype =
+  let constructor id ordinal fields name =
+    match definition checked id with
+    | type_, Core.Constructor info -> (
+        info.datatype = datatype && info.ordinal = ordinal
+        && info.parameters = 0 && info.fields = fields
+        && String.equal (Check.Hir.global_name checked id) name
+        &&
+        match type_ with
+        | Core.Def result -> fields = 0 && result = datatype
+        | Core.Pi (binder, Core.Def domain, Core.Def result) ->
+            fields = 1 && domain = datatype && result = datatype
+            && explicit binder
+        | _ -> false)
+    | _ -> false
+  in
+  match definition checked datatype with
+  | _, Core.Datatype info
+    when info.defined && (not info.record) && info.parameters = 0
+         && info.indices = 0
+         && String.equal
+              (Check.Hir.global_name checked datatype)
+              "Agda.Builtin.Nat.Nat" -> (
+      match info.constructors with
+      | [| zero; suc |]
+        when constructor zero 0 0 "Agda.Builtin.Nat.zero"
+             && constructor suc 1 1 "Agda.Builtin.Nat.suc" ->
+          { datatype; zero; suc }
+      | _ -> unsupported "natural constructor representation")
+  | _ -> unsupported "entry must return the checked builtin natural type"
+
+let arithmetic checked datatype id =
+  match definition checked id with
+  | ( Core.Pi
+        ( left,
+          Core.Def domain,
+          Core.Pi (right, Core.Def argument, Core.Def result) ),
+      Core.Function { tree = Some _; constant = None; builtin = Some builtin } )
+    when domain = datatype && argument = datatype && result = datatype
+         && explicit left && explicit right -> (
+      match builtin with
+      | Core.Nat_plus -> Plus
+      | Core.Nat_minus -> Minus
+      | Core.Nat_times -> Times
+      | _ -> unsupported "unsupported natural builtin")
+  | _ -> unsupported "expected a checked natural arithmetic builtin"
+
+module Make (Code : Code) = struct
+  type 'a traversal = {
+    checked : Check.t;
+    layout : 'a;
+    code : Code.t;
+    mutable remaining : int;
+  }
+
+  let spend state =
+    if state.remaining = 0 then raise_notrace (Refused Resource_limit);
+    state.remaining <- state.remaining - 1
+
+  type inputs = #{
+    arity : int;
+    first : Code.value or_null;
+    second : Code.value or_null;
+  }
+
+  let closed () = #{ arity = 0; first = Null; second = Null }
+
+  let argument inputs slot =
+    match if slot = 0 then inputs.#first else inputs.#second with
+    | This value -> value
+    | Null -> unsupported "Boolean operand is missing"
+
+  (* Terms address bindings from the newest. Case-tree split slots are in
+   introduction order, as are the two operands in [inputs]. *)
+  let rec emit state owner inputs term =
+    spend state;
+    match term with
+    | Core.Var index when index >= 0 && index < inputs.#arity ->
+        argument inputs (inputs.#arity - 1 - index)
+    | Core.Con constructor ->
+        if constructor = state.layout.false_ then Code.literal state.code 0
+        else if constructor = state.layout.true_ then Code.literal state.code 1
+        else unsupported "constructor outside the checked Boolean type"
+    | Core.Def id when inputs.#arity = 0 -> (
+        earlier ~owner id;
+        match definition state.checked id with
+        | ( Core.Def datatype,
+            Core.Function
+              { tree = Some (Core.Body term); constant = None; builtin = None }
+          )
+          when datatype = state.layout.datatype ->
+            emit state id (closed ()) term
+        | _ -> unsupported "expected a closed Boolean definition")
+    | Core.App (Core.Def id, operand) ->
+        earlier ~owner id;
+        let first = emit state owner inputs operand in
+        selector state id #{ arity = 1; first = This first; second = Null }
+    | Core.App (Core.App (Core.Def id, left), right) ->
+        earlier ~owner id;
+        spend state;
+        let first = emit state owner inputs left in
+        let second = emit state owner inputs right in
+        selector state id
+          #{ arity = 2; first = This first; second = This second }
+    | _ -> unsupported "unsupported Boolean expression"
+
+  and selector state id inputs =
+    match definition state.checked id with
+    | ( signature,
+        Core.Function { tree = Some tree; constant = None; builtin = None } )
+      when selector_type state.layout.datatype inputs.#arity signature ->
+        emit_tree state id inputs 0 true tree
+    | _ -> unsupported "expected a saturated explicit Boolean selector"
+
+  and emit_tree state owner inputs bound first_split = function
+    | Core.Bind tree when bound < inputs.#arity ->
+        emit_tree state owner inputs (bound + 1) first_split tree
+    | Core.Body term when bound = inputs.#arity -> emit state owner inputs term
+    | Core.Split
+        {
+          slot;
+          data;
+          branches = [: Some (0, no); Some (0, yes) :];
+          index_refinements = None;
+        }
+      when slot >= 0 && slot < bound && data = state.layout.datatype ->
+        (* The application pays for its first split. Every additional split on
+         either branch spends another visit. *)
+        if not first_split then spend state;
+        let input = argument inputs slot in
+        Code.branch state.code input
+          ~yes:(fun () -> emit_tree state owner inputs bound false yes)
+          ~no:(fun () -> emit_tree state owner inputs bound false no)
+    | _ ->
+        unsupported "Boolean selector requires an exhaustive Boolean case tree"
+
+  let boolean code checked ~entry =
+    match definition checked entry with
+    | ( Core.Def datatype,
+        Core.Function
+          { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
+        let layout = boolean checked datatype in
+        emit { checked; layout; code; remaining = 256 } entry (closed ()) term
+    | _ -> unsupported "entry must be a represented zero-argument definition"
+
+  type natural_value = #{ code : Code.value; magnitude : int }
+
+  let literal block magnitude =
+    #{ code = Code.literal block magnitude; magnitude }
+
+  let unsupported_value reason =
+    (* The pinned raise primitive returns a value layout. Raise before forming
+     the unboxed product. *)
+    let code = unsupported reason in
+    #{ code; magnitude = 0 }
+
+  let emit_binary block operation left right =
+    if operation = Minus && left.#magnitude < right.#magnitude then
+      literal block 0
+    else
+      let magnitude =
+        match operation with
+        | Plus -> Core.checked_add left.#magnitude right.#magnitude
+        | Times -> Core.checked_mul left.#magnitude right.#magnitude
+        | Minus -> left.#magnitude - right.#magnitude
+      in
+      #{
+         code = Code.binary block operation ~magnitude left.#code right.#code;
+         magnitude;
+       }
+
+  let rec emit_nat state owner term =
+    spend state;
+    match term with
+    | Core.Lit (Core.Nat number) when number >= 0 -> literal state.code number
+    | Core.Con id when id = state.layout.zero -> literal state.code 0
+    | Core.App (Core.Con id, operand) when id = state.layout.suc ->
+        let value = emit_nat state owner operand in
+        emit_binary state.code Plus value (literal state.code 1)
+    | Core.Def id -> (
+        earlier ~owner id;
+        match definition state.checked id with
+        | ( Core.Def datatype,
+            Core.Function
+              { tree = Some (Core.Body term); constant = None; builtin = None }
+          )
+          when datatype = state.layout.datatype ->
+            emit_nat state id term
+        | _ -> unsupported_value "expected a closed natural definition")
+    | Core.App (Core.App (Core.Def id, left), right) ->
+        earlier ~owner id;
+        spend state;
+        let operation = arithmetic state.checked state.layout.datatype id in
+        let left = emit_nat state owner left in
+        let right = emit_nat state owner right in
+        emit_binary state.code operation left right
+    | _ -> unsupported_value "unsupported natural expression"
+
+  let natural code checked ~entry =
+    match definition checked entry with
+    | ( Core.Def datatype,
+        Core.Function
+          { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
+        let layout = natural checked datatype in
+        (emit_nat { checked; layout; code; remaining = 256 } entry term).#code
+    | _ -> unsupported "entry must be a represented zero-argument definition"
+end

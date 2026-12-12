@@ -35,10 +35,10 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Native compilation
 
-- [x] Programmatic Cranelift construction shared by JIT and host object output,
+- [x] Independent scalar JIT and programmatic Cranelift object output,
   with verification enabled in release builds. Colocated tests execute native
   calls and branches, link an object independently, and check resource and
-  ownership failures. See [the native adapter](native/README.md).
+  ownership failures. See [the native adapter](aot/README.md).
 - [x] Exact direct Cranelift pins, a locked transitive dependency graph, retained
   license grants, and automated comparisons with source notices.
 - [x] Lower bounded, closed Boolean definitions and single-split selectors from

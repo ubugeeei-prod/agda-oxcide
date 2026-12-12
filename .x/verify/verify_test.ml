@@ -611,8 +611,8 @@ let () =
                     (fun path -> Unix.mkdir path 0o700)
                     [
                       "agda-oxcide";
-                      "agda-oxcide/native";
-                      "agda-oxcide/native/cranelift";
+                      "agda-oxcide/aot";
+                      "agda-oxcide/aot/cranelift";
                       "lib";
                       ".x";
                       ".x/fixtures";
@@ -621,8 +621,8 @@ let () =
                   let write path =
                     Out_channel.with_open_bin path (fun _ -> ())
                   in
-                  write "agda-oxcide/native/cranelift/Cargo.toml";
-                  write "agda-oxcide/native/cranelift/Cargo.lock";
+                  write "agda-oxcide/aot/cranelift/Cargo.toml";
+                  write "agda-oxcide/aot/cranelift/Cargo.lock";
                   ignore (run_with_exit 0 [ "naming" ]);
                   write "lib/Cargo.toml";
                   ignore (run_with_exit 1 [ "naming" ]))));
@@ -664,11 +664,11 @@ let () =
                     (fun path -> Unix.mkdir path 0o700)
                     [
                       "agda-oxcide";
-                      "agda-oxcide/native";
-                      "agda-oxcide/native/cranelift";
+                      "agda-oxcide/aot";
+                      "agda-oxcide/aot/cranelift";
                     ];
                   Out_channel.with_open_bin
-                    "agda-oxcide/native/cranelift/notices.md" (fun _ -> ());
+                    "agda-oxcide/aot/cranelift/notices.md" (fun _ -> ());
                   let result =
                     run_with_exit
                       ~environment:(environment directory "cargo_progress")

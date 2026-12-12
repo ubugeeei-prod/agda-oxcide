@@ -471,15 +471,15 @@ let with_native_entry ~path ~display ~check source use =
   in
   use checked ~entry
   |> Result.map_error (function
-       | Lower.Limit reason -> resource_failure display reason
-       | Lower.Unsupported reason ->
+       | Scalar.Limit reason -> resource_failure display reason
+       | Scalar.Unsupported_entry reason ->
            Native_rejection (display, "cannot lower main: " ^ reason)
-       | Lower.Backend_error reason -> Internal reason)
+       | Scalar.Backend_error reason -> Internal reason)
 
 let native_value_text = function
-  | Lower.Bool true -> "true\n"
-  | Lower.Bool false -> "false\n"
-  | Lower.Nat value -> string_of_int value ^ "\n"
+  | Jit.Bool true -> "true\n"
+  | Jit.Bool false -> "false\n"
+  | Jit.Nat value -> string_of_int value ^ "\n"
 
 (* A rejected parse still dumps its tokens, unless parsing ran out of
    resources. *)
@@ -831,14 +831,16 @@ let execute ~reader
     | Error failure ->
         write_failure (format_failure ~mode:diagnostic_mode ~color failure)
   in
+  let aot produce checked ~entry =
+    let* program = Lower.lower checked ~entry in
+    produce program
+  in
   let process_native ~produce ~publish file =
     process
       (fun ~path ~display source ->
         let* output =
           with_native_entry ~path ~display ~check:(check ~path ~display) source
-            (fun checked ~entry ->
-              let* program = Lower.lower checked ~entry in
-              produce program)
+            produce
         in
         publish output)
       file
@@ -887,16 +889,16 @@ let execute ~reader
         files
       |> finish
   | Run file ->
-      process_native ~produce:Lower.run
+      process_native ~produce:Jit.run
         ~publish:(fun value -> publish_stdout (native_value_text value))
         file
   | Build_object file ->
       process_native
-        ~produce:(Lower.object_code ~max_bytes:object_byte_limit)
+        ~produce:(aot (Lower.object_code ~max_bytes:object_byte_limit))
         ~publish:publish_stdout file
   | Build { file; output } ->
       process_native
-        ~produce:(Lower.object_file ~max_bytes:object_byte_limit)
+        ~produce:(aot (Lower.object_file ~max_bytes:object_byte_limit))
         ~publish:(fun object_file ->
           Cli_io.link ~output object_file
           |> Result.map_error (fun message ->

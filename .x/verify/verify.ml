@@ -506,13 +506,13 @@ let check_licenses () =
         "cargo";
         "metadata";
         "--manifest-path";
-        "agda-oxcide/native/cranelift/Cargo.toml";
+        "agda-oxcide/aot/cranelift/Cargo.toml";
         "--locked";
         "--format-version";
         "1";
       ]
   in
-  let notices = read_file "agda-oxcide/native/cranelift/notices.md" in
+  let notices = read_file "agda-oxcide/aot/cranelift/notices.md" in
   match
     Cargo.check ~read:read_file
       ~files:(fun directory -> Sys.readdir directory |> Array.to_list)
@@ -533,7 +533,7 @@ let check_toolchain progress =
              "cargo";
              "fmt";
              "--manifest-path";
-             "agda-oxcide/native/cranelift/Cargo.toml";
+             "agda-oxcide/aot/cranelift/Cargo.toml";
              "--check";
            ]);
       Printf.sprintf "OxCaml %s · %d locked packages" compiler packages)
@@ -1518,7 +1518,7 @@ let check_naming () =
              (not (List.mem name [ "README.md"; "dune"; "dune-project" ]))
              && (not (suffix ".agdai" name))
              && (not
-                   (directory = "agda-oxcide/native/cranelift"
+                   (directory = "agda-oxcide/aot/cranelift"
                    && List.mem name [ "Cargo.toml"; "Cargo.lock" ]))
              && not (valid name)
            then fail ("unaligned filename: " ^ path)))
@@ -1889,8 +1889,10 @@ let check_io_boundary path =
               if
                 not
                   (List.mem name compiler_primitives
-                  || path = "agda-oxcide/native/cranelift.ml"
-                     && name = "agx_cranelift_compile")
+                  || path = "agda-oxcide/aot/cranelift.ml"
+                     && name = "agx_cranelift_compile"
+                  || path = "agda-oxcide/jit/jit.ml"
+                     && name = "agx_jit_execute_constant")
               then reject description.pval_loc ("external " ^ name))
             description.pval_prim;
           default.value_description iterator description);
