@@ -40,29 +40,36 @@ WebAssembly.
 
 ## Measured progress
 
-The [two-library rerun](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
-through `4031c7c8` accepted 1,079 of 1,187 standard library modules and
-105 of 1,091 Cubical modules. Both runs finished without incomplete checks.
-The last five-corpus run below provides a common baseline.
+### Language coverage
 
-| Compatibility corpus | Modules accepted |
-| --- | ---: |
-| Agda standard library | 1,074 / 1,187 |
-| Cubical | 1 / 1,091 |
-| agda-categories | 440 / 502 |
-| agda2hs libraries | 14 / 103 |
-| Agda primitive modules | 8 / 36 |
-| Total | 1,537 / 2,919 |
+<!-- feature-matrix:start -->
+The [feature suite](.x/fixtures/owned/features/README.md) agrees with Agda 2.8.0
+on **969 / 1067 cases (90.82%)** across 50 chapters.
+agx accepts 546 of 606 positive cases and rejects 423 of 461 negative cases.
+There are 95 unsupported cases, 1 exhausted, 2 other mismatches,
+0 known wrong acceptances and 0 unrecorded cases.
+<!-- feature-matrix:end -->
 
-These counts come from the pinned fixture collection at `fd308c15`.
-It recorded 118 incomplete checks due to limits in agda-categories and
-agda2hs.
-[Run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
-· [macOS rerun](.x/bench/history/2026_12_12_fixture_compatibility_31198f38/README.md)
-· [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
+### Pinned package coverage
+
+| Compatibility corpus | Modules accepted | Incomplete | Measured revision |
+| --- | ---: | ---: | --- |
+| Agda standard library | 1,084 / 1,187 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/standard_library/standard_library.json) |
+| Cubical | 105 / 1,091 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/cubical/cubical.json) |
+| agda-categories | 440 / 502 | 44 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda_categories.json) |
+| agda2hs libraries | 14 / 103 | 74 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda2hs.json) |
+| Agda primitive modules | 8 / 36 | 0 | [`fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/agda.json) |
+
+[Two-library rerun](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
+· [Earlier five-corpus run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
+· [Remaining failures](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
+
+### Native test coverage
 
 The native test run at `9eb63e93` reached 96.48% of lines and 91.19% of
 branch outcomes across 109 implementations. [Run](.x/bench/history/2026_12_12_branch_coverage_9eb63e93/README.md)
+
+### Performance
 
 Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 
