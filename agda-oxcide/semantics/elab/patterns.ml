@@ -323,10 +323,23 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         after
   | Mixfix.Apply (head, arguments) ->
       applied e ctx (lhs_of_tree e ctx head) arguments
-  | Mixfix.Operator (name, origin, arguments) ->
+  | Mixfix.Operator (name, origin, arguments) -> (
       if qualified_operator origin then
         fail e origin.first "a clause cannot define a qualified name";
-      Lhs_name (name, origin.first, arguments)
+      (* The first operand of a projection operator is the record,
+         including any patterns on the function that returns it. *)
+      let fields =
+        match Scope.find e.scope name with
+        | Some { entity; _ } when lookup ctx name < 0 ->
+            fields_of_entity e (Some entity)
+        | _ -> []
+      in
+      match (fields, arguments) with
+      | _ :: _, record :: after ->
+          applied e ctx
+            (Lhs_field (lhs_of_tree e ctx record, fields, origin.first, []))
+            after
+      | _ -> Lhs_name (name, origin.first, arguments))
   | Mixfix.Section (_, _, origin, _)
   | Mixfix.Section_ends (_, origin, _, _)
   | Mixfix.Section_holes (_, origin, _, _)

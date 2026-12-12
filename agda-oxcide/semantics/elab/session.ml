@@ -1366,8 +1366,8 @@ let named_entity e ctx (atom : Parse.expr) =
    dot. A name bound in the context, or declared again as a function, is not
    a field. An overloaded projection gives each projection it can stand
    for; the record type it projects from chooses among them. *)
-let fields_of e ctx (atom : Parse.expr) =
-  match Option.map alias_target (named_entity e ctx atom) with
+let fields_of_entity e entity =
+  match Option.map alias_target entity with
   | Some (Global { id; _ }) when Ids.mem e.session.fields id -> [ id ]
   (* A copy that still projects, as [Initial.⊥] after [open Init (Sets o)],
      is its original projection. *)
@@ -1389,6 +1389,8 @@ let fields_of e ctx (atom : Parse.expr) =
           |> List.rev
       | None -> [])
   | None -> []
+
+let fields_of e ctx atom = fields_of_entity e (named_entity e ctx atom)
 
 let field_of e ctx (atom : Parse.expr) =
   match named_entity e ctx atom with

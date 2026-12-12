@@ -37,6 +37,21 @@ record Irr (A : Set) : Set where
 open Irr
 |}
   in
+  it "should resolve an infix copattern by the result record" (fun () ->
+      let select body =
+        {|
+record Left : Set where
+  field _∙_ : ℕ → ℕ
+record Right : Set where
+  field _∙_ : Bool → Bool
+open Left
+open Right
+select : ℕ → Left
+select n ∙ m = |}
+        ^ body ^ "\n"
+      in
+      accepts (select "n" ^ "ok : (select 2 ∙ 4) ≡ 2\nok = refl\n");
+      rejects (select "true") "Bool !=< Nat");
   it "should infer local record parameters before opening field arguments"
     (fun () ->
       let options = "{-# OPTIONS --cubical #-}\n" in
