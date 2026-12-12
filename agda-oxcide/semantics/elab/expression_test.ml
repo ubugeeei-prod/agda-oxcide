@@ -1581,6 +1581,19 @@ g n = app step n
         "no module M in scope");
   (* Pinned Agda 2.8.0 checks or rejects each of the following modules as
      agx does. *)
+  it "should check a projected family after a later argument determines it"
+    (fun () ->
+      let program family =
+        {|
+open import Agda.Builtin.Sigma
+postulate
+  use : {B : ℕ → Set} → (Σ ℕ B → ℕ) → (C : ℕ → Set) → C ≡ B → ℕ
+test : ℕ
+test = use (λ e → e .snd .fst) |}
+        ^ family ^ " refl\n"
+      in
+      accepts (program "(λ n → Σ ℕ (λ _ → Bool))");
+      rejects (program "(λ n → Bool)") "!=<");
   it "should let the record type choose an overloaded postfix projection"
     (fun () ->
       accepts

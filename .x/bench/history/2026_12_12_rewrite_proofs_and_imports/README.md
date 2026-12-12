@@ -306,3 +306,14 @@ and left none incomplete. Nine files advanced to acceptance, including
 Foundations.HLevels, Foundations.Powerset and HITs.TypeQuotients.
 No outcomes regressed or reported internal errors. 541 files stopped
 in Foundations.Equiv.Properties at line 189.
+
+## Postponed projection families
+
+The 2,099-definition control took a median 391.54 ms at 1082becc
+and 391.90 ms with postponed projection families, a 0.1% increase.
+[Raw milliseconds](postfix_ms.csv)
+
+The eight-worker runs kept all 1,187 standard library outcomes from
+055b2a4d (1,079 accepted) and all 1,091 Cubical outcomes from 1082becc
+(80 accepted). Neither run reported incomplete checks or internal errors.
+541 Cubical files moved from line 189 to line 195 of Equiv.Properties.

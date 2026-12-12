@@ -476,27 +476,34 @@ let postfix_projection e ctx token term type_ projection =
   (* A projection that belongs to one record tells the type of a value
      whose type is still unknown, as the application of the projection
      function would: [n .force] makes [n] a [Thunk F i]. *)
-  (match
-     (Core.force e.core type_, Ids.find_opt e.session.fields projection)
-   with
-  | VFlex _, Some (record, _) ->
-      let info = Option.get (datatype_of e record) in
-      let rec parameters count record_type arguments =
-        if count = 0 then List.rev arguments
-        else
-          match Core.force e.core record_type with
-          | VPi (_, domain, closure) ->
-              let argument = eval e ctx (typed_meta e ctx token domain) in
-              parameters (count - 1)
-                (Core.instantiate e.core closure argument)
-                (argument :: arguments)
-          | _ -> raise (Internal "record parameter telescope")
-      in
-      let arguments =
-        parameters info.parameters (Core.global e.core record).type_value []
-      in
-      unify e ctx token type_ (VDef (record, spine_of arguments))
-  | _ -> ());
+  let type_ =
+    match
+      (Core.force e.core type_, Ids.find_opt e.session.fields projection)
+    with
+    | VFlex _, Some (record, _) ->
+        let info = Option.get (datatype_of e record) in
+        let rec parameters count record_type arguments =
+          if count = 0 then List.rev arguments
+          else
+            match Core.force e.core record_type with
+            | VPi (_, domain, closure) ->
+                let argument = eval e ctx (typed_meta e ctx token domain) in
+                parameters (count - 1)
+                  (Core.instantiate e.core closure argument)
+                  (argument :: arguments)
+            | _ -> raise (Internal "record parameter telescope")
+        in
+        let arguments =
+          parameters info.parameters (Core.global e.core record).type_value []
+        in
+        (* The equation can wait for a later argument to determine a
+         dependent family. Use the required record type now and retain
+         the equation for the declaration's ordinary retry. *)
+        let required = VDef (record, spine_of arguments) in
+        unify e ctx token type_ required;
+        required
+    | _ -> type_
+  in
   match (Core.force e.core type_, Ids.find_opt e.session.fields projection) with
   | VDef (data, spine), Some (record, index) when record = data ->
       if Ids.mem e.session.irrelevant projection then

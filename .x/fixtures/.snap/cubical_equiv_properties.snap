@@ -1,1 +1,1 @@
-.x/fixtures/git/cubical/Cubical/Foundations/Equiv/Properties.agda:189:57: typing: fst is not a field of _23689 A.ℓ A B.ℓ B f ishaef (e .fst)
+.x/fixtures/git/cubical/Cubical/Foundations/Equiv/Properties.agda:195:74: typing: PathP B.ℓ (λ i → B) (f (s .fst (f x))) (f x) !=< PathP (B.ℓ ⊔ _23743 A.ℓ A B.ℓ B f ishaef s η x) (λ i → B) (f x) (f x)
