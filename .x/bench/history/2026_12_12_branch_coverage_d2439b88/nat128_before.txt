@@ -1,0 +1,11 @@
+lib/nat128/nat128.ml: 166 sites, 0 left out, 166 mutants: 156 killed, 0 timed out, 10 survived
+  lib/nat128/nat128.ml:17:27  0 -> 1
+  lib/nat128/nat128.ml:28:20  0 -> 1
+  lib/nat128/nat128.ml:29:12  0 -> 1
+  lib/nat128/nat128.ml:35:28  right operand of || dropped
+  lib/nat128/nat128.ml:35:56  0xffff_ffff -> 4294967296
+  lib/nat128/nat128.ml:69:19  16 -> 17
+  lib/nat128/nat128.ml:85:9  >= -> >
+  lib/nat128/nat128.ml:85:14  10 -> 11
+  lib/nat128/nat128.ml:116:14  0 -> 1
+  lib/nat128/nat128.ml:131:5  <= -> <

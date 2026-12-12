@@ -12,9 +12,9 @@ text{fill:currentColor}.muted{fill:#5b5149}.number{font-weight:600;letter-spacin
 <path class="rule" d="M28 174H932 M28 295H932 M326 86V154 M644 86V154"/>
 <text class="header number" x="28" y="41" font-size="26">Measured progress</text>
 <text class="header date" x="932" y="39" font-size="15">Verification · 2026-12-12</text>
-<text class="number" x="28" y="116" font-size="34">135 / 135</text>
+<text class="number" x="28" y="116" font-size="34">138 / 138</text>
 <text class="muted" x="28" y="142" font-size="15">modules with safe specifications</text>
-<text class="number" x="350" y="116" font-size="34">4,132</text>
+<text class="number" x="350" y="116" font-size="34">4,173</text>
 <text class="muted" x="350" y="142" font-size="15">named behavior tests</text>
 <text class="number" x="672" y="116" font-size="34">1,646 / 2,919</text>
 <text class="muted" x="672" y="142" font-size="15">pinned modules accepted · 5035c39</text>
@@ -27,5 +27,5 @@ text{fill:currentColor}.muted{fill:#5b5149}.number{font-weight:600;letter-spacin
 <text class="muted" x="690" y="217" font-size="15">Before · 14.18 s</text>
 <text class="accent" x="690" y="248" font-size="15">Shared · 1.59 s</text>
 <text class="number accent" x="854" y="242" font-size="34">8.9×</text>
-<text class="muted" x="28" y="318" font-size="14">135 / 135 modules have tests · Native refinement remains open</text>
+<text class="muted" x="28" y="318" font-size="14">138 / 138 modules have tests · Native refinement remains open</text>
 </svg>

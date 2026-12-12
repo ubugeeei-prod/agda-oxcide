@@ -52,6 +52,11 @@ There are 94 unsupported cases, 0 exhausted, 2 other mismatches,
 
 ### Pinned package coverage
 
+The [agda2hs rerun at `d2439b88`](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md#agda2hs)
+accepted **20 / 103** modules, up from 17. All 81 checks that previously
+stopped at the literal limit completed. The table keeps the last run of
+all five packages together.
+
 | Compatibility corpus | Modules accepted | Incomplete | Measured revision |
 | --- | ---: | ---: | --- |
 | Agda standard library | 1,084 / 1,187 | 0 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/standard_library.json) |
@@ -70,23 +75,22 @@ Both previously accepted modules that timed out passed a
 
 ### Native test coverage
 
-The [instrumented test run at `5035c396`](.x/bench/history/2026_12_12_branch_coverage_5035c396/README.md)
-covered 113 implementations with zero skipped instrumentation points.
+The [instrumented test run at `d2439b88`](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md)
+covered 114 implementations with zero skipped instrumentation points.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
-| Lines | 35,004 / 36,274 | 96.50% |
-| Branch outcomes | 17,449 / 19,172 | 91.01% |
+| Lines | 35,181 / 36,464 | 96.48% |
+| Branch outcomes | 17,584 / 19,315 | 91.04% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48961694990)
-ran 4,132 named tests. All 135 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48965734380)
+ran 4,173 named tests. All 138 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [index splitting suite](.x/bench/history/2026_12_12_branch_coverage_5035c396/README.md#index-splitting)
-detected **174 of 255 mutations (68.24%)** after the rename. A new
-[field order test](.x/decisions/0759_irrelevant_field_positions.md) caught two
-more mutations on the same implementation. There were 81 survivors,
-no exclusions and no timeouts.
+The [mutation tests](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md#mutation-testing)
+detected **161 / 166 (96.99%)** changes to bounded natural arithmetic and
+**169 / 248 (68.15%)** changes to index splitting. Neither run excluded
+any mutations or timed out.
 
 ### Performance
 
