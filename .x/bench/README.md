@@ -804,3 +804,9 @@ repeated field refinement and a standard library control.
 
 [Paired CLI checks](history/2026_12_12_module_scope/README.md) cover
 public projection overloads during module opening.
+
+## JSON rendering
+
+[Paired rendering measurements](history/2026_12_12_json_render/README.md)
+compare buffer growth with an exact output allocation across language server
+messages, nested containers, ASCII, UTF-8, escapes and control bytes.

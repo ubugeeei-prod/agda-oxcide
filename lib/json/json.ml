@@ -350,55 +350,66 @@ let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
   if reader.offset <> reader.length then fail reader "trailing JSON bytes";
   result
 
-let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
-    ?(max_depth = 128) root =
-  limits max_bytes max_nodes max_depth;
-  let output =
-    Build.create ~initial_capacity:(min 256 max_bytes) ~limit:max_bytes
-  in
-  let scratch = Bytes.of_string "\\u0000" in
+let control_escapes =
+  Iarray.init 32 (function
+    | 8 -> "\\b"
+    | 9 -> "\\t"
+    | 10 -> "\\n"
+    | 12 -> "\\f"
+    | 13 -> "\\r"
+    | code -> Printf.sprintf "\\u%04x" code)
+
+(* Count and write with the same traversal. The first pass also validates
+   each string before charging its opening quote, preserving error order. *)
+let render_pass ~max_bytes ~max_nodes ~max_depth (output : bytes or_null) root =
   let remaining = ref max_nodes in
+  let used = ref 0 in
   let spend () =
     if !remaining = 0 then raise Resource_exhausted;
     decr remaining
   in
-  let append text =
-    if String.length text > max_bytes - Build.length output then
-      raise Resource_exhausted;
-    Build.append output text
+  let byte c =
+    if !used = max_bytes then raise Resource_exhausted;
+    (match output with Null -> () | This bytes -> Bytes.set bytes !used c);
+    incr used
   in
   let slice text start length =
-    if length > max_bytes - Build.length output then raise Resource_exhausted;
-    Build.append_slice output text ~start ~length
+    if length > max_bytes - !used then raise Resource_exhausted;
+    (match output with
+    | Null -> ()
+    | This bytes -> Bytes.blit_string text start bytes !used length);
+    used := !used + length
   in
+  let append text = slice text 0 (String.length text) in
   let quoted text =
-    if not (Utf8.valid text) then
-      raise (Error { offset = 0; message = "invalid UTF-8 string" });
-    append "\"";
-    let segment = ref 0 in
-    String.iteri
-      (fun offset byte ->
-        if byte = '"' || byte = '\\' || Char.code byte < 32 then (
-          slice text !segment (offset - !segment);
-          (match byte with
-          | '"' -> append "\\\""
-          | '\\' -> append "\\\\"
-          | '\b' -> append "\\b"
-          | '\012' -> append "\\f"
-          | '\n' -> append "\\n"
-          | '\r' -> append "\\r"
-          | '\t' -> append "\\t"
-          | _ ->
-              let hex = "0123456789abcdef" in
-              Bytes.set scratch 4 hex.[Char.code byte lsr 4];
-              Bytes.set scratch 5 hex.[Char.code byte land 15];
-              if 6 > max_bytes - Build.length output then
-                raise Resource_exhausted;
-              Build.append_bytes_slice output scratch ~start:0 ~length:6);
-          segment := offset + 1))
-      text;
-    slice text !segment (String.length text - !segment);
-    append "\""
+    let length = String.length text in
+    let prefix = plain_end text 0 length in
+    (match output with
+    | Null when prefix < length && not (Utf8.valid text) ->
+        raise (Error { offset = 0; message = "invalid UTF-8 string" })
+    | _ -> ());
+    byte '"';
+    let mutable segment = 0 in
+    let mutable offset = prefix in
+    while offset < length do
+      let c = String.unsafe_get text offset in
+      if c = '"' || c = '\\' || Char.code c < 32 then (
+        if offset > segment then slice text segment (offset - segment);
+        (match c with
+        | '"' -> append "\\\""
+        | '\\' -> append "\\\\"
+        | _ -> append (Iarray.get control_escapes (Char.code c)));
+        offset <- offset + 1;
+        segment <- offset)
+      else if Char.code c < 128 then
+        offset <- plain_end text (offset + 1) length
+      else
+        (* Validation has established the width of every non-ASCII scalar. *)
+        offset <-
+          (offset + if c < '\xe0' then 2 else if c < '\xf0' then 3 else 4)
+    done;
+    if segment < length then slice text segment (length - segment);
+    byte '"'
   in
   let rec emit depth value =
     if depth > max_depth then raise Resource_exhausted;
@@ -409,31 +420,42 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
     | Number text -> append text
     | String text -> quoted text
     | Array values ->
-        append "[";
-        let first = ref true in
-        List.iter
-          (fun value ->
-            if not !first then append ",";
-            first := false;
-            emit (depth + 1) value)
-          values;
-        append "]"
+        byte '[';
+        elements (depth + 1) true values
     | Object fields ->
-        append "{";
-        let first = ref true in
-        List.iter
-          (fun (name, value) ->
-            spend ();
-            if not !first then append ",";
-            first := false;
-            quoted name;
-            append ":";
-            emit (depth + 1) value)
-          fields;
-        append "}"
+        byte '{';
+        members (depth + 1) true fields
+  and elements depth first = function
+    | [] -> byte ']'
+    | value :: rest ->
+        if not first then byte ',';
+        emit depth value;
+        elements depth false rest
+  and members depth first = function
+    | [] -> byte '}'
+    | (name, value) :: rest ->
+        spend ();
+        if not first then byte ',';
+        quoted name;
+        byte ':';
+        emit depth value;
+        members depth false rest
   in
   emit 0 root;
-  Build.contents output
+  !used
+
+let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
+    ?(max_depth = 128) root =
+  limits max_bytes max_nodes max_depth;
+  (* Preserve the former buffer's diagnostic for an impossible capacity. *)
+  if max_bytes > Sys.max_string_length then
+    invalid_arg "Build.create: capacity or limit";
+  let length = render_pass ~max_bytes ~max_nodes ~max_depth Null root in
+  let output = Bytes.create length in
+  ignore
+    (render_pass ~max_bytes:length ~max_nodes ~max_depth (This output) root);
+  (* Only the finished string escapes. No writer retains the buffer. *)
+  Bytes.unsafe_to_string output
 
 let rec find_field name remaining found = function
   | [] -> found

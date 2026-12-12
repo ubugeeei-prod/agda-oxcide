@@ -427,6 +427,46 @@ let () =
         (Option.get (Json.integer (Option.get (Json.member value "other"))));
       if Json.member value "missing" <> None then failf "invented member";
       resource (fun () -> ignore (Json.member ~max_fields:2 value "other")));
+  it "should render mixed strings at the exact escaped byte limit" (fun () ->
+      for size = 0 to 23 do
+        let prefix = String.make size 'a' in
+        let text = prefix ^ "λ中😀\n" ^ prefix ^ "\031\"\\" in
+        let escaped = prefix ^ "λ中😀\\n" ^ prefix ^ "\\u001f\\\"\\\\" in
+        let value = Json.object_ [ (text, Json.string text) ] in
+        let expected = "{\"" ^ escaped ^ "\":\"" ^ escaped ^ "\"}" in
+        let length = String.length expected in
+        equal_string ~expected (Json.render ~max_bytes:length value);
+        resource (fun () -> ignore (Json.render ~max_bytes:(length - 1) value))
+      done);
+  it "should keep UTF-8 errors in traversal order with resource failures"
+    (fun () ->
+      let malformed = "first\n" ^ String.make 32 'a' ^ "\xf0\x90" in
+      let invalid value max_bytes =
+        match Json.render ~max_bytes value with
+        | _ -> fail "accepted invalid UTF-8"
+        | exception Json.Error error ->
+            assert_eq
+              ~expected:(0, "invalid UTF-8 string")
+              (error.offset, error.message)
+      in
+      invalid (Json.string malformed) 0;
+      let value = Json.object_ [ (malformed, Json.null) ] in
+      invalid value 1;
+      resource (fun () -> ignore (Json.render ~max_bytes:0 value));
+      resource (fun () -> ignore (Json.render ~max_nodes:1 value));
+      invalid_argument (fun () -> ignore (Json.render ~max_bytes:max_int value)));
+  it "should bound rendering allocation by the output plus fixed overhead"
+    (fun () ->
+      let item = Json.object_ [ ("x", Json.string "λ\n") ] in
+      let value = Json.array (List.init 8192 (fun _ -> item)) in
+      let expected = 1 + (8192 * String.length "{\"x\":\"λ\\n\"},") in
+      Gc.full_major ();
+      let before = Gc.allocated_bytes () in
+      let rendered = Json.render (Sys.opaque_identity value) in
+      let allocated = Gc.allocated_bytes () -. before in
+      equal_int ~expected (String.length rendered);
+      if allocated > float_of_int (expected + 1024) then
+        failf "rendering %d bytes allocated %.0f bytes" expected allocated);
   it "should budget parsing and output independently" (fun () ->
       resource (fun () -> ignore (Json.parse ~max_bytes:3 "null"));
       resource (fun () -> ignore (Json.parse ~max_nodes:0 "null"));
