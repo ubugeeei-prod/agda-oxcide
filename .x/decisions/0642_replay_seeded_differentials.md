@@ -72,3 +72,9 @@ on 3,358 of 3,360 cases. There were zero wrong acceptances and zero
 refusals. The two rewriting comparisons were undecided under the same
 limits. The constructor rewrite rules from the preceding sample agreed
 with the oracle in this run.
+
+At `e6fd8599`, the same run added seed `492121`. A total of 5,037 of
+5,040 cases agreed across the 21 generators. There were zero wrong
+acceptances and zero refusals. The three undecided rewrite cases were
+`R23`, `R59`, and `R25` in seeds `492107`, `492109`, and `492121`
+respectively. Each exhausted agx's work budget and timed out in Agda.

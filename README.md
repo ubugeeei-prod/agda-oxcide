@@ -54,8 +54,8 @@ agda2hs.
 [Run](.x/bench/history/2026_12_12_fixture_compatibility_fd308c15/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
 
-The native test run at `9b6469ec` reached 96.46% of lines and 91.13% of
-branch outcomes across 109 implementations. [Run](.x/bench/history/2026_12_12_branch_coverage_9b6469ec/README.md)
+The native test run at `9eb63e93` reached 96.48% of lines and 91.19% of
+branch outcomes across 109 implementations. [Run](.x/bench/history/2026_12_12_branch_coverage_9eb63e93/README.md)
 
 Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 
