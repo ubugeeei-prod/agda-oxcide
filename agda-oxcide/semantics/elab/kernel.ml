@@ -151,7 +151,7 @@ and core_check e ctx term expected =
                      Core.instantiate e.core closure (eval e ctx argument)
                  | _ -> raise (Ill_typed "too many constructor arguments"))
                type_ arguments)
-      | Con constructor, VPi _ -> (
+      | Con constructor, (VPi _ | VDef _) -> (
           (* A constructor that is not fully applied: its parameters are those
              of the datatype the expected function type ends in. *)
           let info = constructor_of e constructor in
@@ -162,6 +162,17 @@ and core_check e ctx term expected =
                   (Core.instantiate e.core closure (VRigid (level, [])))
             | VDef (data, spine) when data = info.datatype ->
                 Some (take info.parameters (arguments_of_spine spine))
+            | path when Ids.mem e.session.higher_inductive info.datatype -> (
+                match path_type e path with
+                | Some (_, family, _, _) -> (
+                    match
+                      Core.force e.core
+                        (Core.apply e.core family (VRigid (level, [])))
+                    with
+                    | VDef (data, spine) when data = info.datatype ->
+                        Some (take info.parameters (arguments_of_spine spine))
+                    | _ -> None)
+                | None -> None)
             | _ -> None
           in
           match result ctx.level expected with

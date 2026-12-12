@@ -1129,6 +1129,8 @@ and split e p (row : row) variable absurd token =
       (* A type that a stuck call computes, such as [Levels n], may become
          a datatype once another split refines [n]. *)
       match Core.force e.core (slot_type p.ctx variable) with
+      | VDef (data, _) when Ids.mem e.session.higher_inductive data ->
+          unsupported e token "pattern matching on higher inductive types"
       | VBlocked _ | VFlex _ -> raise (Undecided_split (token, message))
       | _ -> fail e token message)
   | Some (data, _) when (Core.global e.core data).sealed ->

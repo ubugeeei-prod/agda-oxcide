@@ -1323,8 +1323,8 @@ and type_in_universe st level value =
           target st.globals.(head).type_value (arguments_of spine)
       | Primitive Path_apply -> (
           (* [p r] for [p : PathP A x y] is in [A r]. *)
-          match arguments_of spine with
-          | [ _; line; _; _; _; point ] -> (
+          match spine with
+          | [ EApp point; EApp _; EApp _; EApp _; EApp line; EApp _ ] -> (
               match force st (apply st line point) with
               | VSort (VUniverse _) -> true
               | _ -> false)
@@ -1671,6 +1671,10 @@ and apply st fn argument =
       else VCon (constructor, argument :: fields)
   | VDef (id, spine) -> (
       match st.globals.(id).definition with
+      | Primitive Path_apply when List.compare_length_with spine 6 >= 0 ->
+          (* A neutral path at an interior point stays neutral under
+             further eliminations, including a projected function. *)
+          VDef (id, EApp argument :: spine)
       | Function _ | Primitive _ ->
           apply_global st id (arguments_of (EApp argument :: spine))
       | Axiom

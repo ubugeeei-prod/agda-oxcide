@@ -10,11 +10,12 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let truncation =
+  let equiv =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/HITs/PropositionalTruncation/Base.agda:16:3: \
-          typing: unsupported: higher inductive types (path constructors)\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/Equiv.agda:251:15: \
+          typing: too many arguments: the remaining type is _6267 ℓA ℓA' ℓB \
+          ℓB' A A' B B' eA eB\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -111,12 +112,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Isomorphism.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 117) );
+    ( ".x/fixtures/git/cubical/Cubical/HITs/PropositionalTruncation/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 3) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      truncation );
+      equiv );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      truncation );
+      equiv );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

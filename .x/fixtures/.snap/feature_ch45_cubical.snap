@@ -17,7 +17,7 @@ ex16_hcomp_base_mismatch	reject	rejected	ch45_cubical/ex16_hcomp_base_mismatch.a
 ex17_glue_univalence	accept	accepted
 ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
 ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
-ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex20_propositional_truncation.agda:14:3: typing: unsupported: higher inductive types (path constructors)
+ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex20_propositional_truncation.agda:20:22: typing: unsupported: pattern matching on higher inductive types
 ex21_hit_missing_path_case	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
 ex22_indexed_transport	accept	rejected	ch45_cubical/ex22_indexed_transport.agda:31:14: typing: PathP lzero (λ i → Bool → Bool) (transpEq lzero Bool Bool (primTransp (λ x → lsuc lzero) (λ i → Eq (lsuc lzero) Set Bool (primGlue lz
 ex23_unsupported_indexed_match	accept	rejected	ch45_cubical/ex22_indexed_transport.agda:31:14: typing: PathP lzero (λ i → Bool → Bool) (transpEq lzero Bool Bool (primTransp (λ x → lsuc lzero) (λ i → Eq (lsuc lzero) Set Bool (primGlue lz

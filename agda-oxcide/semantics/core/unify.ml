@@ -899,9 +899,9 @@ and assign_path st level blocked rhs =
    [p @ r] there as the application [p r]. [r] is not an endpoint, or the
    path application would have reduced. *)
 and path_unfold st spine =
-  match arguments_of spine with
-  | _ :: _ :: _ :: _ :: path :: point :: rest ->
-      apply_all st (apply st path point) rest
+  match List.rev spine with
+  | EApp _ :: EApp _ :: EApp _ :: EApp _ :: EApp path :: EApp point :: rest ->
+      List.fold_left (apply_elim st) (apply st path point) rest
   | _ -> raise Mismatch
 
 and unify_path st solving level left left_spine right right_spine =

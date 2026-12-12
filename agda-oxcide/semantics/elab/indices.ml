@@ -491,6 +491,7 @@ let datatype_sort_is e data matches =
    unifies indices; it has no effect on the state. *)
 let cases_of_type e (outer : ctx) ~flexible type_ =
   match Core.force e.core type_ with
+  | VDef (data, _) when Ids.mem e.session.higher_inductive data -> None
   | VDef (data, spine) -> (
       match datatype_of e data with
       | Some info when info.defined ->

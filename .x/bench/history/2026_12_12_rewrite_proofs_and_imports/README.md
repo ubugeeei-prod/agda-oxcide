@@ -97,3 +97,14 @@ rejected 1,070 and left none incomplete. Isomorphism and
 Data.Containers.Algebras were the only outcome changes from the
 GroupoidLaws run. 831 files reached the path constructor in
 HITs.PropositionalTruncation.Base.
+
+## Recursive path constructors and projected paths
+
+The same 2,099-definition control took a median 390.75 ms in the Iso
+build and 387.62 ms with both changes. This checks for overhead on
+ordinary code, not a Cubical speedup. [Raw milliseconds](hit_ms.csv)
+
+The eight-worker Cubical run accepted 23 of 1,091 and rejected 1,068,
+with no incomplete outcomes or internal errors. The newly accepted
+modules are HITs.PropositionalTruncation.Base and Data.Sigma.Base.
+No other file changed outcome.

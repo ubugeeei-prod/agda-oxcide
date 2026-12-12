@@ -964,7 +964,62 @@ pack i n = prim^glue {φ = i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → n) 
       rejects ~options (program "") "Identifier prim^glue is declared erased";
       accepts ~options (program "@0 ");
       accepts ~options:cubical (program ""));
-  it "should refuse higher inductive types" (fun () ->
+  it "should preserve projections after neutral path applications" (fun () ->
+      let record =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+record R : Set where
+  field val : Bool
+        fn : Bool → Bool
+open R
+|}
+      in
+      let line body =
+        record ^ "line : {x y : R} (p : x ≡p y) (i : I) → " ^ body
+        ^ " ≡p true\nline p i j = true\n"
+      in
+      rejects ~options:cubical (line "val (p i)") "at the endpoint i0";
+      rejects ~options:cubical (line "fn (p i) true") "at the endpoint i0";
+      accepts ~options:cubical
+        (record
+       ^ "use : {x y : R} (p : x ≡p y) (i : I) → Bool\n\
+          use p i = fn (p i) true\n"));
+  it "should check recursive path constructors and their boundaries" (fun () ->
+      let data =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+data T (A : Set) : Set where
+  up : A → T A
+  squash : (x y : T A) → x ≡p y
+|}
+      in
+      accepts ~options:cubical
+        (data
+       ^ {|
+p : {A : Set} → (x y : T A) → x ≡p y
+p = squash
+test : {A : Set} → (x y : T A) → squash x y i0 ≡p x
+test x y i = x
+|}
+        );
+      rejects ~options:cubical
+        (data ^ "bad : (x y : T Bool) → x ≡p x\nbad x y = squash x y\n")
+        "!=";
+      rejects ~options:cubical
+        (data ^ "only : T Bool → Bool\nonly (up x) = x\n")
+        "unsupported: pattern matching on higher inductive types";
+      rejects ~options:cubical
+        (data ^ "empty : T Bool → Bool\nempty ()\n")
+        "unsupported: pattern matching on higher inductive types";
+      rejects ~options:cubical
+        (data ^ "  neg : (T A → A) → (x y : T A) → x ≡p y\n")
+        "not strictly positive";
+      rejects ~options:cubical
+        (data ^ "  bad : (x y : T Bool) → x ≡p y\n")
+        "applied to the declared parameters");
+  it "should refuse unsupported path constructor targets" (fun () ->
       let path =
         interval
         ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"

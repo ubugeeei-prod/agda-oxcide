@@ -106,6 +106,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     let_values = Ids.create 8;
     overlap = Ids.create 8;
     unmatchable = Ids.create 8;
+    higher_inductive = Ids.create 8;
     seals = Ids.create 16;
     unfoldings = Ids.create 8;
     instance_terms = Ids.create 16;
@@ -222,6 +223,7 @@ end = struct
       let_values = Ids.copy state.let_values;
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
+      higher_inductive = Ids.copy state.higher_inductive;
       coinductive = Ids.copy state.coinductive;
       eta_refused = Ids.copy state.eta_refused;
       inductive_records = Ids.copy state.inductive_records;

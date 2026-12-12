@@ -412,8 +412,32 @@ let data e ctx token name params signature constructors =
                                    applied to the declared parameters")
                           arguments;
                         fields
-                    | other when path_type e other <> None ->
-                        higher_inductive ()
+                    | other when path_type e other <> None -> (
+                        (* Examine the family at a fresh point, not just
+                           at its endpoints. Only a constant application
+                           of the declared type is a target here. *)
+                        let _, family, left, right =
+                          Option.get (path_type e other)
+                        in
+                        let field endpoint =
+                          match Core.force e.core endpoint with
+                          | VRigid (slot, []) ->
+                              slot >= inner.level && slot < level
+                          | _ -> false
+                        in
+                        if
+                          Options.cubical e.options <> `Full
+                          || info.indices <> 0
+                          || not (field left && field right)
+                        then higher_inductive ();
+                        let target =
+                          Core.apply e.core family (VRigid (level, []))
+                        in
+                        match Core.force e.core target with
+                        | VDef (data, _) when data = id ->
+                            Ids.replace e.session.higher_inductive id ();
+                            peel (level + 1) fields target
+                        | _ -> higher_inductive ())
                     | other ->
                         fail e type_position
                           ("a constructor must build " ^ text e name ^ ", not "

@@ -285,6 +285,9 @@ type session = {
   (* Records declared [no-eta-equality] without [pattern]: no clause can
      match on their constructor. *)
   unmatchable : unit Ids.t;
+  (* Datatypes with interval boundaries. Ordinary case splitting cannot
+     discharge the extra face equations of their path constructors. *)
+  higher_inductive : unit Ids.t;
   (* Coinductive records, and [∞] once SHARP is bound: they have no eta
      unless an ETA pragma asks, no clause matches on them, and their
      recursive projections guard corecursive calls. *)
