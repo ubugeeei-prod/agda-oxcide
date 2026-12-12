@@ -22,9 +22,11 @@ Compatibility with real Agda packages comes first. Optimization is measured.
 `agx check --safe` applies Agda's safe-mode rules to every module checked in
 the invocation, including imports.
 
-Unsupported features are refused, never accepted. They include cubical,
-reflection, sized types, coinduction, `Prop`, rewriting, and erasure. Some soundness gaps, where agx accepts modules that Agda rejects,
-are still open. The [roadmap](agda-oxcide/roadmap.md) lists both.
+The checker also supports parts of cubical Agda, reflection, sized types,
+coinduction, `Prop`, rewriting, and erasure. The
+[feature matrix](.x/fixtures/owned/features/README.md) records the cases that
+agree with pinned Agda. The [roadmap](agda-oxcide/roadmap.md) tracks remaining
+language support and proof obligations.
 
 The [native adapter](agda-oxcide/native/README.md) lowers a Boolean and
 natural-number subset to Cranelift (`agx run`, `agx build`). A
@@ -45,6 +47,10 @@ WebAssembly.
 These counts come from `agx check` at `dd5fbe1` against the pinned fixtures.
 [Run](.x/bench/history/2026_12_11_fixture_compatibility_dd5fbe1/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
+
+The standard-library rerun at `fd308c15` accepted 1,074 of 1,187 modules.
+The other 113 checks returned diagnostics.
+[Standard-library rerun](.x/bench/history/2026_12_12_size_context_defaults/README.md)
 
 Native test coverage at `42bd609`: 96.11% of lines and 90.53% of branch
 outcomes. [Run](.x/bench/history/2026_12_12_branch_coverage_42bd6091/README.md)

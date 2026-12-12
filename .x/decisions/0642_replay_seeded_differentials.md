@@ -51,3 +51,9 @@ model. The native test runs the executable against a stand-in generator
 and a stand-in Agda that produce every outcome, including a crash and a
 timeout. That is executable conformance for the runner. It is not a
 refinement proof.
+
+Replaying seed `492107` at 80 cases per generator with a 12-second oracle
+deadline compared 1,680 cases across 21 generators. The checkers agreed
+on 1,676 cases, with zero wrong acceptances. The three refusals were one
+unreachable clause and two constructor-headed rewrite rules. Agda timed
+out on the remaining rewrite case while agx exhausted its checking budget.

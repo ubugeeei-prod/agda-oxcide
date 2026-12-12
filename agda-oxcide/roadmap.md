@@ -52,30 +52,23 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-The 2026-12-11 run at `b9fc2ca` checked 721 of the 1,187 modules under `src`
-of the pinned standard library. Each failure is counted at its first
-diagnostic, including those that come from imports. [Raw outcomes](../.x/bench/history/2026_12_11_fixture_compatibility_b9fc2ca/standard_library.json)
+The 2026-12-12 run at `fd308c15` checked 1,074 of the 1,187 modules under
+`src` of the pinned standard library. The remaining 113 checks returned
+ordinary diagnostics. The table groups roots by their first diagnostic,
+including diagnostics from imports.
+[Raw outcomes](../.x/bench/history/2026_12_12_size_context_defaults/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 46 | missing `Agda.Builtin.Size` | `Size` |
-| 41 | missing `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
-| 27 | two types do not compare equal at line 104 | `Data.List.Relation.Unary.All.Properties` |
-| 22 | two level-indexed `Σ` types do not compare equal at line 47 | `Data.Product.Nary.NonDependent` |
-| 20 | an implicit argument remains unsolved at line 99 | `Data.Vec.Properties` |
-| 18 | a pattern is not recognized at line 610 | `Data.List.Relation.Binary.Sublist.Heterogeneous.Properties` |
-| 17 | an operator application does not parse at line 152 | `Data.List.Relation.Binary.Permutation.Setoid.Properties` |
-| 15 | an implicit argument remains unsolved at line 586 | `Data.Integer.Properties` |
-| 10 | missing `Agda.Builtin.IO` | `IO.Primitive.Core` |
+| 21 | unsupported `NON_TERMINATING` pragma | `IO.Base:87` |
+| 5 | qualified module is out of scope | `Codata.Musical.Colist:58` |
+| 5 | conversion fails at a hidden function argument | `Data.List.Relation.Binary.Subset.Setoid.Properties:83` |
+| 5 | a reflexive index equation cannot be eliminated without K | `Data.Rational.Properties:93` |
+| 5 | an index equation blocks the `refl` constructor | `Data.Vec.Relation.Unary.AllPairs.Properties:88` |
+| 5 | missing `Agda.Builtin.TrustMe` | `Relation.Binary.PropositionalEquality.TrustMe:11` |
+| 5 | a pattern scrutinee's datatype is unresolved | `Text.Regex.Properties:69` |
 
-Behind these are sized types, musical coinduction, the builtin modules for
-input and output and floating-point numbers, reflection, and whatever each
-root module needs after its first failure. Later commits added record
-updates, record patterns, more `do` statement forms, and other features
-listed below; the next compatibility run will show their effect. These counts
-say what to do next. They are not a measure of how much of the language is
-implemented.
+Each root can expose further diagnostics after its first failure is fixed.
 
 - [x] Operator sections, notations from `syntax` declarations, instance
   arguments that are passed explicitly, `rewrite` followed by `with`, the
@@ -141,51 +134,42 @@ implemented.
   0411, 0424 (`project_applied_fields`), and 0437.
 - [ ] The rows of the table, in order.
 
-### Read but refused
+### Language gaps
 
-These forms parse into the lossless tree so that tools see them, and the
-checker reports them as unsupported. None is accepted before it has a
-meaning.
-
-- Reflection: `quote`, `quoteTerm`, `unquote`, `unquoteDecl`, `unquoteDef`,
-  and `macro` blocks. See decision 0420.
-- Cubical face constraints such as `(i = i0)`. See decision 0389.
-- `abstract` and `opaque` blocks are checked; see decision 0486. Overlapping
-  instance fields are checked; see decision 0483 (`instance_search`).
-- Floating-point literals, until a `FLOAT` builtin exists. See decision
-  0424 (`float_literals`).
+The [owned feature matrix](../.x/fixtures/owned/features/README.md) records
+accepted and rejected cases, unsupported constructs, and resource outcomes
+against the pinned oracle. Examples of remaining work include Glue and
+higher inductive types, constructor-headed rewrite rules and confluence
+checking, guarded type theory, and floating-point literals. The matrix links
+each chapter's inputs and diagnostics.
 
 ### Open soundness fixes
 
-agx accepts some modules that pinned Agda rejects. Each open fix below is
-in progress. Until it lands, a module that relies on the missing check can
-pass `agx check`.
+The [owned feature matrix](../.x/fixtures/owned/features/README.md#wrongly-accepted-known)
+tracks known wrong acceptances in its suite. Selected historical fixes have
+implementation and regression evidence.
 
-- [ ] Positivity across a mutual block. Each definition is checked in turn,
-  so an occurrence of an already defined member is invisible. Decision 0444
-  states the cycle rule the fix must meet.
+- [x] Positivity across a mutual block. Decision 0444 states the cycle rule.
+  Decisions 0492 and 0572 record whole-group checking and differential cases.
 - [x] The occurs check for index equations. A cycle is reported only for a
   strongly rigid occurrence, so `n = suc (pred n)` stays undecided. Decision
   0442 states the rule and decision 0469 records the fix.
 - [x] Variable types after `with` abstraction. A variable whose type
   mentions the abstracted scrutinee takes its abstracted type. Decision 0454
   states which variables must be retyped and decision 0477 records the fix.
-- [ ] Metavariable solutions outside the pattern fragment. Decision 0446
-  proves why a spine of distinct variables is the boundary.
+- [x] Disallow the non-pattern metavariable shortcuts covered by decision
+  0488. Decision 0446 models spine inversion.
 - [x] Validation of every `BUILTIN` binding against the shape Agda expects.
   Decision 0457 records the fix, and decision 0460 proves on a model that
   the datatype shapes do not depend on the order of the constructors.
-- [ ] `--safe` across imports. A `--safe` module may import a module without
-  `--safe`. Decision 0461 proves that Agda's check of direct imports is
-  enough.
-- [ ] Large indices without K. An index type larger than the data sort is
-  accepted. Decision 0465 proves the level order such a check would use
-  sound.
+- [x] Check `--safe` across direct imports. Decision 0461 records the
+  transitivity model and the tests that check the blamed import.
+- [x] Enforce the index sort bound without K. Decision 0465 models the level
+  order and decision 0484 records the implementation and conformance cases.
 
-Decisions 0442, 0444, 0446, 0454, 0458, 0460, 0461, and 0465 are
-specification proofs about models. They are not proofs about the OxCaml
-implementation and do not close these items. The fixes are checked by
-their executable cases and owned fixtures.
+The Agda theorems in these records establish properties of specification
+models. Executable conformance comes from the checker cases and owned
+fixtures, including the seeded differential runner.
 
 ### Performance TODOs
 
@@ -221,10 +205,11 @@ Do not bootstrap by allowing unresolved goals or trusting saved interfaces.
 - [x] Run selected upstream failing tests and check their rejection reasons
   with both agx and pinned Agda. See the
   [upstream rejection suite](../.x/fixtures/README.md).
-- [ ] Extend the upstream rejection suite to cases with local dependencies
-  and additional compiler options.
-- [ ] No correspondence evidence yet links a specification to its
-  implementation beyond the executable cases beside each one.
+- [x] The upstream rejection suite runs selected cases with local supporting
+  modules and the supported upstream `.flags` options.
+- [ ] Extend upstream rejection coverage beyond the selected cases and flags.
+- [ ] Establish implementation refinement beyond the executable
+  conformance cases colocated with the specifications.
 
 ## Phase 3: measured optimization
 
