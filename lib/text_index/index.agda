@@ -171,6 +171,32 @@ round-trip : ∀ xs ys →
   seek (locate (offset xs) (xs ++ ys)) (xs ++ ys) ≡ just (offset xs)
 round-trip xs ys rewrite locate-offset xs ys = seek-column xs ys
 
+-- Printable ASCII contributes one byte and one UTF-16 unit per item.
+printable-run : ℕ → List Item
+printable-run zero = []
+printable-run (suc n) = basic 0 ∷ printable-run n
+
+printable-run-offset : ∀ n → offset (printable-run n) ≡ n
+printable-run-offset zero = refl
+printable-run-offset (suc n) rewrite printable-run-offset n = refl
+
+printable-run-column : ∀ n → column (printable-run n) ≡ n
+printable-run-column zero = refl
+printable-run-column (suc n) rewrite printable-run-column n = refl
+
+-- A checkpoint at the end of the run advances both coordinates by its length.
+locate-after-printable-run : ∀ n k ys →
+  locate (n + k) (printable-run n ++ ys) ≡ n + locate k ys
+locate-after-printable-run n k ys
+  with locate-resume (printable-run n) k ys
+... | equality rewrite printable-run-offset n | printable-run-column n = equality
+
+seek-after-printable-run : ∀ n c ys →
+  seek (n + c) (printable-run n ++ ys) ≡ shift n (seek c ys)
+seek-after-printable-run n c ys
+  with seek-resume (printable-run n) c ys
+... | equality rewrite printable-run-column n | printable-run-offset n = equality
+
 -- A malformed byte counts as one unit and one byte; the column inside the
 -- surrogate pair that follows it is rejected, the column after it is byte 5.
 _ : seek 2 (malformed ∷ supplementary ∷ malformed ∷ []) ≡ nothing

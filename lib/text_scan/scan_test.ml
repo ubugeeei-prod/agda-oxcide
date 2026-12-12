@@ -59,6 +59,28 @@ let () =
           equal_int ~expected:2 (search "bbab" 'a' ~start:0 ~length:2);
           equal_int ~expected:4 (search "bbbb" 'a' ~start:1 ~length:3))
         [ Scan.scalar; Scan.swar ]);
+  it "should find the first of two bytes in every alignment" (fun () ->
+      for left = 0 to 16 do
+        for right = 0 to 16 do
+          let source = Bytes.make 17 '\xff' in
+          Bytes.set source left '\r';
+          Bytes.set source right '\n';
+          let source = Bytes.to_string source in
+          for start = 0 to 17 do
+            for length = 0 to 17 - start do
+              List.iter
+                (fun (first, second) ->
+                  equal_int
+                    ~expected:
+                      (min
+                         (reference source first ~start ~length)
+                         (reference source second ~start ~length))
+                    (Scan.either source first second ~start ~length))
+                [ ('\r', '\n'); ('\n', '\r'); ('\r', '\r') ]
+            done
+          done
+        done
+      done);
   it "should stop printable ASCII runs at each exceptional byte and lane"
     (fun () ->
       for code = 0 to 255 do
@@ -129,7 +151,12 @@ let () =
               (min_int, 0);
               (0, min_int);
             ])
-        [ Scan.scalar; Scan.swar ]);
+        [
+          Scan.scalar;
+          Scan.swar;
+          (fun source byte ~start ~length ->
+            Scan.either source byte '\n' ~start ~length);
+        ]);
   it "should reject every invalid printable range before loading bytes"
     (fun () ->
       List.iter

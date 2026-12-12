@@ -9,6 +9,10 @@ val swar : string @ local -> char -> start:int -> length:int -> int
 [@@zero_alloc]
 (** Scan eight byte lanes per word, then locate the first exact match. *)
 
+val either : string @ local -> char -> char -> start:int -> length:int -> int
+[@@zero_alloc]
+(** Find the first of two bytes with the same semantics as [swar]. *)
+
 val printable_ascii :
   string @ local -> start:int -> stop:int -> first:char -> second:char -> int
 [@@zero_alloc]

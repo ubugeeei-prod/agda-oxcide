@@ -46,6 +46,9 @@ name selects nothing. None of these models the measured quantities.
 
 ## Language-server I/O
 
+[Text index construction](history/2026_12_12_text_index_construction/README.md)
+measures full edits followed by document outline requests.
+
 Run `./x bench-lsp` for all workloads or select one by name. The default is 5
 warmup exchanges and 50 measured exchanges per workload.
 

@@ -24,6 +24,14 @@ let ending_width bytes position =
   then 2
   else 1
 
+let[@inline always] printable_run bytes start stop =
+  if start + 8 <= stop then
+    let first = bytes.[start] in
+    if first >= ' ' && first < '\x7f' then
+      Scan.printable_ascii bytes ~start ~stop ~first:'\r' ~second:'\n'
+    else start
+  else start
+
 let create ?(max_bytes = 16 * 1024 * 1024) ?(max_lines = 1_000_000) source =
   if max_bytes < 0 || max_lines < 0 then
     invalid_arg "Index.create: negative limit";
@@ -32,51 +40,54 @@ let create ?(max_bytes = 16 * 1024 * 1024) ?(max_lines = 1_000_000) source =
     raise Resource_exhausted;
   let count = ref 1 in
   let offset = ref 0 in
-  while !offset < String.length bytes do
-    if line_ending bytes !offset then (
+  let length = String.length bytes in
+  while !offset < length do
+    let ending =
+      Scan.either bytes '\r' '\n' ~start:!offset ~length:(length - !offset)
+    in
+    if ending = length then offset := length
+    else (
       if !count = max_lines then raise Resource_exhausted;
       incr count;
-      offset := !offset + ending_width bytes !offset)
-    else incr offset
+      offset := ending + ending_width bytes ending)
   done;
   let starts = Array.make !count 0 in
   let ends = Array.make !count 0 in
-  let checkpoints = Array.make ((String.length bytes / stride) + 1) 0 in
+  let checkpoints = Array.make ((length / stride) + 1) 0 in
   let columns = Array.make (Array.length checkpoints) 0 in
   let next_checkpoint = ref 1 in
   let line = ref 0 in
   let column = ref 0 in
   offset := 0;
-  while !offset < String.length bytes do
-    let decoded = Utf8.decode bytes ~offset:!offset in
-    let ending = line_ending bytes !offset in
-    let next =
-      !offset + if ending then ending_width bytes !offset else decoded.#width
-    in
-    while
-      !next_checkpoint < Array.length checkpoints
-      && !next_checkpoint * stride < next
-    do
+  while !offset < length do
+    let boundary = !next_checkpoint * stride in
+    let run_end = printable_run bytes !offset (min length boundary) in
+    (if run_end <> !offset then (
+       column := !column + (run_end - !offset);
+       offset := run_end)
+     else
+       let ending = line_ending bytes !offset in
+       let decoded = Utf8.decode bytes ~offset:!offset in
+       let next =
+         !offset + if ending then ending_width bytes !offset else decoded.#width
+       in
+       if boundary < next then (
+         checkpoints.(!next_checkpoint) <- !offset;
+         columns.(!next_checkpoint) <- !column;
+         incr next_checkpoint);
+       if ending then (
+         ends.(!line) <- !offset;
+         incr line;
+         starts.(!line) <- next;
+         column := 0)
+       else column := !column + if decoded.#scalar > 0xffff then 2 else 1;
+       offset := next);
+    if boundary = !offset then (
       checkpoints.(!next_checkpoint) <- !offset;
-      columns.(!next_checkpoint) <- !column;
-      incr next_checkpoint
-    done;
-    if ending then (
-      ends.(!line) <- !offset;
-      incr line;
-      starts.(!line) <- next;
-      column := 0)
-    else column := !column + if decoded.#scalar > 0xffff then 2 else 1;
-    offset := next;
-    if
-      !next_checkpoint < Array.length checkpoints
-      && !next_checkpoint * stride = next
-    then (
-      checkpoints.(!next_checkpoint) <- next;
       columns.(!next_checkpoint) <- !column;
       incr next_checkpoint)
   done;
-  ends.(!line) <- String.length bytes;
+  ends.(!line) <- length;
   { bytes; starts; ends; checkpoints; columns }
 
 let[@zero_alloc] position index ~offset =
@@ -121,8 +132,10 @@ let[@inline always] resolve_offset index ~clamp ~line ~character =
     if index.columns.(middle) <= character then low := middle + 1
     else high := middle
   done;
+  (* A later line starts the search at block one or higher. On the first
+     line, block zero has column zero and always satisfies the search. *)
   let block = !low - 1 in
-  let use_checkpoint = block >= 0 && index.checkpoints.(block) >= start in
+  let use_checkpoint = index.checkpoints.(block) >= start in
   let cursor =
     ref (if use_checkpoint then index.checkpoints.(block) else start)
   in

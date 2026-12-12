@@ -45,6 +45,33 @@ let[@zero_alloc] swar (source @ local) needle ~start ~length =
      refinement finds the exact lane and also covers the partial word. *)
   find_byte source needle position stop
 
+let[@zero_alloc] either (source @ local) first second ~start ~length =
+  check source start length;
+  let stop = start + length in
+  let last_word = stop - 8 in
+  let mutable position = start in
+  (if position <= last_word then
+     let first_word = repeated_byte first in
+     let second_word = repeated_byte second in
+     while
+       position <= last_word
+       &&
+       let word = load64 source position in
+       (not (contains_byte word first_word))
+       && not (contains_byte word second_word)
+     do
+       position <- position + 8
+     done);
+  while
+    position < stop
+    &&
+    let byte = String.unsafe_get source position in
+    byte <> first && byte <> second
+  do
+    position <- position + 1
+  done;
+  position
+
 let[@inline always] printable_word (word @ local) =
   (* ASCII lanes below DEL can be incremented together without carry.
      A DEL lane gains its high bit, and a non-ASCII lane already has it. *)

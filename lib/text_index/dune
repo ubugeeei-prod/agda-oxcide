@@ -2,7 +2,7 @@
  (name index)
  (public_name agx-text-index)
  (modules index)
- (libraries agx-text-source agx-text-utf8)
+ (libraries agx-text-scan agx-text-source agx-text-utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

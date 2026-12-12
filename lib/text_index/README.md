@@ -15,6 +15,10 @@ the end of a line to that end; the language server uses it for editor
 ranges. Malformed source bytes each occupy one recovery unit without rewriting
 the source.
 
+Construction counts line endings with a two-byte word search. The second
+pass advances printable ASCII in runs bounded by the next checkpoint. It
+decodes each other scalar or line ending at its byte boundary.
+
 Source bytes and line count are bounded. Tests check every byte alignment around
 checkpoints, seeded Unicode boundaries against the standard decoder, malformed
 bytes, empty lines, and 100,000 allocation-measured round trips. The safe model

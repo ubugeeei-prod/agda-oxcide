@@ -83,6 +83,24 @@ find-first : ∀ n pre post → (n ∈ᵇ pre) ≡ false →
 find-first n pre post absent
   rewrite find-skip n pre (n ∷ post) absent | ==-refl n = +-identityʳ (length pre)
 
+-- Search for either byte, refining candidates in their original byte order.
+find-either : ℕ → ℕ → List ℕ → ℕ
+find-either n m [] = 0
+find-either n m (b ∷ bs) with b == n | b == m
+... | true | _ = 0
+... | false | true = 0
+... | false | false = suc (find-either n m bs)
+
+-- A word can be skipped when both tests establish absence.
+find-either-skip : ∀ n m pre rest →
+  (n ∈ᵇ pre) ≡ false → (m ∈ᵇ pre) ≡ false →
+  find-either n m (pre ++ rest) ≡ length pre + find-either n m rest
+find-either-skip n m [] rest absent-n absent-m = refl
+find-either-skip n m (b ∷ pre) rest absent-n absent-m with b == n | b == m
+find-either-skip n m (b ∷ pre) rest () absent-m | true | _
+find-either-skip n m (b ∷ pre) rest absent-n () | false | true
+... | false | false rewrite find-either-skip n m pre rest absent-n absent-m = refl
+
 ------------------------------------------------------------------------
 -- Searching a block at a time
 

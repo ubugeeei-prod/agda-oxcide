@@ -103,6 +103,35 @@ let () =
             offset := !offset + Uchar.utf_decode_length decoded
         done
       done);
+  it "should preserve positions across printable blocks and mixed endings"
+    (fun () ->
+      for width = 56 to 72 do
+        let source =
+          String.make width 'a' ^ "\xff😀\r\n"
+          ^ String.make (128 - width) 'b'
+          ^ "\rc\t\n"
+        in
+        let index = create source in
+        let second = width + 7 in
+        let third = 136 in
+        equal_int ~expected:4 (Index.lines index);
+        for byte = 0 to String.length source do
+          let expected =
+            if byte <= width then (0, byte)
+            else if byte < width + 5 then (0, width + 1)
+            else if byte < second then (0, width + 3)
+            else if byte < third then (1, byte - second)
+            else if byte < third + 3 then (2, byte - third)
+            else (3, 0)
+          in
+          Test.assert_eq ~expected (at index byte)
+        done;
+        equal_int ~expected:second
+          (Index.byte_offset index ~line:1 ~character:0);
+        equal_int ~expected:third (Index.byte_offset index ~line:2 ~character:0);
+        exhausted (fun () ->
+            ignore (Index.create ~max_lines:3 (Source.of_string source)))
+      done);
   it "should ensure that invalid positions and limits fail safely" (fun () ->
       let index = create "" in
       List.iter
