@@ -48,6 +48,27 @@ x ∎ = refl
 chain : 1 + 1 ≡ 2
 chain = 1 + 1 ≡⟨ refl ⟩ 2 ≡⟨ refl ⟩ 2 ∎
 |});
+  it "should keep the visibility and label of a syntax hole" (fun () ->
+      let example domain argument =
+        "f : " ^ domain ^ " → (A → A) → A → A\nf g x = g x\nsyntax f "
+        ^ argument
+        ^ {| (λ x → h) = def[ x ∶ T ] h
+test : (def[ n ∶ ℕ ] suc n) 0 ≡ 1
+test = refl
+|}
+      in
+      accepts (example "{A : Set}" "{A = T}");
+      accepts (example "{A : Set}" "{T}");
+      accepts (example "⦃ A : Set ⦄" "⦃ A = T ⦄");
+      rejects (example "{A : Set}" "{B = T}") "unexpected hidden argument";
+      accepts
+        {|
+f : {g : ℕ → ℕ} → ℕ → ℕ
+f {g} x = g x
+syntax f {g = λ x → h} = def[ x ] h
+test : (def[ n ] suc n) 0 ≡ 1
+test = refl
+|});
   it "should ensure that a notation must fit its name" (fun () ->
       let declared notation =
         "f : ℕ → ℕ → ℕ\nf m n = m + n\n" ^ notation ^ "\n"

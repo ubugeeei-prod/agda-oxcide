@@ -64,7 +64,7 @@ and scoped_constructor = { constructor : int; fixed : entity option }
 and notation = {
   target_name : string;
   target : entity;
-  plan : (int list * int) list;
+  plan : (Parse.visibility * string option * int list * int) list;
 }
 
 (* A pattern synonym: the pattern it stands for, resolved where it was

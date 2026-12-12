@@ -1407,10 +1407,10 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           in
           ( head_of_use e ctx origin.first notation.target,
             List.map
-              (fun (binders, body) ->
+              (fun (visibility, arg_name, binders, body) ->
                 {
-                  arg_visibility = Explicit;
-                  arg_name = None;
+                  arg_visibility = Operators.visibility_of visibility;
+                  arg_name;
                   arg_tree = holes.(body);
                   arg_binders = List.map binder binders;
                   arg_checker = None;

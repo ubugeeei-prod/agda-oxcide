@@ -16,9 +16,8 @@ let declare e token name arguments notation =
   in
   let holes =
     List.concat_map
-      (function
-        | Parse.Hole hole -> [ hole ]
-        | Parse.Binding (binders, body) -> binders @ [ body ])
+      (fun (arg : Parse.syntax_argument) ->
+        arg.syntax_binders @ [ arg.syntax_body ])
       arguments
   in
   let names = List.map (text e) holes in
@@ -57,9 +56,11 @@ let declare e token name arguments notation =
   let index hole = Hashtbl.find position (text e hole) in
   let plan =
     List.map
-      (function
-        | Parse.Hole hole -> ([], index hole)
-        | Parse.Binding (binders, body) -> (List.map index binders, index body))
+      (fun (arg : Parse.syntax_argument) ->
+        ( arg.syntax_visibility,
+          Option.map (text e) arg.syntax_label,
+          List.map index arg.syntax_binders,
+          index arg.syntax_body ))
       arguments
   in
   let entry = Scope.entry (Notation { target_name; target; plan }) fixity in

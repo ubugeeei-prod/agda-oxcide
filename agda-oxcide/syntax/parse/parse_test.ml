@@ -732,7 +732,7 @@ two = Set
       (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
       | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
           (match arguments with
-          | [ Parse.Hole _; Parse.Binding ([ _ ], _) ] -> ()
+          | [ { syntax_binders = []; _ }; { syntax_binders = [ _ ]; _ } ] -> ()
           | _ -> fail "a hole and a binding were expected");
           (* Every token after the equals sign belongs to the notation. *)
           equal_int ~expected:6 (List.length notation)
@@ -745,6 +745,21 @@ two = Set
       ] ->
           equal_int ~expected:5 (List.length notation)
       | _ -> fail "the notation ran into the next declaration");
+      (match declarations "syntax f {A = T} ⦃ λ x → h ⦄ = go[ x ∶ T ] h" with
+      | [ { decl = Parse.Syntax { arguments; _ }; _ } ] ->
+          let shape (arg : Parse.syntax_argument) =
+            ( arg.syntax_visibility,
+              Option.is_some arg.syntax_label,
+              List.length arg.syntax_binders )
+          in
+          assert_eq
+            ~expected:[ (Parse.Implicit, true, 0); (Parse.Instance, false, 1) ]
+            (List.map shape arguments)
+      | _ -> fail "expected a named implicit hole and an instance binding");
+      rejects "syntax f {{T}} = go[ T ]" "expected the name of a hole";
+      rejects "syntax f {A = } = go[ T ]" "expected the name of a hole";
+      rejects "syntax f {A = (λ x → h)} = go[ x ] h"
+        "expected the name of a hole";
       rejects "syntax f (λ → b) = b" "expected a binder name";
       rejects "syntax f (λ x → (b)) = x b" "expected the name of a hole";
       rejects "syntax f x =" "expected a notation";

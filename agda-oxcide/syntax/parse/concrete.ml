@@ -92,7 +92,12 @@ and declaration = { token : int; decl : decl }
 
 (* An argument of the function a [syntax] declaration is for: a hole, or
    [(λ x → B)], which binds the names [x] in the hole [B]. *)
-and syntax_argument = Hole of int | Binding of int list * int
+and syntax_argument = {
+  syntax_visibility : visibility;
+  syntax_label : int option;
+  syntax_binders : int list;
+  syntax_body : int;
+}
 
 and decl =
   | Signature of {

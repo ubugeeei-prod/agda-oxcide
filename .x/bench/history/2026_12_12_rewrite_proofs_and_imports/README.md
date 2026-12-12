@@ -342,17 +342,6 @@ The eight-worker Cubical run accepted 93 of 1,091 modules, up from
 No outcomes regressed and no checks were incomplete. 590 files now
 reach the square endpoint mismatch in Equiv.Properties.
 
-## Projection operators
-
-The 2,099-definition control took a median 380.55 ms at 5d385968
-and 380.58 ms with projection operators on the left-hand side.
-[Raw milliseconds](fieldop_ms.csv)
-
-The eight-worker Cubical run accepted 105 of 1,091 modules and
-rejected 986. Five modules advanced to acceptance including Graph.Base
-and Graph.Path. No outcomes regressed or reported incomplete checks
-or internal errors.
-
 ## Local generated signatures
 
 Ten alternating CLI pairs after two warmups checked the same 50
@@ -374,3 +363,20 @@ modules passed, including Unit.Properties and InfNat.Properties.
 The eight-worker run accepted 100 of 1,091 and rejected 991, with
 no incomplete checks, internal errors or regressions. 665 rejections
 reach the square endpoint mismatch in Equiv.Properties.
+
+## Projection operators
+
+The 2,099-definition control took a median 380.55 ms at 5d385968
+and 380.58 ms with projection operators on the left-hand side.
+[Raw milliseconds](fieldop_ms.csv)
+
+The eight-worker Cubical run accepted 105 of 1,091 modules and
+rejected 986. Five modules advanced to acceptance including Graph.Base
+and Graph.Path. No outcomes regressed or reported incomplete checks
+or internal errors.
+
+## Hidden notation arguments
+
+The 2,099-definition control took a median 380.61 ms at 3e851cd8
+and 380.50 ms with implicit and instance notation arguments.
+[Raw milliseconds](hidden_ms.csv)

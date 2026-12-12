@@ -479,12 +479,17 @@ and declaration output depth (value : Parse.declaration) =
       node "syntax";
       name "name" index;
       List.iter
-        (function
-          | Parse.Hole index -> name "hole" index
-          | Parse.Binding (names, body) ->
+        (fun ({ syntax_visibility; syntax_label; syntax_binders; syntax_body } :
+               Parse.syntax_argument) ->
+          if syntax_visibility <> Parse.Explicit then
+            row output next ("syntax_argument " ^ visibility syntax_visibility);
+          Option.iter (name "label") syntax_label;
+          match syntax_binders with
+          | [] -> name "hole" syntax_body
+          | names ->
               row output next "syntax_binding";
               List.iter (token_ref output (next + 1) "name") names;
-              token_ref output (next + 1) "body" body)
+              token_ref output (next + 1) "body" syntax_body)
         arguments;
       List.iter (name "notation") notation
   | Unquote { kind; names; value } ->

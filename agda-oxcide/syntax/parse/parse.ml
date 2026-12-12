@@ -243,25 +243,58 @@ let syntax cursor first =
   if String.contains (Lex.text cursor.tokens name) '_' then
     fail_at name
       "syntax declarations are allowed only for simple names (without holes)";
+  let hole () =
+    if kind cursor <> Lex.Name then fail cursor "expected the name of a hole";
+    take cursor
+  in
+  let binding () =
+    expect cursor Lex.Lambda;
+    let binders = ref [] in
+    while kind cursor = Lex.Name || kind cursor = Lex.Underscore do
+      binders := take cursor :: !binders
+    done;
+    if !binders = [] then fail cursor "expected a binder name";
+    expect cursor Lex.Arrow;
+    (List.rev !binders, hole ())
+  in
   let arguments = ref [] in
   while kind cursor <> Lex.Equals do
-    match kind cursor with
-    | Lex.Name | Lex.Underscore -> arguments := Hole (take cursor) :: !arguments
-    | Lex.Left_paren ->
-        ignore (take cursor);
-        expect cursor Lex.Lambda;
-        let binders = ref [] in
-        while kind cursor = Lex.Name || kind cursor = Lex.Underscore do
-          binders := take cursor :: !binders
-        done;
-        if !binders = [] then fail cursor "expected a binder name";
-        expect cursor Lex.Arrow;
-        if kind cursor <> Lex.Name then
-          fail cursor "expected the name of a hole";
-        let body = take cursor in
-        expect cursor Lex.Right_paren;
-        arguments := Binding (List.rev !binders, body) :: !arguments
-    | _ -> fail cursor "expected an argument of the syntax declaration"
+    let syntax_visibility, syntax_label, (syntax_binders, syntax_body) =
+      match kind cursor with
+      | Lex.Name | Lex.Underscore -> (Explicit, None, ([], take cursor))
+      | Lex.Left_paren ->
+          ignore (take cursor);
+          let argument = binding () in
+          expect cursor Lex.Right_paren;
+          (Explicit, None, argument)
+      | (Lex.Left_brace | Lex.Left_instance) as opening ->
+          (* In syntax declarations Agda uses single-token instance
+             delimiters. A label names the parameter, not a hole. *)
+          let visibility, closing =
+            if opening = Lex.Left_brace then (Implicit, Lex.Right_brace)
+            else (Instance, Lex.Right_instance)
+          in
+          ignore (take cursor);
+          let label =
+            if
+              kind cursor = Lex.Name
+              && raw_kind cursor (cursor.position + 1) = Lex.Equals
+            then (
+              let label = take cursor in
+              expect cursor Lex.Equals;
+              Some label)
+            else None
+          in
+          let argument =
+            if kind cursor = Lex.Lambda then binding () else ([], hole ())
+          in
+          expect cursor closing;
+          (visibility, label, argument)
+      | _ -> fail cursor "expected an argument of the syntax declaration"
+    in
+    arguments :=
+      { syntax_visibility; syntax_label; syntax_binders; syntax_body }
+      :: !arguments
   done;
   expect cursor Lex.Equals;
   let notation = ref [] in
