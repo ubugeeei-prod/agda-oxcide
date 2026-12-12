@@ -5,14 +5,23 @@ import type { DocumentSymbol } from "./checker";
 // These providers look up declarations by name within the current document.
 export function connectDocumentNavigation(model: monaco.editor.ITextModel) {
   const names = new Map<string, DocumentSymbol | null>();
+  const operators = new Map<string, DocumentSymbol | null>();
   let version = -1;
 
   function update(symbols: readonly DocumentSymbol[]) {
     names.clear();
+    operators.clear();
     version = model.getVersionId();
     for (const symbol of symbols) {
       if (symbol.location.uri !== model.uri.toString()) continue;
-      names.set(symbol.name, names.has(symbol.name) ? null : symbol);
+      const { name } = symbol;
+      names.set(name, names.has(name) ? null : symbol);
+      // An operator with one fixed part is written without its holes at a
+      // use site, for example [_++_] as [++] and [_∎] as [∎].
+      const part = name.replace(/^_|_$/g, "");
+      if (part !== name && part !== "" && !part.includes("_")) {
+        operators.set(part, operators.has(part) ? null : symbol);
+      }
     }
   }
 
@@ -22,7 +31,10 @@ export function connectDocumentNavigation(model: monaco.editor.ITextModel) {
     if (!word) return;
     const line = model.getLineContent(position.lineNumber);
     if (line[word.startColumn - 2] === "." || line[word.endColumn - 1] === ".") return;
-    const symbol = names.get(word.word);
+    // A bare name and an operator part can share a spelling in the outline.
+    // Leave it unresolved when the outline cannot tell which one was meant.
+    if (names.has(word.word) && operators.has(word.word)) return;
+    const symbol = names.get(word.word) ?? operators.get(word.word);
     if (symbol) return { symbol, word };
   }
 

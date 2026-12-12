@@ -95,6 +95,22 @@ test.describe("phone editing", () => {
     await expect(page.getByRole("status")).toHaveText("Checked");
     await expect(declarations.getByRole("button", { name: "_++_", exact: true })).toHaveCount(0);
   });
+
+  test("shows info and jumps from an infix use to its declaration", async ({ page }) => {
+    await page.goto("playground/");
+    await expect(page.getByRole("status")).toHaveText("1 error");
+    await page.getByRole("button", { name: "Diagnostics", exact: true }).tap();
+    await page.getByRole("list", { name: "Diagnostics" }).getByRole("button").tap();
+    const editor = page.getByRole("textbox", { name: "Agda source" });
+    await editor.press("Home");
+    for (let i = 0; i < "[]       +".length; i++) await editor.press("ArrowRight");
+    await page.getByRole("button", { name: "Info", exact: true }).tap();
+    const hover = page.locator("#editor-overlays .monaco-hover");
+    await expect(hover).toContainText("_++_ : ∀ {A m n}");
+    await editor.press("Escape");
+    await page.getByRole("button", { name: "Jump", exact: true }).tap();
+    await expect(page.locator("#cursor-position")).toContainText("Ln 14,");
+  });
 });
 
 test("shows the example's mistake on first load and checks its correction", async ({ page }) => {
