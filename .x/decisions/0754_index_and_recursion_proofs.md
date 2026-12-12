@@ -21,3 +21,17 @@ does discharge the first obligation at natural zero and derives the
 second there. Agda 2.8.0 and agx check both directions and the closed
 example. This identifies the remaining obligation for this family. A
 general proof of the index solver's reconstruction remains open.
+
+## Bounded emptiness search
+
+Model the left-to-right field search in [0749](0749_health_record_emptiness.md)
+with an empty datatype, a fieldless record and records of two independent
+fields. `RecordSearch.sound` supplies a refutation for an empty type, a
+value for an inhabited type or a path beyond the budget for exhaustion.
+An empty first field can end a search before a deep second field.
+`monotone` shows that a larger depth budget preserves every conclusive
+result. `boundary` derives all three outcomes at an arbitrary depth
+including the implementation's limit of 32.
+
+Agda 2.8.0 and agx check these statements. Dependent fields and index
+refinement remain outside this search model.

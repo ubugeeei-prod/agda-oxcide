@@ -208,6 +208,108 @@ absurd-before-equality {{()}} refl
 absurd-after-equality : ∀ {n} → n ≡ suc zero → ZeroOnly n → ⊥
 absurd-after-equality refl ()
 
+-- Decision 0749. Model an empty datatype and finite eta records with
+-- zero or two independent fields. Search the left field first, stopping
+-- on an empty field or on exhaustion.
+module RecordSearch where
+  open import Agda.Builtin.Nat using (_+_)
+  open import Agda.Builtin.Unit using (⊤; tt)
+
+  data Shape : Set where
+    void unit : Shape
+    pair : Shape → Shape → Shape
+
+  Value : Shape → Set
+  Value void = ⊥
+  Value unit = ⊤
+  Value (pair a b) = Value a × Value b
+
+  data Result : Set where
+    empty occupied exhausted : Result
+
+  then-check : Result → Result → Result
+  then-check empty _ = empty
+  then-check exhausted _ = exhausted
+  then-check occupied r = r
+
+  search : ℕ → Shape → Result
+  search d void = empty
+  search d unit = occupied
+  search zero (pair a b) = exhausted
+  search (suc d) (pair a b) = then-check (search d a) (search d b)
+
+  -- A path to a record whose fields would require one more descent.
+  data Beyond : ℕ → Shape → Set where
+    limit : ∀ {a b} → Beyond zero (pair a b)
+    left : ∀ {d a b} → Beyond d a → Beyond (suc d) (pair a b)
+    right : ∀ {d a b} → Beyond d b → Beyond (suc d) (pair a b)
+
+  Evidence : ℕ → Shape → Result → Set
+  Evidence d t empty = ¬ Value t
+  Evidence d t occupied = Value t
+  Evidence d t exhausted = Beyond d t
+
+  combine : ∀ d a b r s → Evidence d a r → Evidence d b s →
+    Evidence (suc d) (pair a b) (then-check r s)
+  combine d a b empty s no _ = empty-field₁ no
+  combine d a b exhausted s path _ = left path
+  combine d a b occupied empty _ no = empty-field₂ no
+  combine d a b occupied occupied x y = inhabited x y
+  combine d a b occupied exhausted _ path = right path
+
+  sound : ∀ d t → Evidence d t (search d t)
+  sound d void = λ x → x
+  sound d unit = tt
+  sound zero (pair a b) = limit
+  sound (suc d) (pair a b) =
+    combine d a b (search d a) (search d b) (sound d a) (sound d b)
+
+  -- Increasing the budget can only change a previous exhaustion.
+  data Refines : Result → Result → Set where
+    still-empty : Refines empty empty
+    still-occupied : Refines occupied occupied
+    resume : ∀ {r} → Refines exhausted r
+
+  refine-pair : ∀ {r r′ s s′} → Refines r r′ → Refines s s′ →
+    Refines (then-check r s) (then-check r′ s′)
+  refine-pair still-empty _ = still-empty
+  refine-pair still-occupied next = next
+  refine-pair resume _ = resume
+
+  monotone : ∀ d n t → Refines (search d t) (search (d + n) t)
+  monotone d n void = still-empty
+  monotone d n unit = still-occupied
+  monotone zero n (pair a b) = resume
+  monotone (suc d) n (pair a b) =
+    refine-pair (monotone d n a) (monotone d n b)
+
+  -- A chain of records with one varying field and one trivial field.
+  wrap : ℕ → Shape → Shape
+  wrap zero t = t
+  wrap (suc n) t = pair (wrap n t) unit
+
+  same : ∀ r → then-check r occupied ≡ r
+  same empty = refl
+  same occupied = refl
+  same exhausted = refl
+
+  -- At any boundary, precisely the remaining search has to decide.
+  boundary : ∀ d t → search d (wrap d t) ≡ search zero t
+  boundary zero t = refl
+  boundary (suc d) t rewrite boundary d t = same (search zero t)
+
+  empty-at-limit : ∀ d → search d (wrap d void) ≡ empty
+  empty-at-limit d = boundary d void
+
+  fieldless-at-limit : ∀ d → search d (wrap d unit) ≡ occupied
+  fieldless-at-limit d = boundary d unit
+
+  past-limit : ∀ d t → search d (wrap d (pair t unit)) ≡ exhausted
+  past-limit d t = boundary d (pair t unit)
+
+  short-circuit : search 1 (pair void (pair unit unit)) ≡ empty
+  short-circuit = refl
+
 ------------------------------------------------------------------------
 -- The cycle rule needs a strongly rigid occurrence
 
