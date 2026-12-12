@@ -212,8 +212,7 @@ let error_header line =
   in
   search 0
 
-let matches_rejection ~source ~output rejection =
-  let expected = rejection.agda in
+let matches_errors ~source ~output expected =
   let headers = String.split_on_char '\n' output |> List.filter error_header in
   let rec matches unlocated headers =
     match (unlocated, headers) with
@@ -232,3 +231,9 @@ let matches_rejection ~source ~output rejection =
     | _, [] -> false
   in
   matches expected.unlocated headers
+
+let matches_rejection ~source ~output rejection =
+  matches_errors ~source ~output rejection.agda
+
+let first_error ~source ~output code =
+  matches_errors ~source ~output { unlocated = []; located = Some code }

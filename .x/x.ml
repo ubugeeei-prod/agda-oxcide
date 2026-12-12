@@ -186,8 +186,8 @@ let usage =
    replay checks freshly seeded differential cases with pinned Agda.\n\
    oracle accepts --features [FILTER] and --jobs N for the owned feature\n\
    cases. oracle --upstream-accepted and oracle --upstream-rejected select one \
-   upstream suite. feature-matrix regenerates the feature READMEs from the \
-   snapshots.\n\
+   upstream suite. oracle --proof-controls checks only the proof controls.\n\
+   feature-matrix regenerates the feature READMEs from the snapshots.\n\
    check and test accept --full to rerun verification and --no-cache to also \
    bypass cached proofs and Dune's shared build cache.\n\
    dashboard accepts --output PATH for the generated SVG.\n\

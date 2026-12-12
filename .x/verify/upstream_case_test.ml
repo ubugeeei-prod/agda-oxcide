@@ -100,6 +100,15 @@ let () =
             (matches ("Other.agda:1.2: error: [Other]\n" ^ group));
           assert_eq ~expected:false (matches "error: [One]\nerror: [Two]")
       | _ -> Test.fail "expected one rejection");
+  it "should require the first proof error in the selected file" (fun () ->
+      let matches output =
+        Upstream_case.first_error ~source:"A.agda" ~output "One"
+      in
+      let line = "A.agda:1.2: error: [One]\n" in
+      assert_eq ~expected:true (matches ("warning\n" ^ line));
+      assert_eq ~expected:false (matches ("error: [Other]\n" ^ line));
+      assert_eq ~expected:false (matches ("B.agda:4.5: error: [One]\n" ^ line));
+      assert_eq ~expected:false (matches "A.agda:1.2: error: [Other]\n"));
   it "should require the complete sequence for unlocated groups" (fun () ->
       match rejected ~has_flags:no_flags "A.agda\tOne,Two@unlocated\tbad\n" with
       | Ok [ case ] ->

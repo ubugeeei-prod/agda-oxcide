@@ -39,6 +39,9 @@ val matches_rejection : source:string -> output:string -> rejection -> bool
 (** Unlocated errors must occur first in order. A located group must then name
     [source]. An unlocated-only group must exhaust the error headers. *)
 
+val first_error : source:string -> output:string -> string -> bool
+(** The first Agda error must name [source] and have the given error code. *)
+
 val show_rejection : rejection -> string
 (** Describe the required sequence of Agda error headers. *)
 

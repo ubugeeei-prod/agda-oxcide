@@ -11,6 +11,7 @@
   agx-dev.dependency_policy
   agx-dev.feature_case
   agx-dev.manifest
+  agx-dev.proof_control
   agx-dev.upstream_case
   agx-dev.upstream_flags
   agx-exec
@@ -45,6 +46,16 @@
  (public_name agx-dev.manifest)
  (modules manifest)
  (libraries agx-json))
+
+(library
+ (name proof_control)
+ (public_name agx-dev.proof_control)
+ (modules proof_control))
+
+(test
+ (name proof_control_test)
+ (modules proof_control_test)
+ (libraries agx-dev.proof_control agx-test))
 
 (library
  (name upstream_case)

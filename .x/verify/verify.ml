@@ -754,6 +754,7 @@ type oracle_selection =
   | Features of string option
   | Upstream_accepted
   | Upstream_rejected
+  | Proof_controls
 
 type oracle_scope = { selection : oracle_selection; jobs : int }
 
@@ -1298,10 +1299,64 @@ let feature_matrix () =
     "feature matrix: %d cases written to %s, chapter READMEs and README.md\n"
     (List.length cases) path
 
+let check_proof_controls agda ~version =
+  let original file =
+    read_file (Filename.concat "agda-oxide/semantics/elab" file)
+  in
+  let check file text expected =
+    Exec.with_directory (fun scratch ->
+        let path = Filename.concat scratch file in
+        Out_channel.with_open_bin path (fun channel ->
+            output_string channel text);
+        let source = Unix.realpath path in
+        let result =
+          Exec.run ~timeout:60. ~max_output:1_048_576
+            [
+              agda;
+              "--safe";
+              "--without-K";
+              "--no-libraries";
+              "--ignore-interfaces";
+              "-i";
+              scratch;
+              source;
+            ]
+        in
+        let output = result.stdout ^ result.stderr in
+        match expected with
+        | None ->
+            if result.status <> Exec.Exited 0 then
+              fail
+                (Printf.sprintf "%s: expected Agda acceptance\n%s" file output)
+        | Some (case : Proof_control.t) ->
+            if
+              result.status <> Exec.Exited 42
+              || not (Upstream_case.first_error ~source ~output case.code)
+            then
+              fail
+                (Printf.sprintf "%s: %s: expected Agda exit 42 with [%s]\n%s"
+                   file case.title case.code output))
+  in
+  List.iter (fun file -> check file (original file) None) Proof_control.files;
+  List.iter
+    (fun (case : Proof_control.t) ->
+      match Proof_control.apply case (original case.file) with
+      | Error message -> fail (case.file ^ ": " ^ message)
+      | Ok (text, _) -> check case.file text (Some case))
+    Proof_control.cases;
+  Printf.printf
+    "oracle: %d original specifications accepted and %d proof controls \
+     rejected by Agda %s\n\
+     %!"
+    (List.length Proof_control.files)
+    (List.length Proof_control.cases)
+    version
+
 let check_oracle scope agda =
   let version = pinned_agda agda in
   match scope.selection with
   | All_cases ->
+      check_proof_controls agda ~version;
       check_owned_oracle agda ~version;
       check_upstream_acceptances agda ~version;
       check_upstream_rejections agda ~version;
@@ -1309,6 +1364,7 @@ let check_oracle scope agda =
   | Features filter -> check_features agda ~version ~jobs:scope.jobs ~filter
   | Upstream_accepted -> check_upstream_acceptances agda ~version
   | Upstream_rejected -> check_upstream_rejections agda ~version
+  | Proof_controls -> check_proof_controls agda ~version
 
 let check_naming () =
   let valid name =
@@ -1741,7 +1797,7 @@ let usage =
    feature cases, optionally of one chapter (ch08, ch08_data_types, or\n\
    data_types), with at most N concurrent Agda processes (default 4).\n\
    oracle --upstream-accepted and oracle --upstream-rejected select one \
-   upstream suite."
+   upstream suite. oracle --proof-controls checks only the proof controls."
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
@@ -1812,6 +1868,8 @@ let parse_invocation () =
             options agda mode { scope with selection = Upstream_accepted } rest
         | "--upstream-rejected" :: rest when oracle ->
             options agda mode { scope with selection = Upstream_rejected } rest
+        | "--proof-controls" :: rest when oracle ->
+            options agda mode { scope with selection = Proof_controls } rest
         | "--jobs" :: jobs :: rest when oracle -> (
             match int_of_string_opt jobs with
             | Some jobs when jobs > 0 && jobs <= 64 ->

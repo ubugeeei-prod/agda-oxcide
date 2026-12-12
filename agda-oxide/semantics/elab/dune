@@ -970,6 +970,7 @@
   records.agda
   applied_modules.agda)
  (libraries
+  agx-dev.proof_control
   agx-semantics.core
   agx-semantics.check
   agx-text-source
