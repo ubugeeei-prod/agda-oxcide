@@ -128,3 +128,9 @@ Reflection.Base.
 The same 2,099-definition control took a median 379.82 ms at the
 motive build and 379.03 ms with implicit labels and Glue comparison.
 [Raw milliseconds](glue_faces_ms.csv)
+
+## Generated projections and Glue reconstruction
+
+The 2,099-definition control took a median 388.47 ms in the Glue
+projection build and 388.11 ms with generated projections and Glue
+reconstruction. [Raw milliseconds](projections_ms.csv)

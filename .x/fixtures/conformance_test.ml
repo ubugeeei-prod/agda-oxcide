@@ -13,8 +13,10 @@ let cases =
   let univalence =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/Univalence.agda:68:3: \
-          typing: unsupported: a generated projection pattern\n")
+         ".x/fixtures/git/cubical/Cubical/Foundations/Univalence.agda:170:16: \
+          typing: prim^unglue ℓ ℓ A i1 (λ x → A) (λ x → idfun ℓ A , idIsEquiv \
+          ℓ A) , λ-1-snd-snd ℓ A w i0 != idfun ℓ A , idIsEquiv ℓ A at the \
+          endpoint i0 of the path\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",

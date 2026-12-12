@@ -926,6 +926,27 @@ same i j = G i
       in
       accepts ~options:cubical (system "e");
       rejects ~options:cubical (system "f") "at the endpoint i1");
+  it "should reconstruct the original Glue element from its image" (fun () ->
+      let program =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+postulate e : Bool ≃ Bool
+G : I → Set
+G i = primGlue Bool {φ = i} (λ _ → Bool) (λ _ → e)
+back : (i : I) → G i → Bool
+back i = prim^unglue {φ = i} {T = λ _ → Bool} {e = λ _ → e}
+round : (i : I) → G i → G i
+round i x = prim^glue {φ = i} {T = λ _ → Bool} {e = λ _ → e} (λ { (i = i1) → x }) (back i x)
+|}
+      in
+      accepts ~options:cubical
+        (program ^ "test : (i : I) (x : G i) → round i x ≡p x\ntest i x j = x\n");
+      rejects ~options:cubical
+        (program
+       ^ "test : (i : I) (x y : G i) → round i x ≡p y\ntest i x y j = y\n")
+        "at the endpoint i0");
   it "should transport through the two endpoint equivalences" (fun () ->
       let line =
         interval

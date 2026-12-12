@@ -51,8 +51,9 @@ type run = {
   (* Whether the computation was given a value that agx withholds, such as
      a type from [getContext]. *)
   withheld : bool ref;
-  (* The withheld terms, by key: the value each stands for and its type. *)
-  stand_ins : (int, term * term Lazy.t * int) Hashtbl.t;
+  (* The withheld terms, by key: term, type, context size, and whether
+     the quotation was taken in the original environment. *)
+  stand_ins : (int, term * term Lazy.t * int * bool) Hashtbl.t;
   (* [withNormalisation]'s setting for operations that process their result. *)
   normalising : bool ref;
   (* The context the computation started in: [inContext] extends it. *)
@@ -80,7 +81,8 @@ let withhold r (ctx : ctx) value type_ =
   Hashtbl.replace r.stand_ins key
     ( Core.quote core ctx.level value,
       lazy (Core.quote core ctx.level (Lazy.force type_)),
-      ctx.level );
+      ctx.level,
+      ctx.env == r.origin.env );
   r.withheld := true;
   VDef (Core.erased, [ EApp (VLit (Metavariable key)) ])
 
@@ -246,12 +248,28 @@ let rec unreflect r ctx value expected =
   match view r value with
   | VDef (id, [ EApp key ]) when id = Core.erased -> (
       match view r key with
-      | VLit (Metavariable _) when Option.is_some r.clause ->
-          unsupported e r.token "a withheld term in a generated clause"
+      | VLit (Metavariable key) when Option.is_some r.clause -> (
+          (* A projection-only clause can replay a quotation in its
+             original context. Reflect and check the term again, without
+             exposing its normalized shape to the metaprogram. *)
+          let refuse () =
+            unsupported e r.token "a withheld term in a generated clause"
+          in
+          match (r.clause, Hashtbl.find_opt r.stand_ins key) with
+          | Some { slots = [||]; _ }, Some (term, type_, _, true)
+            when ctx.env == r.origin.env -> (
+              match
+                Quotation.reflect_tc_term e ctx kit term
+                  (lazy (eval e ctx (Lazy.force type_)))
+              with
+              | Some reflected ->
+                  unreflect r ctx (eval e ctx reflected) expected
+              | None -> refuse ())
+          | _ -> refuse ())
       | VLit (Metavariable key) when Hashtbl.mem r.stand_ins key ->
           (* Like a reflected term, it is read by de Bruijn index in the
              context where it is unquoted. *)
-          let term, type_, level = Hashtbl.find r.stand_ins key in
+          let term, type_, level, _ = Hashtbl.find r.stand_ins key in
           let at term =
             if
               level > ctx.level
@@ -679,7 +697,34 @@ let clause_node r generation value =
         | _ -> unsupported e r.token "this literal pattern")
     | value -> non_canonical r ~value "literal"
   in
-  let patterns = List.map argument (items r patterns) in
+  let arguments = items r patterns in
+  (* A projection-only clause binds no pattern variables. Keep its
+     resolved field identities for the ordinary copattern planner. *)
+  let projection value =
+    match view r value with
+    | VCon (id, [ info; item ]) when id = r.kit.arg -> (
+        match view r item with
+        | VCon (tag, [ field ]) when tag = pattern_proj ->
+            if argument_info r info <> Explicit then
+              unsupported e r.token "a hidden generated projection";
+            let field = name r field in
+            if not (Ids.mem e.session.fields field) then
+              raise (Failed "proj applied to a name that is not a field");
+            Some field
+        | _ -> None)
+    | _ -> None
+  in
+  let fields =
+    if count = 0 && Option.is_some body then
+      List.filter_map projection arguments
+    else []
+  in
+  let patterns =
+    if fields = [] then List.map argument arguments
+    else if List.length fields <> List.length arguments then
+      unsupported e r.token "generated projections mixed with argument patterns"
+    else []
+  in
   (* Agda's [checkClauseTelescopeBindings]. *)
   (match
      List.filteri (fun index _ -> not bound.(index)) (Array.to_list names)
@@ -693,18 +738,53 @@ let clause_node r generation value =
            ^ String.concat ", " missing
            ^ ". All variables in the clause telescope must be bound in the \
               left-hand side.")));
-  {
-    token = r.token;
-    patterns;
-    with_patterns = [];
-    rewrites = [];
-    using_ = [];
-    withs = [];
-    body = Option.map generated body;
-    where_ = None;
-    children = [];
-    used = false;
-  }
+  ( fields,
+    {
+      token = r.token;
+      patterns;
+      with_patterns = [];
+      rewrites = [];
+      using_ = [];
+      withs = [];
+      body = Option.map generated body;
+      where_ = None;
+      children = [];
+      used = false;
+    } )
+
+let define_projected r id spelling clauses =
+  let e = r.e in
+  let clause (fields, (node : node)) =
+    if fields = [] then
+      unsupported e r.token "generated clauses with and without projections";
+    let rec project lhs = function
+      | [] -> lhs
+      | field :: rest ->
+          tick e.core;
+          let depth = Core.depth e.core in
+          Core.enter e.core;
+          let lhs =
+            project (Patterns.Lhs_field (lhs, [ field ], r.token, [])) rest
+          in
+          Core.restore_depth e.core depth;
+          lhs
+    in
+    let lhs = project (Patterns.Lhs_name (spelling, r.token, [])) fields in
+    let clause : Parse.clause =
+      {
+        lhs = placeholder r.token;
+        with_patterns = [];
+        rewrites = [];
+        using_ = [];
+        withs = [];
+        rhs = node.body;
+        where_ = None;
+      }
+    in
+    (r.token, clause, lhs)
+  in
+  Definitions.define_group ~allow_named:false e r.origin id spelling r.token
+    (List.map clause clauses)
 
 (* Agda's [defineFun]: the clauses are checked as the written clauses of
    the function are, coverage and termination included. Only a function
@@ -727,7 +807,11 @@ let define_function r name_value clauses =
     (fun () ->
       erased_position e (Ids.mem e.session.erased id) (fun () ->
           Definitions.checking_body e id (fun () ->
-              Definitions.define_function e r.origin id r.token nodes)))
+              if List.exists (fun (fields, _) -> fields <> []) nodes then
+                define_projected r id spelling nodes
+              else
+                Definitions.define_function e r.origin id r.token
+                  (List.map snd nodes))))
 
 (* Agda's error message for [typeError]: the parts side by side. *)
 let message r ctx parts =

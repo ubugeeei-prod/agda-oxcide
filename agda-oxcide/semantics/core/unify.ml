@@ -730,6 +730,12 @@ and unify st solving level left right =
             && (invert_successor_sum st level id spine other
                || use_injectivity st level id spine blocker other))
         then postpone st solving level left right
+    | VDef (id, spine), ((VRigid _ | VDef _) as other)
+      when st.faces.path >= 0 && glue_eta st level id spine other ->
+        ()
+    | ((VRigid _ | VDef _) as other), VDef (id, spine)
+      when st.faces.path >= 0 && glue_eta st level id spine other ->
+        ()
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then
           if path_application st left || path_application st right then
@@ -894,6 +900,36 @@ and unify_glue st solving level names left right =
               unify st solving level (at equiv) (at equiv'))
             maps)
   | _ -> unify_spine st solving level left right
+
+(* Reconstructing a Glue element from its image is eta only when
+   the given side agrees with that element on the whole extent. *)
+and glue_eta st level id spine other =
+  match spine with
+  | EApp image
+    :: EApp side
+    :: (EApp _ :: EApp _ :: EApp face :: [ _; _; _ ] as prefix) -> (
+      match (global st id).definition with
+      | Primitive (Kan (Glue _, names)) -> (
+          match force st image with
+          | VDef (head, EApp element :: arguments)
+            when (match (global st head).definition with
+                 | Primitive (Kan (Unglue { glue; _ }, _)) -> glue = id
+                 | _ -> false)
+                 && same_spine st level prefix arguments
+                 && same st level element other -> (
+              match face_maps st face with
+              | None -> false
+              | Some maps ->
+                  List.for_all
+                    (fun map ->
+                      let at = substitute_faces st names.endpoints level map in
+                      same st level
+                        (apply st (at side) (VDef (erased, [])))
+                        (at element))
+                    maps)
+          | _ -> false)
+      | _ -> false)
+  | _ -> false
 
 and path_application st id =
   match (global st id).definition with

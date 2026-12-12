@@ -1945,6 +1945,33 @@ and check_application_head e ctx tree token head arguments expected =
       let term, type_ =
         match (term, arguments, expected) with
         | ( Def id,
+            [
+              { arg_visibility = Explicit; _ }; { arg_visibility = Explicit; _ };
+            ],
+            VDef
+              ( glue,
+                [
+                  EApp equiv;
+                  EApp family;
+                  EApp face;
+                  EApp base;
+                  EApp lt;
+                  EApp la;
+                ] ) )
+          when Options.cubical e.options <> `None
+               && builtin e "prim^glue" = Some id
+               &&
+               match (Core.global e.core glue).definition with
+               | Primitive (Kan (Glue_type _, _)) -> true
+               | _ -> false ->
+            (* Infer the hidden arguments from the expected Glue type
+               before checking the side at its restricted context. *)
+            List.fold_left
+              (fun (term, type_) value ->
+                (App (term, quote e ctx value), instantiate_pi e type_ value))
+              (term, type_)
+              [ la; lt; base; face; family; equiv ]
+        | ( Def id,
             [ { arg_visibility = Explicit; _ } ],
             VDef (sub, [ _; EApp face; EApp carrier; EApp level ]) )
           when Options.cubical e.options <> `None

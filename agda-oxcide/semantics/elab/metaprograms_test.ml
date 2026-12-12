@@ -903,6 +903,32 @@ applied = refl
   let identity =
     clause1 "(\"n\" , vArg natT) ∷ []" "vArg (var 0) ∷ []" "var 0 []"
   in
+  it "should check generated projections in the result record" (fun () ->
+      let record =
+        generating
+        ^ {|
+record Inner : Set where
+  field value : ℕ
+record Outer : Set where
+  field inner : Inner
+        first : ℕ
+out : Outer
+unquoteDef out = bindTC (quoteTC ((λ (n : ℕ) → n) 4)) λ term → defineFun out
+  (clause [] (vArg (proj (quote Outer.first)) ∷ []) (lit (nat 3))
+|}
+      in
+      let nested field body =
+        record
+        ^ "  ∷ clause [] (vArg (proj (quote Outer.inner)) ∷ vArg (proj (quote "
+        ^ field ^ ")) ∷ []) (" ^ body ^ ") ∷ [])\n"
+      in
+      accepts
+        (nested "Inner.value" "term"
+        ^ "ok : Inner.value (Outer.inner out) ≡ 4\nok = refl\n");
+      rejects (record ^ "  ∷ [])\n") "no clause defines the field inner";
+      rejects (nested "Inner.value" "lit (string \"bad\")") "!=<";
+      rejects (nested "Outer.first" "term") "is not a field";
+      rejects (nested "zero" "term") "not a field");
   it "should check generated definitions as pinned Agda does" (fun () ->
       (* Agda 2.8.0 accepts each of these. *)
       accepts
