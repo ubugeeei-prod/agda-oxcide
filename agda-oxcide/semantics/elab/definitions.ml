@@ -314,6 +314,7 @@ let rec define_function ?(trailing = As_written) ?written_in e ctx id token
           bindings = [];
           dots = [];
           inexact = false;
+          erased_pattern = false;
           rest = node.patterns;
           trailing;
         })

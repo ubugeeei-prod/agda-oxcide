@@ -418,3 +418,9 @@ and 382.54 ms with inferred let function types, a 0.2% increase.
 The 2,099-definition control took a median 383.13 ms at 707c85b3
 and 382.05 ms with clause annotations, a 0.3% decrease.
 [Raw milliseconds](catchonly_ms.csv)
+
+## Erased constructor patterns
+
+The 2,099-definition control took a median 393.93 ms at e7c949ed
+and 394.41 ms with row-local erasure, a 0.1% increase.
+[Raw milliseconds](dead_ms.csv)

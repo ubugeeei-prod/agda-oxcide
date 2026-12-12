@@ -395,6 +395,8 @@ type row = {
   (* The case tree split a position where the clause has no constructor,
      literal, or dot pattern: Agda's clause is not exact there. *)
   inexact : bool;
+  (* This source row explicitly matched a quantity-zero constructor. *)
+  erased_pattern : bool;
 }
 
 type exposed = {

@@ -65,6 +65,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
                   bindings = !bindings;
                   dots = [];
                   inexact = false;
+                  erased_pattern = false;
                   rest = [];
                   trailing = As_written;
                 };
@@ -179,6 +180,7 @@ let with_ e p ctx (rhs : rhs) =
               bindings = !bindings;
               dots = [];
               inexact = false;
+              erased_pattern = false;
               rest = [];
               trailing = As_written;
             }
@@ -230,6 +232,7 @@ let with_ e p ctx (rhs : rhs) =
                   bindings = [];
                   dots = [];
                   inexact = false;
+                  erased_pattern = false;
                   rest = [];
                   trailing = As_written;
                 }

@@ -22,6 +22,45 @@ let () =
       rejects ~options
         (tagged ^ "make : ℕ → T\nmake n = dead n\n")
         "[DefinitionIsErased]");
+  let options = "{-# OPTIONS --erasure #-}\n" in
+  let tagged =
+    "data T : Set where\n\
+    \  live : ℕ → T\n\
+    \  @0 dead : ℕ → T\n\
+     @0 ghost : ℕ\n\
+     ghost = 7\n"
+  in
+  it "should enter compile-time mode for an explicit erased constructor"
+    (fun () ->
+      let check body = accepts ~options (tagged ^ body) in
+      check "f : T → ℕ\nf (live n) = n\nf (dead n) = ghost\n";
+      check "f : T → @0 ℕ → ℕ\nf (dead n) x = x\nf _ _ = 0\n";
+      check "f : T → ℕ\nf (dead n) = x where x = ghost\nf _ = 0\n";
+      check "f : T → ℕ\nf (dead n) with n\n... | _ = ghost\nf _ = 0\n";
+      check
+        "data W : Set where\n\
+        \  tag : T → W\n\
+         f : W → ℕ\n\
+         f (tag (dead n)) = ghost\n\
+         f _ = 0\n");
+  it "should keep wildcard and live clauses in run-time mode" (fun () ->
+      let check body =
+        rejects ~options (tagged ^ "f : T → ℕ\n" ^ body) "[DefinitionIsErased]"
+      in
+      check "f (live n) = n\nf _ = ghost\n";
+      check "f (dead n) = ghost\nf (live n) = ghost\n";
+      check "f (dead n) = ghost\nf _ = 0\ng : ℕ\ng = ghost\n";
+      rejects ~options
+        (tagged ^ "f : T → ℕ\nf (dead n) = true\nf _ = 0\n")
+        "Bool !=< Nat");
+  it "should require every clause splitting an erased argument to permit it"
+    (fun () ->
+      let start = tagged ^ "f : T → @0 Bool → ℕ\nf (dead n) true = ghost\n" in
+      accepts ~options (start ^ "f (dead n) false = 0\nf _ _ = 0\n");
+      accepts ~options (start ^ "f _ _ = 0\n");
+      rejects ~options
+        (start ^ "f _ false = 0\nf _ true = 1\n")
+        "SeveralConstructors");
   let constructors_must_fit_the_datatype's_universe () =
     rejects "data D : Set where\n  c : Set → D\n"
       "does not fit in the universe of its datatype";

@@ -7,7 +7,7 @@ ex06_erased_binding_used	reject	rejected	ch35_runtime_irrelevance/ex06_erased_bi
 ex07_erased_passed_on	accept	accepted
 ex08_erased_match_one_case	accept	accepted
 ex09_erased_match_branching	reject	rejected	ch35_runtime_irrelevance/ex09_erased_match_branching.agda:17:7: typing: [SplitError.ErasedDatatype.SeveralConstructors] Cannot branch on erased argument of datatype Vec Nat n
-ex10_erased_ctor	accept	rejected	ch35_runtime_irrelevance/ex10_erased_ctor.agda:19:18: typing: [DefinitionIsErased] Identifier ghost is declared erased, so it cannot be used here
+ex10_erased_ctor	accept	accepted
 ex11_erased_ctor_used	reject	rejected	ch35_runtime_irrelevance/ex11_erased_ctor_used.agda:15:10: typing: [DefinitionIsErased] Identifier dead is declared erased, so it cannot be used here
 ex12_erased_types	accept	rejected	ch35_runtime_irrelevance/ex12_erased_types.agda:9:6: syntax: expected a name
 ex13_erased_type_used	reject	rejected	ch35_runtime_irrelevance/ex13_erased_type_used.agda:9:6: syntax: expected a name

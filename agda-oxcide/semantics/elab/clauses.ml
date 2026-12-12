@@ -179,6 +179,12 @@ let rec normalize e (p : problem) bounds =
                          Heads.check_fixed_parameters e p.ctx token
                            (Heads.pattern_parameters e p.ctx token constructor)
                            parameters;
+                         (* A wildcard in the same branch has no such match. *)
+                         let row =
+                           if Ids.mem e.session.erased constructor then
+                             { row with erased_pattern = true }
+                           else row
+                         in
                          Some
                            (List.fold_left absorb row
                               (List.combine
@@ -377,6 +383,18 @@ let mark_inexact e ctx variable (rows : row list) =
       then row
       else { row with inexact = true })
     rows
+
+(* A split demanded only by erased clauses is a compile-time operation.
+   A later run-time row can still demand this split independently. *)
+let erased_split e (p : problem) variable =
+  List.for_all
+    (fun (row : row) ->
+      row.erased_pattern
+      || not
+           (List.exists
+              (fun (_, slot) -> at_split e p.ctx variable slot)
+              row.active))
+    p.rows
 
 (* Agda's [CoverageNoExactSplit], for a clause used at a leaf where it is not
    exact. *)
@@ -868,8 +886,10 @@ and split_literal e p variable token =
       "cannot match on a variable that is bound outside this definition";
   if (slot_binder p.ctx variable).irrelevant && e.erasing = 0 then
     fail e token "cannot match on an irrelevant argument";
-  if (slot_binder p.ctx variable).erased && e.compile_time = 0 then
-    unsupported e token "a match on an erased argument";
+  if
+    (slot_binder p.ctx variable).erased && e.compile_time = 0
+    && not (erased_split e p variable)
+  then unsupported e token "a match on an erased argument";
   let owns = aliases p variable in
   let rec key = function
     | [] -> None
@@ -1157,6 +1177,7 @@ and split e p (row : row) variable absurd token =
   then fail e token "cannot match on an irrelevant argument";
   let erased_scrutinee =
     (slot_binder p.ctx variable).erased && (not absurd) && e.compile_time = 0
+    && not (erased_split e p variable)
   in
   match
     match constructor_cases e p variable with
@@ -1321,6 +1342,11 @@ and split e p (row : row) variable absurd token =
         }
 
 and finish e p (row : row) =
+  if row.erased_pattern then
+    erased_position e true (fun () -> finish_in_scope e p row)
+  else finish_in_scope e p row
+
+and finish_in_scope e p (row : row) =
   match e.clause_modules with
   | [] -> finish_clause e p row
   | modules ->
