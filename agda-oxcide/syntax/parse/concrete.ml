@@ -138,11 +138,13 @@ and decl =
     }
   | Open of { name : expr; arguments : expr list; directive : directive }
   | Module of {
+      erasure : erasure option;
       name : expr option;
       params : binding list;
       body : declaration list;
     }
   | Module_alias of {
+      erasure : erasure option;
       opened : bool;
       name : int;
       params : binding list;

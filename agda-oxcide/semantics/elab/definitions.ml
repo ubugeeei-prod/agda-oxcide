@@ -515,6 +515,7 @@ let infer_definition ?(arguments = []) e ctx name token (clause : Parse.clause)
       in
       finish_declaration ?defer:(where_deferral e) e mark;
       let id = add_function e ctx name (quote e ctx type_) in
+      if e.compile_time > 0 then Ids.replace e.session.erased id ();
       let rec wrap count tree =
         if count = 0 then tree else wrap (count - 1) (Bind tree)
       in

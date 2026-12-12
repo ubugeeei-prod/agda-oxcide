@@ -378,6 +378,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       in
       if e.root then e.session.definitions <- e.session.definitions + 1;
       info.constructors <- [| constructor |];
+      if e.compile_time > 0 then Ids.replace e.session.erased constructor ();
       (* Projections. *)
       let record_type =
         let rec apply value slot =
@@ -419,7 +420,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           if binder.irrelevant && not (proposition e with_record field_type)
           then Ids.replace e.session.irrelevant projection ();
           (* The projection of an erased field is an erased definition. *)
-          if binder.erased then Ids.replace e.session.erased projection ();
+          if binder.erased || e.compile_time > 0 then
+            Ids.replace e.session.erased projection ();
           let rec wrap count tree =
             if count = 0 then tree else wrap (count - 1) (Bind tree)
           in

@@ -11,7 +11,7 @@ ex10_erased_ctor	accept	accepted
 ex11_erased_ctor_used	reject	rejected	ch35_runtime_irrelevance/ex11_erased_ctor_used.agda:15:10: typing: [DefinitionIsErased] Identifier dead is declared erased, so it cannot be used here
 ex12_erased_types	accept	rejected	ch35_runtime_irrelevance/ex12_erased_types.agda:9:6: syntax: expected a name
 ex13_erased_type_used	reject	rejected	ch35_runtime_irrelevance/ex13_erased_type_used.agda:9:6: syntax: expected a name
-ex14_erased_modules	accept	rejected	ch35_runtime_irrelevance/ex14_erased_modules.agda:8:8: syntax: expected a module name
+ex14_erased_modules	accept	accepted
 ex15_erased_projection_used	reject	rejected	ch35_runtime_irrelevance/ex15_erased_projection_used.agda:18:13: typing: [DefinitionIsErased] Identifier tag is declared erased, so it cannot be used here
 ex16_erased_match_without_k	reject	rejected	ch35_runtime_irrelevance/ex16_erased_match_without_k.agda:12:13: typing: [SplitError.ErasedDatatype.NoK] Cannot branch on erased argument of datatype x ≡ y because the K rule is turned off
 ex17_erased_match_k	accept	accepted

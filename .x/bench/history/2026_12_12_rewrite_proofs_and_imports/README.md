@@ -442,3 +442,9 @@ and 393.86 ms with the slot guard, a 0.1% decrease.
 The 2,099-definition control took a median 395.71 ms at 2b718d76
 and 394.85 ms with ignored attribute diagnostics, a 0.2% decrease.
 [Raw milliseconds](attrs_ms.csv)
+
+## Erased modules
+
+The 2,099-definition control took a median 385.49 ms at 9e2f773f
+and 384.88 ms with module quantities, a 0.2% decrease.
+[Raw milliseconds](erasemod_ms.csv)

@@ -4,6 +4,57 @@ open Source_cases
 
 let () =
   describe "applied_modules" @@ fun it ->
+  let options = "{-# OPTIONS --erasure #-}\n" in
+  it "should keep explicit and inferred members of erased modules erased"
+    (fun () ->
+      let declarations =
+        {|
+module @0 M where
+  f : @0 ℕ → ℕ
+  f n = n
+  v = 1
+  data D : Set where
+    c : D
+  record R : Set where
+    constructor mk
+    field x : ℕ
+open M
+|}
+      in
+      List.iter
+        (fun value ->
+          accepts ~options (declarations ^ "@0 " ^ value);
+          rejects ~options (declarations ^ value) "[DefinitionIsErased]")
+        [
+          "a : ℕ\na = f 1\n";
+          "a : ℕ\na = v\n";
+          "a : D\na = c\n";
+          "a : Set\na = D\n";
+          "a : R\na = mk 1\n";
+          "a : R → ℕ\na r = R.x r\n";
+        ];
+      let literal = "a : R\na = record { x = 1 }\n" in
+      accepts ~options (declarations ^ "@0 " ^ literal);
+      rejects ~options (declarations ^ literal) "[RecordIsErased]";
+      rejects declarations "[AttributeKindNotEnabled]");
+  it "should erase aliases without erasing the original module" (fun () ->
+      let declarations =
+        {|
+module M where
+  x = 1
+module @0 N = M
+module P (n : ℕ) where
+  y = n
+module @erased Q (@0 n : ℕ) = P n
+|}
+      in
+      accepts ~options (declarations ^ "a : ℕ\na = M.x\n@0 b : ℕ\nb = Q.y 1\n");
+      List.iter
+        (fun rhs ->
+          rejects ~options
+            (declarations ^ "a : ℕ\na = " ^ rhs ^ "\n")
+            "[DefinitionIsErased]")
+        [ "N.x"; "Q.y 1" ]);
   it "should check erasure through argumentless module aliases" (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in
       let declarations =

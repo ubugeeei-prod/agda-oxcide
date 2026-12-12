@@ -1751,6 +1751,10 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                (Core.short_name (Core.global e.core data).name))
       | Some ({ record = true; _ } as info) ->
           let constructor = info.constructors.(0) in
+          if e.compile_time = 0 && Ids.mem e.session.erased constructor then
+            fail e expr.first
+              "[RecordIsErased] A record expression corresponding to an erased \
+               record constructor must only be used in erased settings";
           let parameters = take info.parameters (arguments_of_spine spine) in
           let type_ =
             ref

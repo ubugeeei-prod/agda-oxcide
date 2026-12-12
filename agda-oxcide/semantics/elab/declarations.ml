@@ -453,8 +453,13 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
         e ctx token name params signature body
   | Parse.Record_constructor _ | Parse.Record_directive _ ->
       fail e token "this directive belongs in a record declaration"
-  | Parse.Module { name; params; body } -> module_ e ctx token name params body
-  | Parse.Module_alias { opened; name; params; target; directive } -> (
+  | Parse.Module { erasure = Some _; _ }
+  | Parse.Module_alias { erasure = Some _; _ }
+    when e.compile_time = 0 ->
+      erased_position e true (fun () -> declare_one e ctx declaration)
+  | Parse.Module { name; params; body; _ } ->
+      module_ e ctx token name params body
+  | Parse.Module_alias { opened; name; params; target; directive; _ } -> (
       (* A plain alias is filtered by its directive. An opened alias names
          the full application and uses the directive on the opening. *)
       let target, arguments =

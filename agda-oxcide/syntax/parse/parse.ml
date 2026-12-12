@@ -381,6 +381,7 @@ and record cursor first =
 
 and module_ cursor first ~opened =
   ignore (take cursor);
+  let erasure = optional_erasure cursor in
   let name =
     match kind cursor with
     | Lex.Underscore ->
@@ -400,14 +401,14 @@ and module_ cursor first ~opened =
     let directive = directive cursor in
     {
       token = first;
-      decl = Module_alias { opened; name; params; target; directive };
+      decl = Module_alias { erasure; opened; name; params; target; directive };
     }
   else (
     if opened then fail cursor "expected a module application";
     if not (accept_keyword cursor "where") then
       fail cursor "expected module where";
     let body = block cursor declaration in
-    { token = first; decl = Module { name; params; body } })
+    { token = first; decl = Module { erasure; name; params; body } })
 
 and fixity cursor first associativity =
   ignore (take cursor);

@@ -458,14 +458,23 @@ and declaration output depth (value : Parse.declaration) =
       node "open";
       applied_module module_ arguments;
       directive output next options
-  | Module { name = module_; params; body } ->
+  | Module { erasure = quantity; name = module_; params; body } ->
       node "module";
+      Option.iter (erasure output next) quantity;
       Option.iter (expr "name") module_;
       bindings params;
       declarations body
-  | Module_alias { opened; name = index; params; target; directive = options }
-    ->
+  | Module_alias
+      {
+        erasure = quantity;
+        opened;
+        name = index;
+        params;
+        target;
+        directive = options;
+      } ->
       node (if opened then "open_module_alias" else "module_alias");
+      Option.iter (erasure output next) quantity;
       name "name" index;
       bindings params;
       expr "target" target;
