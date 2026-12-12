@@ -727,7 +727,8 @@ let rewrite_rule st number =
     raise (Internal "unknown rewrite rule");
   st.rewrite_rules.(number)
 
-(* Make the numbered rules, oldest first, the ones reduction uses. *)
+(* Take the newest-first list in scope. Insert oldest first so the rules of
+   each head are tried newest first. *)
 let activate_rewrite_rules st numbers =
   let rules = List.rev_map (rewrite_rule st) numbers in
   let heads =
@@ -745,7 +746,7 @@ let activate_rewrite_rules st numbers =
     (fun rule ->
       let index = position rule.head 0 (Array.length heads) in
       table.(index) <- rule :: table.(index))
-    (List.rev rules);
+    rules;
   st.rewriting <-
     {
       heads = Iarray.init (Array.length heads) (Array.get heads);

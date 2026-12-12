@@ -219,7 +219,7 @@ let candidates view head =
   Option.value (Ids.find_opt view.instances head) ~default:[]
 
 let rewrite_relations view = view.rewrite_relations
-let rewrite_rules view = List.rev view.rewrite_rules
+let[@zero_alloc strict] rewrite_rules view = view.rewrite_rules
 let spend view steps = view.nested <- view.nested + steps
 let warn_on_import view message = view.import_warning <- Some message
 let note_usage_warning view = view.undecided_usage_warning <- true

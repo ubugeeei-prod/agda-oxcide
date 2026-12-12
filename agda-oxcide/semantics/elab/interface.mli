@@ -96,8 +96,9 @@ val rewrite_relations : 'scope view -> int list
 (** The relations that rewrite rules may target. *)
 
 val rewrite_rules : 'scope view -> int list
-(** The numbers of the rewrite rules that the module sees, oldest first: those
-    of its imports, transitively, and its own. *)
+[@@zero_alloc strict]
+(** The immutable rule numbers in scope, newest first. The list is shared across
+    events that add no rules. *)
 
 val spend : 'scope view -> int -> unit
 (** Steps that the check of an import took, which are not the module's own. *)

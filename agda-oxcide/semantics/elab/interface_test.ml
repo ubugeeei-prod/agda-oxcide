@@ -83,6 +83,19 @@ let () =
       numbers ~expected:[ 21; 20 ] (Interface.candidates loaded 3);
       numbers ~expected:[] (Interface.candidates view 4);
       assert_eq ~expected:true top.reusable);
+  it "should share rewrite numbers until an event adds a rule" (fun () ->
+      let loaded = Interface.view () in
+      let base = interface ~loaded 0 [ Rewrite_rule 3; Rewrite_rule 7 ] in
+      let empty = interface ~loaded 1 [ Imported ("Base", base) ] in
+      let view, _ = check ~loaded 2 [ Imported ("Base", base) ] in
+      let before = Interface.rewrite_rules view in
+      Interface.happened ~loaded view (Imported ("Empty", empty));
+      let after = Interface.rewrite_rules view in
+      Test.require (before == after)
+        "an import without new rules shares the list";
+      numbers ~expected:[ 7; 3 ] after;
+      Interface.happened ~loaded view (Rewrite_rule 10);
+      numbers ~expected:[ 10; 7; 3 ] (Interface.rewrite_rules view));
   it "should let a later binding of a builtin replace an earlier one" (fun () ->
       let loaded = Interface.view () in
       let first = interface ~loaded 0 [ Bound ("NATURAL", 7) ] in

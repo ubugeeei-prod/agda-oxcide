@@ -535,3 +535,42 @@ module LiteralViews where
   session-resolves ms {V} {m} {b} s p i r =
     lookup-agree (session-agree [] ms agree-[] s p)
       (session-own [] ms p i (lookup-sound b (bring* [] m) r))
+
+------------------------------------------------------------------------
+-- Rewrite rules in the current module
+
+-- Replaying imports visits their newly brought events in declaration order.
+-- Events already visited are absent from the model. Registering a rule
+-- prepends its identity. Imports without registrations leave the list
+-- unchanged, including those which bring no events at all.
+module RewriteViews where
+  data Event : Set where
+    register : ℕ → Event
+    other : Event
+    imported : List Event → Event
+
+  bring : List ℕ → Event → List ℕ
+  bring* : List ℕ → List Event → List ℕ
+  bring rules (register n) = n ∷ rules
+  bring rules other = rules
+  bring rules (imported es) = bring* rules es
+  bring* rules [] = rules
+  bring* rules (event ∷ es) = bring* (bring rules event) es
+
+  data NoRules : Event → Set
+  data NoRules* : List Event → Set
+
+  data NoRules where
+    other : NoRules other
+    imported : ∀ {es} → NoRules* es → NoRules (imported es)
+
+  data NoRules* where
+    [] : NoRules* []
+    _∷_ : ∀ {e es} → NoRules e → NoRules* es → NoRules* (e ∷ es)
+
+  unchanged : ∀ rules {e} → NoRules e → bring rules e ≡ rules
+  unchanged* : ∀ rules {es} → NoRules* es → bring* rules es ≡ rules
+  unchanged rules other = refl
+  unchanged rules (imported quiet) = unchanged* rules quiet
+  unchanged* rules [] = refl
+  unchanged* rules (quiet ∷ rest) rewrite unchanged rules quiet = unchanged* rules rest
