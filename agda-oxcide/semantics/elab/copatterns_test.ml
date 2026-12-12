@@ -73,6 +73,26 @@ line p i .snd = |}
       rejects ~options (path "suc zero") "at the endpoint i0";
       rejects ~options (path "rise i") "at the endpoint i1";
       rejects ~options (path "primIMax i i0") "!=<");
+  it "should check all four edges of a projected square" (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let square body =
+        {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+record R : Set where
+  constructor box
+  field value : ℕ
+open R
+base : box zero ≡p box zero
+base i = box zero
+square : (p : zero ≡p zero) → base ≡p base
+square p i j .value = |}
+        ^ body ^ "\n"
+      in
+      accepts ~options (square "zero");
+      rejects ~options (square "p i") "at the endpoint i0";
+      rejects ~options (square "p j") "at the endpoint i0";
+      rejects ~options (square "p (primIMin i j)") "at the endpoint i1");
   it "should check projected endpoints without enabling record eta" (fun () ->
       let options = "{-# OPTIONS --cubical #-}\n" in
       let line =

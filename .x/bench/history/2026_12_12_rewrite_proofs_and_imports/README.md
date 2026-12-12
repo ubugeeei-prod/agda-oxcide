@@ -284,3 +284,13 @@ and 393.33 ms with mixed projection branches, a 0.5% increase.
 The eight-worker Cubical run kept 71 of 1,091 accepted, 1,020
 rejected and none incomplete. The common failure in Foundations.HLevels
 moved from the mixed branches at line 716 to a square at line 733.
+
+## Projected path faces
+
+The 2,099-definition control took a median 395.74 ms at b8945b17
+and 394.14 ms with projected path faces.
+[Raw milliseconds](faces_ms.csv)
+
+The eight-worker Cubical run kept 71 of 1,091 accepted, 1,020
+rejected and none incomplete. The common failure in Foundations.HLevels
+moved from the square at line 733 to a field argument at line 753.

@@ -27,6 +27,7 @@ type part = {
 
 type boundary = {
   outer : ctx;
+  later : int;
   family : value;
   body : term;
   left : value;
@@ -166,18 +167,20 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     target := instantiate_pi e !target (slot_value ctx slot)
   done;
   let inner, result = open_result e ctx !target in
-  (* In [f p i .fst], the final interval pattern opens the path family
-     before the projection selects a field. The complete record must
-     still agree with both endpoints after the fields have been checked. *)
-  let inner, result, boundary =
+  (* Each interval pattern opens a path before the projection selects a
+     field. Retain both faces of each dimension for the completed body. *)
+  let rec open_paths (inner : ctx) result boundaries =
     match path_type e result with
-    | None -> (inner, result, None)
+    | None -> (inner, result, boundaries)
     | Some (_, family, x, y) ->
+        Core.tick e.core;
         let interval = interval_type e head in
-        ( bind e inner "" (Core.explicit "") interval,
-          Core.apply e.core family (VRigid (inner.level, [])),
-          Some (inner, family, x, y) )
+        open_paths
+          (bind e inner "" (Core.explicit "") interval)
+          (Core.apply e.core family (VRigid (inner.level, [])))
+          ((inner, family, x, y) :: boundaries)
   in
+  let inner, result, boundaries = open_paths inner result [] in
   let not_a_record () =
     fail e head
       (Printf.sprintf
@@ -194,7 +197,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     | _ -> not_a_record ()
   in
   let lazy_ = (not info.eta) || Ids.mem e.session.coinductive data in
-  if Option.is_some boundary && Ids.mem e.session.coinductive data then
+  if boundaries <> [] && Ids.mem e.session.coinductive data then
     unsupported e head "a path defined by copatterns into a coinductive record";
   (* A record that clauses can match on without eta could then tell a
      value by copatterns from its constructor. *)
@@ -428,20 +431,28 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
           if tactic_fields.(index) then Some (infer index) else None ))
       missing
   in
+  let boundaries =
+    match boundaries with
+    | [] -> []
+    | _ ->
+        let body = over (Def id) in
+        List.map
+          (fun (outer, family, left, right) ->
+            {
+              outer;
+              later = inner.level - outer.level - 1;
+              family;
+              body;
+              left;
+              right;
+              record = data;
+              info;
+              auxiliaries;
+            })
+          boundaries
+  in
   ( missing,
-    Option.map
-      (fun (outer, family, left, right) ->
-        {
-          outer;
-          family;
-          body = over (Def id);
-          left;
-          right;
-          record = data;
-          info;
-          auxiliaries;
-        })
-      boundary,
+    boundaries,
     List.filter (fun part -> part.clauses <> [])
     @@ List.sort
          (fun left right -> Int.compare left.first right.first)
@@ -460,7 +471,8 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
    would return the declared value without consulting any clause. Check
    fields in telescope order, using path eta at a path-valued field. *)
 let check_boundary e head
-    { outer = ctx; family; body; left; right; record; info; auxiliaries } =
+    { outer = ctx; later; family; body; left; right; record; info; auxiliaries }
+    =
   (* Descend only through fields themselves defined by copatterns.
      A whole no-eta value at the same type still needs conversion. *)
   let nested auxiliary record =
@@ -483,9 +495,31 @@ let check_boundary e head
       | Some id -> VDef (id, [])
       | None -> fail e head ("a path needs the " ^ name ^ " builtin")
     in
-    let actual = Core.eval e.core (point :: ctx.env) body in
+    (* Check a whole face, leaving every later interval generic. Testing
+       only the corners would miss a nonconstant loop on that face. *)
+    let rec face (ctx : ctx) env result expected remaining =
+      if remaining = 0 then (ctx, env, result, expected)
+      else
+        match path_type e result with
+        | None -> unsupported e head "a varying path head at a record boundary"
+        | Some (_, family, _, _) ->
+            Core.tick e.core;
+            let fresh = VRigid (ctx.level, []) in
+            face
+              (bind e ctx "" (Core.explicit "") (interval_type e head))
+              (fresh :: env)
+              (Core.apply e.core family fresh)
+              (Core.apply e.core expected fresh)
+              (remaining - 1)
+    in
+    let ctx, env, result, expected =
+      face ctx (point :: ctx.env)
+        (Core.apply e.core family point)
+        expected later
+    in
+    let actual = Core.eval e.core env body in
     let parameters =
-      match Core.force e.core (Core.apply e.core family point) with
+      match Core.force e.core result with
       | VDef (id, spine) when id = record ->
           take info.parameters (arguments_of_spine spine)
       | _ -> unsupported e head "a varying record head at a path endpoint"
