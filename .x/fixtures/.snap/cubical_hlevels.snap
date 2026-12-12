@@ -1,1 +1,1 @@
-.x/fixtures/git/cubical/Cubical/Foundations/HLevels.agda:716:1: typing: isOfHLevelΣ' cannot be defined by projections: its result type isOfHLevel (A.ℓ ⊔ B.ℓ) n (Σ A.ℓ B.ℓ A B) is not a record type
+.x/fixtures/git/cubical/Cubical/Foundations/HLevels.agda:733:6: typing: ΣSquareSet cannot be defined by projections: its result type PathP (A.ℓ ⊔ B.ℓ) (λ i → Σ A.ℓ B.ℓ A B) (s ) (q ) is not a record type

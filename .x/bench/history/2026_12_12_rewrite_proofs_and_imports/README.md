@@ -274,3 +274,13 @@ All 1,091 eight-worker Cubical outcomes were unchanged, including 71
 acceptances and no incomplete checks or internal errors. 776 files
 moved from the retract at line 422 of Foundations.HLevels to the
 mixed projection clauses at line 716.
+
+## Mixed projection branches
+
+The 2,099-definition control took a median 391.34 ms at 171885b4
+and 393.33 ms with mixed projection branches, a 0.5% increase.
+[Raw milliseconds](mixed_ms.csv)
+
+The eight-worker Cubical run kept 71 of 1,091 accepted, 1,020
+rejected and none incomplete. The common failure in Foundations.HLevels
+moved from the mixed branches at line 716 to a square at line 733.

@@ -532,7 +532,14 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
 (* Define a function from its clauses. Clauses that project the result
    define it field by field, each field as a function of its own. *)
 let rec define_group ?(allow_named = true) e ctx id name head mine =
-  if not (List.exists Copatterns.projected mine) then
+  let projected = List.exists Copatterns.projected mine in
+  if
+    (not projected)
+    || List.exists (function _, _, Lhs_name _ -> true | _ -> false) mine
+  then
+    let mine =
+      if projected then Copatterns.mixed_branches e ctx mine else mine
+    in
     define_function
       ~trailing:(if e.shadowing then Let_binding else As_written)
       e ctx id head

@@ -38,6 +38,87 @@ type boundary = {
 
 let projected (_, _, lhs) = match lhs with Lhs_field _ -> true | _ -> false
 
+(* A split can determine that just one branch returns a record. Group
+   adjacent projections with identical argument patterns into a copattern
+   lambda checked at the refined branch type. Keep all field patterns
+   and bodies for the ordinary projection planner. *)
+let mixed_branches e ctx clauses =
+  let same left right =
+    match (left, right) with
+    | Mixfix.Leaf (a : Parse.expr), Mixfix.Leaf (b : Parse.expr)
+      when a.last - a.first = b.last - b.first ->
+        let rec tokens i =
+          if i > a.last then true
+          else (
+            Core.tick e.core;
+            String.equal (text e i) (text e (b.first + i - a.first))
+            && tokens (i + 1))
+        in
+        tokens a.first
+    | _ -> false
+  in
+  let field args (clause : Parse.clause) ids token after =
+    let atom = { Parse.first = token; last = token; form = Parse.Ident } in
+    (* The lambda resolves its projections inside the branch. Do not
+       reinterpret a field as a dot pattern under a shadowing binder. *)
+    let spelling = text e token in
+    let shadows = function
+      | Mixfix.Leaf (expr : Parse.expr) ->
+          let rec mentions i =
+            i <= expr.last
+            &&
+            (Core.tick e.core;
+             String.equal (text e i) spelling || mentions (i + 1))
+          in
+          mentions expr.first
+      | _ -> true
+    in
+    if
+      clause.where_ <> None || clause.withs <> [] || clause.rewrites <> []
+      || clause.using_ <> [] || clause.with_patterns <> []
+      || List.exists shadows args
+      || not
+           (match field_of e ctx atom with
+           | Some (id, _) -> ids = [ id ]
+           | _ -> false)
+    then unsupported e token "a mixed projection clause in this form";
+    let argument = function
+      | Mixfix.Leaf expr -> expr
+      | _ -> unsupported e token "an operator pattern after a mixed projection"
+    in
+    let patterns =
+      { atom with form = Parse.Dot atom } :: List.map argument after
+    in
+    { Parse.patterns; body = clause.rhs }
+  in
+  let rec collect name arguments fields = function
+    | (_, clause, Lhs_field (Lhs_name (other, _, args), ids, token, after))
+      :: rest
+      when String.equal name other && List.equal same arguments args ->
+        collect name arguments
+          (field args clause ids token after :: fields)
+          rest
+    | rest -> (List.rev fields, rest)
+  in
+  let rec group acc = function
+    | [] -> List.rev acc
+    | ( token,
+        clause,
+        Lhs_field ((Lhs_name (name, _, args) as root), ids, at, after) )
+      :: rest ->
+        let fields, rest =
+          collect name args [ field args clause ids at after ] rest
+        in
+        let rhs =
+          { Parse.first = at; last = at; form = Parse.Ext_lambda fields }
+        in
+        group ((token, { clause with rhs = Some rhs }, root) :: acc) rest
+    | (token, _, Lhs_field _) :: _ ->
+        unsupported e token "a nested mixed projection"
+    | entry :: rest -> group (entry :: acc) rest
+  in
+  group [] clauses
+
 let hidden_pattern (tree : Parse.expr Mixfix.tree) =
   match tree with
   | Mixfix.Leaf { form = Parse.Braces _ | Parse.Double_braces _; _ } -> true

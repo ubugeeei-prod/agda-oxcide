@@ -326,17 +326,34 @@ irr (local n) = helper n
       rejects
         (irrelevant ^ "bad : {A : Set} → .(Irr A) → Irr A\nbad [ a ] = [ a ]\n")
         "cannot match on an irrelevant argument");
-  it "should ensure that forms that are not implemented are named" (fun () ->
-      rejects
+  it "should check projections after refining the branch type" (fun () ->
+      accepts
         (pair
        ^ {|
 mixed : ℕ → ℕ × Bool
 mixed zero = 0 , true
 fst (mixed (suc n)) = n
 snd (mixed (suc n)) = false
+ok : mixed 3 ≡ (2 , false)
+ok = refl
 |}
-        )
-        "unsupported: clauses of mixed both with and without a projection");
+        );
+      let branch field =
+        pair
+        ^ {|
+T : Bool → Set
+T true = ℕ × (ℕ → ℕ)
+T false = ℕ
+branch : (b : Bool) → T b
+branch true .fst = 2
+|}
+        ^ field ^ "branch false = 4\n"
+      in
+      accepts
+        (branch "branch true .snd x = suc x\n"
+        ^ "test : snd (branch true) 3 ≡ 4\ntest = refl\n");
+      rejects (branch "") "no clause defines the field snd";
+      rejects (branch "branch true .snd x = false\n") "!=<");
   let guarded = "{-# OPTIONS --guardedness #-}\n" in
   let stream =
     {|
