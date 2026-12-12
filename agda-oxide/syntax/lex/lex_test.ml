@@ -14,10 +14,28 @@ let () =
           assert_eq ~expected:Lex.Exponent (Lex.kind tokens 0);
           equal_string ~expected:s (Lex.text tokens 0);
           equal_int ~expected:(-1) (Lex.natural tokens 0))
-        [ "50e3"; "-1E3"; "0e+12"; "001E-20" ];
+        [ "50e3"; "-1E3"; "0e+12"; "001E-20"; "-09e+0"; "9E09"; "0e-0" ];
       List.iter
-        (fun s -> assert_eq ~expected:Lex.Name (Lex.kind (scan s) 0))
-        [ "e3"; "1e"; "1e-"; "1E++1"; "3e12m" ]);
+        (fun s ->
+          let tokens = scan s in
+          assert_eq ~expected:Lex.Name (Lex.kind tokens 0);
+          equal_string ~expected:s (Lex.text tokens 0))
+        [
+          "e3"; "1e"; "1e-"; "1E+"; "1E++1"; "3e12m"; "+5e3"; "0x1e-2"; "0b10e3";
+        ]);
+  it "should keep the sign, point and exponent in a lossless fraction"
+    (fun () ->
+      let tokens = scan "(-9.0E-9)" in
+      equal_int ~expected:5 (Lex.count tokens);
+      assert_eq ~expected:Lex.Left_paren (Lex.kind tokens 0);
+      assert_eq ~expected:Lex.Negative (Lex.kind tokens 1);
+      equal_int ~expected:9 (Lex.natural tokens 1);
+      equal_string ~expected:"-9" (Lex.text tokens 1);
+      assert_eq ~expected:Lex.Dot (Lex.kind tokens 2);
+      assert_eq ~expected:Lex.Exponent (Lex.kind tokens 3);
+      equal_string ~expected:"0E-9" (Lex.text tokens 3);
+      equal_int ~expected:(-1) (Lex.natural tokens 3);
+      assert_eq ~expected:Lex.Right_paren (Lex.kind tokens 4));
   let significant tokens =
     List.init (Lex.count tokens) Fun.id
     |> List.filter (fun index ->
@@ -146,9 +164,12 @@ let () =
           ("1_024", 1024);
           ("0b11_01", 13);
           ("0xDE_AD", 57005);
+          ("0xE9", 233);
+          ("0x1e2", 482);
           (Int.to_string max_int, max_int);
           (Printf.sprintf "0x%x" max_int, max_int);
           ("0b" ^ String.make (Sys.int_size - 1) '1', max_int);
+          (Int64.to_string (Int64.succ (Int64.of_int max_int)), -1);
           (Int.to_string max_int ^ "0", -1);
           ("0x" ^ String.make 32 'f', -1);
           ("0b1" ^ String.make (Sys.int_size - 1) '0', -1);
@@ -159,12 +180,23 @@ let () =
           let tokens = scan spelling in
           assert_eq ~expected:Lex.Invalid (Lex.kind tokens 0);
           equal_string ~expected:spelling (Lex.text tokens 0))
-        [ "f_12"; "_0xAB_"; "0b1_g"; "1__2" ];
+        [
+          "f_12";
+          "_0xAB_";
+          "0b1_g";
+          "1__2";
+          "f_09e+0";
+          "1e+2_3";
+          "1_2_e3";
+          "1_0_";
+          "1_A";
+        ]);
+  it "should leave malformed radix words available as names" (fun () ->
       List.iter
         (fun spelling ->
           let tokens = scan spelling in
           assert_eq ~expected:Lex.Name (Lex.kind tokens 0))
-        [ "10th"; "0b102"; "0x"; "f_0xAg" ]);
+        [ "10th"; "0b102"; "0x"; "f_0xAg"; "0x:"; "0xG"; "1x2"; "0a1" ]);
   it "should recognize Unicode instance braces only as whole words" (fun () ->
       let text = "⦃ x ⦄ ⦃x x⦄" in
       preserves_every_byte text;

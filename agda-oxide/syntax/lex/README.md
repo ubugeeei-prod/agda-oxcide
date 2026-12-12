@@ -32,10 +32,17 @@ Integer literals are `Decimal` digit runs, `Natural` literals with a `0x` or
 `0b` prefix or `_` digit separators, and `Negative` literals with a leading
 `-`. `natural` reads their magnitude from the source without copying and refuses
 a value outside the machine-integer range. `literal` decodes the escapes of a
-string or character token on request. A point between digits is not part of a
-number token; the parser joins a floating-point literal. Mixfix parsing and
-complete layout conformance belong to later lossless passes; lexical success
-alone is never checking success. The safe model proves, for
+string or character token on request.
+
+An `Exponent` token contains decimal digits, an `e` or `E`, and more decimal
+digits. A leading `-` and an exponent sign (`+` or `-`) are optional.
+`0x1e2` is a hexadecimal integer and `1E+` is a name. The parser joins
+adjacent tokens across a decimal point. For example, `-9.0E-9` has three
+tokens, `Negative`, `Dot`, and `Exponent`. Only the first token has an
+integer magnitude.
+
+Later passes handle mixfix parsing and layout. Lexical success alone
+does not establish that the program checks. The safe model proves, for
 every scanning rule and input, that token lengths sum to the source length,
 that every token is non-empty, that cutting the source at the token lengths and
 concatenating reproduces it, and that recovery gives each byte its own token.
