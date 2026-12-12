@@ -461,6 +461,4 @@ let add_rules e ctx token names =
           | Some { entity = Synonym _; _ } -> not_a_rule ()
           | Some _ -> unsupported e token ("a rewrite rule named " ^ name))
       names
-    |> List.iter (fun rule ->
-           happened e
-             (Interface.Rewrite_rule (Core.add_rewrite_rule e.core rule)))
+    |> add_rewrite_rules e

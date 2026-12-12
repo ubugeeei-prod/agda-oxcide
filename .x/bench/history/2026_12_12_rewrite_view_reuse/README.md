@@ -17,3 +17,12 @@ reported peak resident memory.
 | Reuse when the list is unchanged | 29.86 ms | 18.08 MiB |
 
 [Paired samples](imports.csv)
+
+The six-module standard library control without rewrite rules gave
+2,904.76 ms before reuse and 2,861.16 ms after it in nine paired runs.
+Diagnostics and exit status matched. [Control samples](rule_free_control.csv)
+
+The follow-up published the table once for the 256-rule pragma. In a
+separate 15-pair run against `a7c5b518`, wall median fell from 29.19 ms
+to 27.23 ms. Both medians used 18.08 MiB peak RSS. The check output
+remained identical. [Follow-up samples](batched_pragma.csv)

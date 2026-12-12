@@ -1538,6 +1538,17 @@ let happened e event =
   let after = Interface.rewrite_rules view in
   if before != after then Core.activate_rewrite_rules e.core after
 
+let add_rewrite_rules e = function
+  | [] -> ()
+  | rules ->
+      let view = e.session.view in
+      List.iter
+        (fun rule ->
+          let number = Core.add_rewrite_rule e.core rule in
+          Interface.happened ~loaded:e.session.loaded view (Rewrite_rule number))
+        rules;
+      Core.activate_rewrite_rules e.core (Interface.rewrite_rules view)
+
 (* Checked equality with an Agda-style mismatch report. *)
 (* A metavariable of a record type with eta is a tuple of its fields. Agda
    compares a projection of it by expanding it, so a comparison that fails
