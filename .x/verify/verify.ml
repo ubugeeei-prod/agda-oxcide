@@ -13,7 +13,6 @@ exception Failed of string
 
 let fail message = raise (Failed message)
 let log_number = ref 0
-let native_cases = ref 0
 
 type verification = Incremental | Full | Uncached
 
@@ -54,16 +53,6 @@ let audit ?announce progress label check =
   phase ?announce progress label (fun () ->
       check ();
       "")
-
-let count_cases text =
-  String.split_on_char '\n' text
-  |> List.fold_left
-       (fun count line ->
-         match List.rev (String.split_on_char ' ' line) with
-         | "passed" :: "cases" :: "named" :: number :: _ ->
-             count + Option.value ~default:0 (int_of_string_opt number)
-         | _ -> count)
-       0
 
 let rec make_directory path =
   if path <> "." && not (Sys.file_exists path) then (
@@ -144,18 +133,21 @@ let progress_environment ~mode =
     (("AGX_TEST_PROGRESS", Some "1")
     :: (if mode = Uncached then [ ("DUNE_CACHE", Some "disabled") ] else []))
 
-let run_live ~mode progress label arguments =
-  Progress.start progress label;
+let native_label = "Build and test native targets"
+let native_timeout = 5400.
+let native_output_limit = 64 * 1024 * 1024
+
+let run_native ~mode progress arguments =
+  Progress.start progress native_label;
   let environment = progress_environment ~mode in
   try
     let result =
-      Exec.run ~environment ~timeout:5400.
-        ~max_output:(64 * 1024 * 1024)
-        ~on_output:(Progress.feed progress) arguments
+      Exec.run ~environment ~timeout:native_timeout
+        ~max_output:native_output_limit ~on_output:(Progress.feed progress)
+        arguments
     in
     log_and_check arguments result;
-    Progress.finish progress;
-    result.stdout ^ result.stderr
+    Progress.finish progress
   with error ->
     Progress.fail progress;
     raise error
@@ -351,9 +343,6 @@ type background = {
   started : float;
   mutable status : Unix.process_status option;
 }
-
-let native_timeout = 5400.
-let native_output_limit = 64 * 1024 * 1024
 
 let start_background ~mode arguments =
   let base = next_log_base () in
@@ -555,8 +544,7 @@ let native_build ~mode ~format =
 (* Replay what the concurrent build has written so far, then follow it until
    it exits. The phase reports the build's own elapsed time. *)
 let follow_native progress background =
-  Progress.start ~since:background.started progress
-    "Build and test native targets";
+  Progress.start ~since:background.started progress native_label;
   let readers =
     List.map
       (fun (stream, suffix) ->
@@ -602,10 +590,7 @@ let follow_native progress background =
             wait ())
   in
   match Fun.protect ~finally:close wait with
-  | Unix.WEXITED 0 ->
-      Progress.finish progress;
-      read_file (background.base ^ ".stdout.log")
-      ^ read_file (background.base ^ ".stderr.log")
+  | Unix.WEXITED 0 -> Progress.finish progress
   | _ -> background_failure background
   | exception error ->
       stop_background background;
@@ -613,11 +598,7 @@ let follow_native progress background =
 
 let check_native progress ~mode ~format =
   check_toolchain progress;
-  let output =
-    run_live ~mode progress "Build and test native targets"
-      (native_build ~mode ~format)
-  in
-  native_cases := count_cases output
+  run_native ~mode progress (native_build ~mode ~format)
 
 let emit_check_rule ~alias ~action sources =
   Printf.printf "(rule (alias %s)\n" alias;
@@ -1787,7 +1768,8 @@ let check_all ~mode progress agda =
       let background = Option.get !native in
       check_toolchain progress;
       check_proofs ~background ~mode progress agda;
-      native_cases := count_cases (follow_native progress background))
+      follow_native progress background;
+      background.base)
 
 let usage =
   "Usage: verify \
@@ -1800,7 +1782,12 @@ let usage =
    oracle --upstream-accepted and oracle --upstream-rejected select one \
    upstream suite. oracle --proof-controls checks only the proof controls."
 
-let record_verification () =
+let record_verification ~native_log =
+  let native_cases =
+    Progress.count_cases
+      (read_file (native_log ^ ".stdout.log")
+      ^ read_file (native_log ^ ".stderr.log"))
+  in
   let sources = List.concat_map files implementation_roots in
   let implementations = List.filter implementation sources in
   let count = List.length implementations in
@@ -1832,7 +1819,7 @@ let record_verification () =
         ("modules", Json.int count);
         ("specifications", Json.int count);
         ("tested_modules", Json.int tests);
-        ("native_cases", Json.int !native_cases);
+        ("native_cases", Json.int native_cases);
         ("line_coverage", Json.null);
         ("branch_coverage", Json.null);
         ("native_refinement", Json.string "open");
@@ -1893,8 +1880,8 @@ let verification () =
       print_endline usage;
       0
   | "all" ->
-      check_all ~mode progress agda;
-      if mode <> Incremental then record_verification ();
+      let native_log = check_all ~mode progress agda in
+      if mode <> Incremental then record_verification ~native_log;
       print_logs ();
       0
   | "native" ->

@@ -41,6 +41,11 @@ val finish : ?detail:string -> t -> unit
 val fail : t -> unit
 (** End the phase as failed. *)
 
+val count_cases : string -> int
+(** Sum the [N named cases passed] suffixes in the complete native log for the
+    verification report. Raw lines need no group label and have no display
+    length limit. *)
+
 val failure_excerpt : limit:int -> stdout:string -> stderr:string -> string
 (** Prefer the first compiler or test diagnostic. Keep the excerpt within
     [limit] bytes. The caller retains both complete streams. *)

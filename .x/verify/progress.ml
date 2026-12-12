@@ -108,10 +108,24 @@ let start ?(announce = true) ?since progress label =
       progress.active <- true)
     else progress.write (heading ^ "\n")
 
+let named_count text =
+  match List.rev (String.split_on_char ' ' text) with
+  | "passed" :: "cases" :: "named" :: count :: _ -> Some count
+  | _ -> None
+
+let count_cases text =
+  String.split_on_char '\n' text
+  |> List.fold_left
+       (fun count line ->
+         match Option.bind (named_count line) int_of_string_opt with
+         | Some number -> count + number
+         | None -> count)
+       0
+
 let line progress text =
   let text = String.trim text in
-  match List.rev (String.split_on_char ' ' text) with
-  | "passed" :: "cases" :: "named" :: count :: _ -> (
+  match named_count text with
+  | Some count -> (
       match (int_of_string_opt count, String.index_opt text ':') with
       | Some count, Some colon
         when count >= 0 && count <= max_int - progress.tests ->
@@ -119,7 +133,7 @@ let line progress text =
           progress.tests <- progress.tests + count;
           test_activity progress (String.sub text 0 colon)
       | _ -> ())
-  | _ -> (
+  | None -> (
       if String.starts_with ~prefix:"test: " text && progress.interactive then
         match String.index_from_opt text 6 '/' with
         | Some finish ->

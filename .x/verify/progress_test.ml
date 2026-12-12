@@ -4,6 +4,22 @@ let contains = Test.contains
 
 let () =
   describe "progress" @@ fun it ->
+  it "should count complete native report lines with or without a group name"
+    (fun () ->
+      let output =
+        "core: 12 named cases passed\n16 named cases passed\n"
+        ^ String.make 5000 'x' ^ ": 3 named cases passed"
+      in
+      equal_int ~expected:31 (Progress.count_cases output));
+  it "should ignore activity and invalid summaries in a native report"
+    (fun () ->
+      let output =
+        "test: core / should preserve values\n\
+         core: many named cases passed\n\
+         core: 3 named cases failed\n\
+         core: 4 named cases passed later\n"
+      in
+      equal_int ~expected:0 (Progress.count_cases output));
   it "should display complete suites as chunks arrive" (fun () ->
       let out = Buffer.create 64 in
       let progress =
