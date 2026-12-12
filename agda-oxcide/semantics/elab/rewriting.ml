@@ -302,7 +302,18 @@ let check_rule e token written id =
   and rhs = instantiate_metas e size rhs in
   if contains_meta lhs || contains_meta rhs then
     unsupported e token "a rewrite rule with metavariables";
+  let rec natural_literal = function
+    | Lit (Nat _) -> true
+    | Con id -> id = core.nat_zero
+    | App (Con id, argument) when id = core.nat_suc -> natural_literal argument
+    | _ -> false
+  in
   let written_head, written_arguments = spine_view [] lhs in
+  let no_head () =
+    illegal RewriteLHSNotDefinitionOrConstructor
+      (not_legal
+         "the left-hand side is neither a defined symbol nor a constructor")
+  in
   let head, constructor =
     match written_head with
     | Def head -> (
@@ -326,19 +337,15 @@ let check_rule e token written id =
         | Primitive _ -> unsupported e token "a rewrite rule for a primitive"
         | Constructor _ ->
             unsupported e token "a rewrite rule for a constructor")
-    | Con head when head <> core.nat_zero && head <> core.nat_suc ->
+    | Con _ when natural_literal lhs -> no_head ()
+    | Con head ->
         let info = Core.constructor_info core head in
         if
           info.parameters <> 0 || (Core.datatype_info core info.datatype).record
           || List.length written_arguments <> info.fields
         then unsupported e token "a rewrite rule for this constructor";
         (head, true)
-    | Con _ | Lit (Nat _) ->
-        unsupported e token "a rewrite rule for a constructor"
-    | _ ->
-        illegal RewriteLHSNotDefinitionOrConstructor
-          (not_legal
-             "the left-hand side is neither a defined symbol nor a constructor")
+    | _ -> no_head ()
   in
   if
     List.exists
@@ -381,7 +388,7 @@ let check_rule e token written id =
     patterns e token ~bound (Core.global core head).type_value written
   in
   if
-    constructor
+    constructor && head <> core.nat_suc
     && not
          (List.for_all
             (function Rewrite_variable _ -> true | _ -> false)

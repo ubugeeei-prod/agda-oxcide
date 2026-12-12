@@ -1625,7 +1625,10 @@ and reapply st id spine =
 
 and force st value =
   match value with
-  | VCon (id, fields) when st.rewriting.constructor_heads -> (
+  (* Agda's fast reducer handles zero and suc before constructor rewriting. *)
+  | VCon (id, fields)
+    when st.rewriting.constructor_heads && id <> st.nat_suc && id <> st.nat_zero
+    -> (
       match rewrite_rules_for st id with
       | [] -> value
       | rules ->

@@ -374,6 +374,44 @@ module Signature (arguments : Sym → List Ty) (result : Sym → Ty) where
   ... | refl = instance-preserved r ok σ typed
 
 ------------------------------------------------------------------------
+-- Natural literal heads
+
+-- Model the fragment recognized by the fast reducer before matching rules.
+-- A successor of a numeral compacts to a numeral, while a successor of a
+-- symbolic operand keeps its constructor head.
+module FastNaturals where
+  data Written : Set where
+    numeral : ℕ → Written
+    zero-con operand : Written
+    suc-con : Written → Written
+
+  compact : Written → Maybe ℕ
+  compact (numeral n) = just n
+  compact zero-con = just 0
+  compact operand = nothing
+  compact (suc-con term) with compact term
+  ... | just n = just (suc n)
+  ... | nothing = nothing
+
+  literal-head : Written → Bool
+  literal-head (numeral _) = true
+  literal-head zero-con = true
+  literal-head operand = false
+  literal-head (suc-con term) = literal-head term
+
+  is-number : Maybe ℕ → Bool
+  is-number (just _) = true
+  is-number nothing = false
+
+  literal-head-correct : ∀ term → is-number (compact term) ≡ literal-head term
+  literal-head-correct (numeral _) = refl
+  literal-head-correct zero-con = refl
+  literal-head-correct operand = refl
+  literal-head-correct (suc-con term) with compact term | literal-head-correct term
+  ... | just _ | eq = eq
+  ... | nothing | eq = eq
+
+------------------------------------------------------------------------
 -- Each condition is needed
 
 -- Two sorts, 0 and 1, and four symbols: the constants c : 0 and d : 1,

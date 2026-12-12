@@ -13,3 +13,7 @@ for every check.
 | 2,857.53 ms | 2,858.25 ms |
 
 [Paired samples](samples.csv)
+
+With the natural-head validation follow-up, repeating the protocol gave
+2,830.55 ms before both changes and 2,865.40 ms after them. All six
+outputs still agree. [Paired samples](natural_samples.csv)
