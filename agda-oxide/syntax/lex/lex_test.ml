@@ -6,6 +6,18 @@ let invalid_argument, failf = Test.(invalid_argument, failf)
 let () =
   describe "lex" @@ fun it ->
   let scan text = Lex.scan (Source.of_string text) in
+  it "should require decimal digits on both sides of an exponent marker"
+    (fun () ->
+      List.iter
+        (fun s ->
+          let tokens = scan s in
+          assert_eq ~expected:Lex.Exponent (Lex.kind tokens 0);
+          equal_string ~expected:s (Lex.text tokens 0);
+          equal_int ~expected:(-1) (Lex.natural tokens 0))
+        [ "50e3"; "-1E3"; "0e+12"; "001E-20" ];
+      List.iter
+        (fun s -> assert_eq ~expected:Lex.Name (Lex.kind (scan s) 0))
+        [ "e3"; "1e"; "1e-"; "1E++1"; "3e12m" ]);
   let significant tokens =
     List.init (Lex.count tokens) Fun.id
     |> List.filter (fun index ->

@@ -105,17 +105,25 @@ let adjacent cursor position =
   && Entries.token cursor.significant (position + 1)
      = Entries.token cursor.significant position + 1
 
+let fraction_follows cursor =
+  raw_kind cursor cursor.position = Lex.Dot
+  && adjacent cursor (cursor.position - 1)
+  && adjacent cursor cursor.position
+  &&
+  match raw_kind cursor (cursor.position + 1) with
+  | Lex.Decimal -> true
+  | Lex.Exponent ->
+      (Lex.text cursor.tokens
+         (Entries.token cursor.significant (cursor.position + 1))).[0]
+      <> '-'
+  | _ -> false
+
 let fixity_level cursor token =
   match kind cursor with
-  | Lex.Decimal | Lex.Negative | Lex.Name -> (
+  | Lex.Decimal | Lex.Negative | Lex.Name | Lex.Exponent -> (
       let text = Lex.text cursor.tokens (take cursor) in
       let text =
-        if
-          raw_kind cursor cursor.position = Lex.Dot
-          && adjacent cursor (cursor.position - 1)
-          && raw_kind cursor (cursor.position + 1) = Lex.Decimal
-          && adjacent cursor cursor.position
-        then (
+        if fraction_follows cursor then (
           ignore (take cursor);
           text ^ "." ^ Lex.text cursor.tokens (take cursor))
         else text

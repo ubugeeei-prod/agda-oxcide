@@ -576,6 +576,13 @@ let () =
           ] ->
           ()
       | _ -> fail "the reflection keywords were not atoms");
+  it "should keep signed exponent literals as one atom" (fun () ->
+      List.iter
+        (fun s ->
+          match (expression s).form with
+          | Concrete.Float -> ()
+          | _ -> fail ("expected a float: " ^ s))
+        [ "50e3"; "-5.0e+12"; "1.01e-16"; "4.2E9" ]);
   it "should reject malformed expressions" (fun () ->
       rejects "" "expected an expression";
       rejects "(x" "expected right_paren";

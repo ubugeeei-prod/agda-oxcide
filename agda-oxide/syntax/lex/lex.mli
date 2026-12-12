@@ -55,6 +55,7 @@ type kind =
   | Right_instance
   | Natural
   | Negative
+  | Exponent
 
 type token = private #{
   kind : kind;

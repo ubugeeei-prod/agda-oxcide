@@ -31,6 +31,7 @@ type kind =
   | Right_instance
   | Natural
   | Negative
+  | Exponent
 
 type token = #{
   kind : kind;
@@ -115,6 +116,7 @@ let[@zero_alloc] kind_of_code = function
   | 29 -> Right_instance
   | 30 -> Natural
   | 31 -> Negative
+  | 32 -> Exponent
   | _ -> End
 
 let[@zero_alloc] kind_code = function
@@ -123,6 +125,7 @@ let[@zero_alloc] kind_code = function
   | Decimal -> 2
   | Natural -> 30
   | Negative -> 31
+  | Exponent -> 32
   | String -> 3
   | Character -> 4
   | Whitespace -> 0x85
@@ -230,6 +233,7 @@ let kind_name = function
   | Decimal -> "decimal"
   | Natural -> "natural"
   | Negative -> "negative"
+  | Exponent -> "exponent"
   | String -> "string"
   | Character -> "character"
   | Whitespace -> "whitespace"
@@ -748,6 +752,15 @@ let[@zero_alloc strict] [@inline always] natural_kind bytes start stop =
   else
     let ending = decimal_end bytes (start + 1) stop in
     if ending = stop then Decimal
+    else if bytes.[ending] = 'e' || bytes.[ending] = 'E' then
+      let first = ending + 1 in
+      let first =
+        if first < stop && (bytes.[first] = '+' || bytes.[first] = '-') then
+          first + 1
+        else first
+      in
+      if first < stop && decimal_end bytes first stop = stop then Exponent
+      else Name
     else if String.unsafe_get bytes ending = '_' then
       if digits bytes 10 (ending + 1) stop true then Natural else Name
     else
@@ -797,7 +810,10 @@ let[@zero_alloc strict] rec next_underscore bytes position stop =
    numeral or keyword as one of its parts. *)
 let[@inline always] number_kind bytes start stop =
   if start < stop && String.unsafe_get bytes start = '-' then
-    if natural_kind bytes (start + 1) stop = Name then Name else Negative
+    match natural_kind bytes (start + 1) stop with
+    | Name -> Name
+    | Exponent -> Exponent
+    | _ -> Negative
   else natural_kind bytes start stop
 
 let classify_name tokens start length =

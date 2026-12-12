@@ -34,7 +34,7 @@ let starts_atom cursor =
   match kind cursor with
   | Lex.Name -> not (closes_idiom cursor)
   | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.Natural | Lex.Negative
-  | Lex.String | Lex.Character | Lex.Left_paren | Lex.Left_brace
+  | Lex.Exponent | Lex.String | Lex.Character | Lex.Left_paren | Lex.Left_brace
   | Lex.Left_instance | Lex.Dot ->
       true
   | Lex.Keyword -> word cursor "record" || reflection_keyword cursor
@@ -923,13 +923,19 @@ and atom cursor =
     | Lex.Hole ->
         ignore (take cursor);
         node cursor first Question
+    | Lex.Exponent ->
+        ignore (take cursor);
+        node cursor first Float
     | Lex.Decimal | Lex.Natural | Lex.Negative | Lex.String | Lex.Character ->
+        let kind = kind cursor in
         ignore (take cursor);
         if
-          raw_kind cursor cursor.position = Lex.Dot
-          && adjacent cursor (cursor.position - 1)
-          && raw_kind cursor (cursor.position + 1) = Lex.Decimal
-          && adjacent cursor cursor.position
+          fraction_follows cursor
+          && (kind = Lex.Decimal
+             || kind = Lex.Negative
+                && String.for_all
+                     (function '-' | '0' .. '9' -> true | _ -> false)
+                     (Lex.text cursor.tokens first))
         then (
           (* [0.5]: the digits, the point, and the fraction. *)
           ignore (take cursor);
