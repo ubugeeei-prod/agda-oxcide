@@ -155,6 +155,7 @@ type equation =
   | Rewrite_equation of term * term * term
 
 type item = {
+  item_binder : binder;
   item_term : term;
   item_value : value;
   item_type : value;
@@ -315,7 +316,11 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
       relevel ~size ~base
         ~of_level:(fun level -> of_parent.(level))
         ~of_placeholder:(fun index ->
-          if index < count then value_slots.(index)
+          if index < count then (
+            if items.(index).item_binder.irrelevant then
+              unsupported e token
+                "a type depending on an irrelevant with-expression";
+            value_slots.(index))
           else equation_slots.(index - count))
         term
     with Exit ->
@@ -336,7 +341,7 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
     List.map parameter first
     @ List.concat
         (List.init count (fun index ->
-             (value_slots.(index), Core.explicit "w", item_types.(index))
+             (value_slots.(index), items.(index).item_binder, item_types.(index))
              ::
              (match equation_types.(index) with
              | Some type_ ->
@@ -376,7 +381,10 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
   List.iter (fun level -> apply (variable level)) first;
   Array.iter
     (fun item ->
-      apply item.item_term;
+      apply
+        (if item.item_binder.irrelevant then
+           App (Def Core.erased, item.item_term)
+         else item.item_term);
       match item.item_equation with
       | Plain -> ()
       | Bound_equation _ -> (
@@ -463,7 +471,7 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
                   [
                     {
                       exposed_slot = slot;
-                      exposed_visibility = Explicit;
+                      exposed_visibility = items.(index).item_binder.visibility;
                       exposed_name = "w";
                     };
                   ])

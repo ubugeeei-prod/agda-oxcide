@@ -38,7 +38,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 21 | 10 | 11 | 10 | 11 |  |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 8 |  |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 16 | 5 | 1 |  |  |  |  |
-| [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 30 | 20 | 10 | 19 | 10 | 1 |  |  |  |  |
+| [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 30 | 20 | 10 | 20 | 10 |  |  |  |  |  |
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 19 | 12 | 7 | 12 | 7 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 28 | 15 | 13 | 14 | 13 | 1 |  |  |  |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 39 | 21 | 18 | 17 | 17 | 5 |  |  |  |  |
@@ -49,7 +49,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch31_prop`](ch31_prop/README.md) — Prop | 18 | 10 | 8 | 10 | 8 |  |  |  |  |  |
 | [`ch32_without_k`](ch32_without_k/README.md) — Without K | 18 | 11 | 7 | 11 | 7 |  |  |  |  |  |
 | [`ch33_safe_agda`](ch33_safe_agda/README.md) — Safe Agda | 29 | 4 | 25 | 4 | 25 |  |  |  |  |  |
-| [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 7 | 10 | 2 |  |  |  |  |
+| [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 8 | 11 |  |  |  |  |  |
 | [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 | 9 | 8 |  |  |  |  |  |
 | [`ch36_modalities`](ch36_modalities/README.md) — Modalities | 11 | 6 | 5 | 2 | 1 | 8 |  |  |  |  |
 | [`ch37_polarity`](ch37_polarity/README.md) — Polarity Annotations | 14 | 5 | 9 |  |  | 14 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 544 | 422 | 98 | 1 |  | 2 |  |
+| **Total** | 1067 | 606 | 461 | 546 | 423 | 95 | 1 |  | 2 |  |
 
 ## Wrongly accepted (known)
 

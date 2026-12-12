@@ -11,8 +11,8 @@ ex10_irrelevant_definitions	accept	accepted
 ex11_irrelevant_definition_used	reject	rejected	ch34_irrelevance/ex11_irrelevant_definition_used.agda:14:10: typing: assume-false is declared irrelevant, so it cannot be used here
 ex12_irrelevant_fields	accept	accepted
 ex13_projection_needs_flag	reject	rejected	ch34_irrelevance/ex13_projection_needs_flag.agda:16:13: typing: the projection of an irrelevant field cannot be used: match on the record's constructor instead
-ex14_irrelevant_projections	accept	unsupported	ch34_irrelevance/ex14_irrelevant_projections.agda:1:1: typing: unsupported: option --irrelevant-projections
-ex15_projection_used_relevantly	reject	unsupported	ch34_irrelevance/ex15_projection_used_relevantly.agda:1:1: typing: unsupported: option --irrelevant-projections
+ex14_irrelevant_projections	accept	accepted
+ex15_projection_used_relevantly	reject	rejected	ch34_irrelevance/ex15_projection_used_relevantly.agda:17:13: typing: [DefinitionIsIrrelevant] unsquash is declared irrelevant, so it cannot be used here
 ex16_dependent_irrelevance	accept	accepted
 ex17_dependent_relevant_ih	reject	rejected	ch34_irrelevance/ex17_dependent_relevant_ih.agda:16:34: typing: a is irrelevant, so it cannot be used in a relevant position
 ex18_irrelevant_index	reject	rejected	ch34_irrelevance/ex18_irrelevant_index.agda:15:36: typing: n is irrelevant, so it cannot be used in a relevant position

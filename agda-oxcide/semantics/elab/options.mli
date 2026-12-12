@@ -59,6 +59,7 @@ val import_sorts : t -> bool
 val cubical_compatible : t -> bool
 val sized_types : t -> bool
 val postfix_projections : t -> bool
+val irrelevant_projections : t -> bool
 
 val hidden_argument_puns : t -> bool
 (** Whether bare unqualified hidden patterns select their argument by name. *)

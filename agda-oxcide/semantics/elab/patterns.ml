@@ -412,8 +412,17 @@ let lhs e ctx (clause : Parse.clause) =
   in
   lhs_of_tree e ctx tree
 
-(* Group with-clauses under their parent, expanding ellipses. Only ordinary
-   with-expressions add written patterns to the following clauses. *)
+let with_argument (expr : Parse.expr) =
+  let irrelevant, expr =
+    match expr.form with Parse.Dot inner -> (true, inner) | _ -> (false, expr)
+  in
+  match expr.form with
+  | Parse.Braces inner -> (Implicit, irrelevant, inner)
+  | Parse.Double_braces inner -> (Instance, irrelevant, inner)
+  | _ -> (Explicit, irrelevant, expr)
+
+(* Only visible ordinary with-expressions require written patterns. Hidden
+   ones alone can still introduce an ellipsis clause. *)
 let rec build_nodes ~allow_named e ctx name
     (clauses : (int * Parse.clause * lhs) list) parent =
   match clauses with
@@ -466,10 +475,18 @@ let rec build_nodes ~allow_named e ctx name
       let ordinary =
         List.fold_left
           (fun count (item : Parse.with_expr) ->
-            if item.inversion = None then count + 1 else count)
+            match item.inversion with
+            | Some _ -> count
+            | None ->
+                let visibility, _, _ = with_argument item.expression in
+                if visibility = Explicit then count + 1 else count)
           0 clause.withs
       in
-      if ordinary = 0 then (
+      if
+        List.for_all
+          (fun (item : Parse.with_expr) -> Option.is_some item.inversion)
+          clause.withs
+      then (
         (* Under a with parent, a following ellipsis clause is a sibling:
            [... | p with () ← e] has no body and no clauses of its own. *)
         (match (clause.withs, clause.rhs, rest, parent) with
@@ -482,7 +499,8 @@ let rec build_nodes ~allow_named e ctx name
         let rec split children = function
           | ((_, (child : Parse.clause), child_lhs) as entry) :: rest
             when child_lhs = Lhs_ellipsis
-                 || List.length child.with_patterns >= wanted ->
+                 || (ordinary > 0 && List.length child.with_patterns >= wanted)
+            ->
               split (entry :: children) rest
           | rest -> (List.rev children, rest)
         in

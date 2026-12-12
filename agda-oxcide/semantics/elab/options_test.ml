@@ -225,6 +225,7 @@ let () =
           ("universe-polymorphism", true);
           ("import-sorts", true);
           ("postfix-projections", true);
+          ("irrelevant-projections", false);
           ("hidden-argument-puns", false);
           ("keep-pattern-variables", true);
           ("backtracking-instance-search", false);
@@ -250,7 +251,6 @@ let () =
           ("cohesion", false);
           ("polarity", false);
           ("injective-type-constructors", false);
-          ("irrelevant-projections", false);
           ("experimental-irrelevance", false);
           ("copatterns", true);
           ("pattern-matching", true);

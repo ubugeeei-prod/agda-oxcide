@@ -108,13 +108,17 @@ let head_of_local e ctx token index =
   relevant_use e ctx token index;
   Head_term (Var index, List.nth ctx.types index)
 
-(* The projection of an irrelevant field is no function: upstream gives it
-   only with --irrelevant-projections, which is not safe. The field is
-   reached by matching on the record's constructor. *)
+(* Check the option at the use site, including for imported records. The
+   enabled projection is itself an irrelevant definition. *)
 let irrelevant_projection e token =
-  fail e token
-    "the projection of an irrelevant field cannot be used: match on the \
-     record's constructor instead"
+  if not (Options.irrelevant_projections e.options) then
+    fail e token
+      "the projection of an irrelevant field cannot be used: match on the \
+       record's constructor instead";
+  if e.erasing = 0 && not e.irrelevant_body then
+    fail e token
+      ("[DefinitionIsIrrelevant] " ^ text e token
+     ^ " is declared irrelevant, so it cannot be used here")
 
 (* The macro that [atom] names, if it names one that no variable hides. *)
 let macro_entity e ctx (atom : Parse.expr) =

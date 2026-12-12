@@ -463,13 +463,25 @@ let () =
           unbox : {A : Set} → Irrelevant A → A\n\
           unbox b = irrelevant b\n")
         "irrelevant field";
-      (* Not even where the value would be erased: there is no such function. *)
+      (* The default also disallows projecting in an irrelevant position. *)
       rejects
         (box
        ^ "open Irrelevant\n\
           rebox : {A : Set} → Irrelevant A → Irrelevant A\n\
           rebox b = [ irrelevant b ]\n")
         "the projection of an irrelevant field cannot be used";
+      let options = "{-# OPTIONS --irrelevant-projections #-}\n" in
+      let opened = box ^ "open Irrelevant\n" in
+      accepts ~options
+        (opened
+       ^ ".recover : {A : Set} → Irrelevant A → A\n\
+          recover b = irrelevant b\n\
+          rebox : {A : Set} → Irrelevant A → Irrelevant A\n\
+          rebox b = [ b .irrelevant ]\n");
+      rejects ~options
+        (opened
+       ^ "recover : {A : Set} → Irrelevant A → A\nrecover b = b .irrelevant\n")
+        "DefinitionIsIrrelevant";
       rejects "f : .ℕ → ℕ\nf zero = 0\nf (suc n) = 1\n" "irrelevant argument";
       rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<");
   (* Upstream loads Agda.Primitive.Cubical before every cubical module, so

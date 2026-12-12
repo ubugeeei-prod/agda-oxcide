@@ -497,3 +497,9 @@ The 2,099-definition control took a median 394.39 ms at 0e4bc83e and
 The 2,099-definition control took a median 395.43 ms at 1b3e42e1
 and 396.62 ms with optional where module names, a 0.3% increase.
 [Raw milliseconds](anonblock_ms.csv)
+
+## With-expression modalities
+
+The 2,099-definition control took a median 395.81 ms at 3018c317 and
+393.22 ms with annotated with-expressions, a 0.7% decrease.
+[Raw milliseconds](withmod_ms.csv)

@@ -94,6 +94,12 @@ collapse x p rewrite p = refl
       accepts ~options:"{-# OPTIONS --with-K #-}\n" source;
       rejects ~options:"{-# OPTIONS --without-K #-}\n" source
         "cannot eliminate the reflexive equation");
+  it "should preserve hiding and relevance in the with-function" (fun () ->
+      accepts "f : ℕ → ℕ\nf n with {n}\n... = n\n";
+      accepts "f : ℕ → ℕ\nf n with .{n} | .(n) | n\n... | x | y = y\n";
+      rejects "f : ℕ → ℕ\nf n with .(n)\n... | x = x\n" "x is irrelevant";
+      rejects "f : ℕ → ℕ\nf n with .(n)\n... | zero = n\n... | suc k = n\n"
+        "cannot match on an irrelevant argument");
   it "should check simultaneous inline with patterns for coverage" (fun () ->
       accepts
         {|

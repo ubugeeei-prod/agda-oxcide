@@ -22,6 +22,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
               (* A reflexive rewrite matches the proof directly, so it still
                  requires K if the equality cannot be eliminated without it. *)
               {
+                item_binder = Core.explicit "w";
                 item_term = term;
                 item_value = eval e ctx term;
                 item_type = type_;
@@ -29,6 +30,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
               }
             else
               {
+                item_binder = Core.explicit "w";
                 item_term = Core.quote e.core size left;
                 item_value = left;
                 item_type = carrier;
@@ -77,9 +79,23 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
        ^ show e ctx other)
 
 let with_item e ctx ~prefix (with_ : Parse.with_expr) =
-  let expr = with_.expression in
-  let term, type_ = Expression.infer e ctx expr in
-  let term, type_ = Heads.insert_implicit e ctx term type_ in
+  let visibility, irrelevant, expr = with_argument with_.expression in
+  if
+    (irrelevant || visibility <> Explicit)
+    && (with_.binder <> None || with_.inversion <> None)
+  then
+    unsupported e expr.first "a hidden or irrelevant with-equation or inversion";
+  let term, type_ =
+    let infer () =
+      let term, type_ = Expression.infer e ctx expr in
+      Heads.insert_implicit e ctx term type_
+    in
+    if not irrelevant then infer ()
+    else
+      let outer = e.erasing in
+      e.erasing <- outer + 1;
+      Fun.protect ~finally:(fun () -> e.erasing <- outer) infer
+  in
   settle e;
   let equation =
     match with_.binder with
@@ -101,6 +117,7 @@ let with_item e ctx ~prefix (with_ : Parse.with_expr) =
            "cannot with on a variable bound outside this definition"
      | _ -> ());
   {
+    item_binder = { (Core.explicit "w") with visibility; irrelevant };
     item_term = term;
     item_value = value;
     item_type = type_;

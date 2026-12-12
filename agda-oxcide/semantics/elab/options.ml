@@ -247,6 +247,7 @@ let import_sorts options = value options Import_sorts
 let cubical_compatible options = value options Cubical_compatible
 let sized_types options = value options Sized_types
 let postfix_projections options = value options Postfix_projections
+let irrelevant_projections options = value options Irrelevant_projections
 
 let hidden_argument_puns options =
   assigned options Hidden_argument_puns = Some true
@@ -548,7 +549,7 @@ let honoured = function
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
   | Backtracking_instance_search | Prop | Erasure | Erased_matches
-  | Projection_like | Rewriting | Two_level ->
+  | Projection_like | Rewriting | Two_level | Irrelevant_projections ->
       true
   | _ -> false
 
