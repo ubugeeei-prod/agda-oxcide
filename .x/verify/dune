@@ -11,6 +11,7 @@
   agx-dev.cargo
   agx-dev.feature_case
   agx-dev.manifest
+  agx-dev.upstream_case
   agx-dev.upstream_flags
   agx-exec
   agx-dev.progress
@@ -33,6 +34,16 @@
  (public_name agx-dev.manifest)
  (modules manifest)
  (libraries agx-json))
+
+(library
+ (name upstream_case)
+ (public_name agx-dev.upstream_case)
+ (modules upstream_case))
+
+(test
+ (name upstream_case_test)
+ (modules upstream_case_test)
+ (libraries agx-dev.upstream_case agx-test))
 
 (library
  (name upstream_flags)

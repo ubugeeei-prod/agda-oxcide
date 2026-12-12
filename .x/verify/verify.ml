@@ -1023,174 +1023,30 @@ let check_owned_oracle agda ~version =
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
 
-type 'a upstream_case = {
-  source : string;
-  expected : 'a;
-  dependencies : string list;
-  flags : string option;
-}
-
-type agda_rejection = { unlocated : string list; located : string option }
-type upstream_rejection = { agda : agda_rejection; agx_reason : string }
-
 let upstream_test_directory = "git/agda/test"
 let upstream_test_root = Filename.concat ".x/fixtures" upstream_test_directory
 
-let upstream_component component =
-  component <> "" && component <> "." && component <> ".."
-  && String.for_all
-       (function
-         | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-' | '.' -> true
-         | _ -> false)
-       component
-
-let upstream_dependencies ~source fields =
-  let valid_path path =
-    suffix ".agda" path
-    && List.for_all upstream_component (String.split_on_char '/' path)
+let read_upstream file parse =
+  let inventory = Filename.concat ".x/fixtures" file in
+  let has_flags path =
+    Sys.file_exists (Filename.concat upstream_test_root path)
   in
-  match fields with
-  | [] -> Ok []
-  | [ paths ] ->
-      let paths = String.split_on_char ',' paths in
-      if not (List.for_all valid_path paths) then
-        Error "expected relative Agda paths in the dependency column"
-      else if
-        List.mem source paths
-        || List.length paths
-           <> List.length (List.sort_uniq String.compare paths)
-      then Error "duplicate source or dependency"
-      else Ok paths
-  | _ -> Error "expected at most one dependency column"
-
-(* Resolve all paths relative to Agda's test root once, so the Dune rules
-   and the oracle cannot disagree about which suite owns a case. *)
-let upstream_cases ~directory ~inventory ~expectation_description expectation =
-  let inventory = Filename.concat ".x/fixtures" inventory in
-  let seen = Hashtbl.create 32 in
-  let parse index line =
-    let invalid message =
-      fail (Printf.sprintf "%s:%d: %s" inventory (index + 1) message)
-    in
-    if String.trim line = "" || String.starts_with ~prefix:"#" line then None
-    else
-      match String.split_on_char '\t' line with
-      | file :: fields when upstream_component file && suffix ".agda" file ->
-          let source = directory ^ "/" ^ file in
-          let expected, rest =
-            match expectation fields with
-            | Some fields -> fields
-            | None -> invalid expectation_description
-          in
-          let dependencies =
-            match upstream_dependencies ~source rest with
-            | Ok paths -> paths
-            | Error message -> invalid message
-          in
-          if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
-          Hashtbl.add seen file ();
-          let flag_file = with_extension ".flags" source in
-          let flags =
-            if Sys.file_exists (Filename.concat upstream_test_root flag_file)
-            then Some flag_file
-            else None
-          in
-          Some { source; expected; dependencies; flags }
-      | _ -> invalid "expected an upstream Agda filename"
-  in
-  let cases =
-    String.split_on_char '\n' (read_file inventory)
-    |> List.mapi parse |> List.filter_map Fun.id
-  in
-  if cases = [] then fail (inventory ^ " has no cases");
-  cases
-
-type upstream_warning = { code : string; point : (int * int) option }
-
-let valid_agda_code ~allow_dots code =
-  code <> ""
-  && String.for_all
-       (function
-         | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true
-         | '.' -> allow_dots
-         | _ -> false)
-       code
-
-let upstream_warning expected =
-  let warning code point =
-    if valid_agda_code ~allow_dots:false code then Some { code; point }
-    else None
-  in
-  match String.split_on_char '@' expected with
-  | [ code ] -> warning code None
-  | [ code; position ] -> (
-      match String.split_on_char ':' position with
-      | [ line; column ] -> (
-          match (int_of_string_opt line, int_of_string_opt column) with
-          | Some line, Some column when line > 0 && column > 0 ->
-              warning code (Some (line, column))
-          | _ -> None)
-      | _ -> None)
-  | _ -> None
-
-let show_upstream_warning warning =
-  match warning.point with
-  | None -> warning.code
-  | Some (line, column) -> Printf.sprintf "%s@%d:%d" warning.code line column
+  match parse ~inventory ~has_flags (read_file inventory) with
+  | Ok cases -> cases
+  | Error message -> fail message
 
 let upstream_acceptances () =
-  let rec warnings acc = function
-    | [] -> Some (List.rev acc)
-    | field :: rest -> (
-        match upstream_warning field with
-        | None -> None
-        | Some warning -> warnings (warning :: acc) rest)
-  in
-  upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
-    ~expectation_description:
-      "expected optional dependencies and comma-separated Code or \
-       Code@line:column warnings" (function
-    | [] -> Some ([], [])
-    | [ dependencies ] -> Some ([], [ dependencies ])
-    | [ dependencies; expected ] ->
-        let paths = if dependencies = "" then [] else [ dependencies ] in
-        Option.map
-          (fun warnings -> (warnings, paths))
-          (warnings [] (String.split_on_char ',' expected))
-    | _ -> None)
-
-let agda_rejection codes =
-  let valid_code = valid_agda_code ~allow_dots:true in
-  let marker = "@unlocated" in
-  let only_unlocated = String.ends_with ~suffix:marker codes in
-  let codes =
-    if only_unlocated then
-      String.sub codes 0 (String.length codes - String.length marker)
-    else codes
-  in
-  match String.split_on_char ',' codes |> List.rev with
-  | last :: earlier when valid_code last && List.for_all valid_code earlier ->
-      if only_unlocated then
-        Some { located = None; unlocated = List.rev (last :: earlier) }
-      else Some { located = Some last; unlocated = List.rev earlier }
-  | _ -> None
+  read_upstream "upstream_accepted.tsv" Upstream_case.acceptances
 
 let upstream_rejections () =
-  upstream_cases ~directory:"Fail" ~inventory:"upstream_rejected.tsv"
-    ~expectation_description:
-      "expected an Agda error code and an agx diagnostic fragment" (function
-    | codes :: agx_reason :: dependencies when String.trim agx_reason <> "" ->
-        Option.map
-          (fun agda -> ({ agda; agx_reason }, dependencies))
-          (agda_rejection codes)
-    | _ -> None)
+  read_upstream "upstream_rejected.tsv" Upstream_case.rejections
 
 let upstream_rules ~arguments cases =
   let root = "../" ^ upstream_test_directory in
   let path relative = root ^ "/" ^ relative in
   let dep relative = "%{dep:" ^ path relative ^ "}" in
   List.iter
-    (fun case ->
+    (fun (case : _ Upstream_case.t) ->
       let dependencies = String.concat " " (List.map path case.dependencies) in
       let flags = Option.fold ~none:"-" ~some:dep case.flags in
       Printf.printf
@@ -1206,7 +1062,7 @@ let upstream_rules ~arguments cases =
         dependencies root (dep case.source) flags (arguments case.expected))
     cases
 
-let run_upstream agda case =
+let run_upstream agda (case : _ Upstream_case.t) =
   let original = Filename.concat upstream_test_root case.source in
   let flags =
     match case.flags with
@@ -1255,7 +1111,7 @@ let agda_warnings ~source output =
   in
   String.split_on_char '\n' output |> List.filter_map parse
 
-let matches_agda_warning warnings expected =
+let matches_agda_warning warnings (expected : Upstream_case.warning) =
   let code = "-W[no]" ^ expected.code in
   let point =
     Option.map
@@ -1282,7 +1138,7 @@ let check_upstream_acceptances agda ~version =
             fail
               (Printf.sprintf
                  "%s: expected Agda warning %s in the selected source\n%s" path
-                 (show_upstream_warning warning)
+                 (Upstream_case.show_warning warning)
                  output))
         case.expected)
     cases;
@@ -1291,7 +1147,8 @@ let check_upstream_acceptances agda ~version =
 
 let agda_error code = "error: [" ^ code ^ "]"
 
-let matches_agda_rejection ~source expected output =
+let matches_agda_rejection ~source (expected : Upstream_case.agda_rejection)
+    output =
   let headers =
     String.split_on_char '\n' output
     |> List.filter (fun line -> contains line "error: [")
@@ -1320,7 +1177,7 @@ let check_upstream_rejections agda ~version =
     (fun case ->
       let path, source, result = run_upstream agda case in
       let output = result.stdout ^ result.stderr in
-      let expected = case.expected.agda in
+      let expected = case.expected.Upstream_case.agda in
       if
         result.status <> Exec.Exited 42
         || not (matches_agda_rejection ~source expected output)
@@ -2250,13 +2107,14 @@ let verification () =
           ^ String.concat ""
               (List.map
                  (fun warning ->
-                   Printf.sprintf " %S" (show_upstream_warning warning))
+                   Printf.sprintf " %S" (Upstream_case.show_warning warning))
                  warnings))
         (upstream_acceptances ());
       0
   | "upstream-rejected-rules" ->
       upstream_rules
-        ~arguments:(fun case -> Printf.sprintf "\n   reject %S" case.agx_reason)
+        ~arguments:(fun case ->
+          Printf.sprintf "\n   reject %S" case.Upstream_case.agx_reason)
         (upstream_rejections ());
       0
   | "feature-matrix" ->
