@@ -6,9 +6,9 @@
  (name verify)
  (modules verify)
  (libraries
-  agx-sexp
   agx-json
   agx-dev.cargo
+  agx-dev.dependency_policy
   agx-dev.feature_case
   agx-dev.manifest
   agx-dev.upstream_case
@@ -17,6 +17,17 @@
   agx-dev.progress
   compiler-libs.common
   unix))
+
+(library
+ (name dependency_policy)
+ (public_name agx-dev.dependency_policy)
+ (modules dependency_policy)
+ (libraries agx-sexp))
+
+(test
+ (name dependency_policy_test)
+ (modules dependency_policy_test)
+ (libraries agx-dev.dependency_policy agx-test))
 
 (library
  (name progress)

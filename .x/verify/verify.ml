@@ -1333,48 +1333,11 @@ let check_naming () =
              && not (valid name)
            then fail ("unaligned filename: " ^ path)))
 
-(* Dune files and dependency reports are read with the owned reader. A
-   report that cannot be read fails the check: it is never treated as empty. *)
-let parse_sexp ~what read text =
-  try read text with
-  | Sexp.Error { position; message } ->
-      fail (Printf.sprintf "%s: %s at byte %d" what message position)
-  | Sexp.Resource_exhausted -> fail (what ^ ": too deep or too large to read")
-
-(* Libraries that ship with the compiler. Nothing else may come from outside
-   the repository. *)
-let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
-
-(* Pinned packages that tests alone may use; see
-   .x/decisions/0107_test_only_dependencies.md. *)
-let test_only name = List.mem name [ "qcheck-core" ]
-
-(* The compiler's own parser is used by development tools that read OCaml. *)
-let development_only name = name = "compiler-libs.common"
-
-let under directory path =
-  path = directory || String.starts_with ~prefix:(directory ^ "/") path
-
-let development_path path =
-  (not (List.mem ".." (String.split_on_char '/' path)))
-  && List.exists
-       (fun directory -> under directory path)
-       [
-         ".x";
-         "lib/test";
-         "lib/mutate";
-         "lib/mirror";
-         "lib/cover";
-         "lib/bench";
-         "lib/exec";
-         "lib/snap";
-       ]
-
 let io_sources () =
   List.concat_map files [ "agda-oxide"; "lib" ]
   |> List.filter (fun path ->
          path <> "agda-oxide/bin/agx.ml"
-         && (not (development_path path))
+         && (not (Dependency_policy.development_path path))
          && (suffix ".ml" path || suffix ".mli" path)
          && not (suffix "_test.ml" path || suffix "_test.mli" path))
 
@@ -1736,155 +1699,17 @@ let io_rules () =
         ~action:"(run %{exe:../.x/verify/verify.exe} io-audit %{sources})" paths)
     groups
 
-let library_direction ~from ~dependency =
-  let development = development_path from in
-  let development_dependency = development_path dependency in
-  (development || not development_dependency)
-  && ((not (under "lib" from))
-     || under "lib" dependency
-     || (development && development_dependency))
-
-(* A library that a [dune] file of the workspace declares, by its public name
-   when it has one. *)
-type library = {
-  dune : string;
-  name : string;
-  public : bool;
-  fields : Sexp.t list;
-}
-
-let library_declarations () =
-  let declarations = ref [] in
-  let open Sexp in
-  let field key fields =
-    List.find_map
-      (function
-        | Group [ Atom label; Atom value ] when label = key -> Some value
-        | _ -> None)
-      fields
-  in
-  let rec libraries dune = function
-    | Group (Atom "library" :: fields) -> (
-        match field "public_name" fields with
-        | Some name ->
-            declarations :=
-              { dune; name; public = true; fields } :: !declarations
-        | None ->
-            Option.iter
-              (fun name ->
-                declarations :=
-                  { dune; name; public = false; fields } :: !declarations)
-              (field "name" fields))
-    | Group children -> List.iter (libraries dune) children
-    | Atom _ -> ()
-  in
-  List.concat_map files implementation_roots
-  |> List.filter (fun path -> Filename.basename path = "dune")
-  |> List.iter (fun path ->
-         List.iter (libraries path)
-           (parse_sexp ~what:path Sexp.parse_many (read_file path)));
-  !declarations
-
-(* Dune reports same-directory private libraries as external dependencies.
-   Resolve those names only in the directory that declares them. *)
-let owned_library declarations ~test directory name =
-  List.exists
-    (fun library ->
-      let dependency = Filename.dirname library.dune in
-      library.name = name
-      && (library.public || directory = dependency)
-      && (test || library_direction ~from:directory ~dependency))
-    declarations
-
-(* Check the [libraries] field of every declared library. *)
-let check_declared_dependencies declarations =
-  let open Sexp in
-  List.iter
-    (fun { dune = path; name; fields; _ } ->
-      List.iter
-        (function
-          | Group (Atom "libraries" :: dependencies) ->
-              List.iter
-                (function
-                  | Atom dependency
-                    when bundled dependency
-                         || owned_library declarations ~test:false
-                              (Filename.dirname path) dependency
-                         || development_path path
-                            && development_only dependency ->
-                      ()
-                  | Atom dependency ->
-                      fail
-                        (Printf.sprintf
-                           "forbidden library direction: %s -> %s (%s)" name
-                           dependency path)
-                  | _ -> fail ("unsupported library dependency form: " ^ path))
-                dependencies
-          | _ -> ())
-        fields)
-    declarations
-
-(* Check every dependency of Dune's report, including those of tests and
-   executables, and return the number of dependency declarations seen. *)
-let check_dependency_report declarations report =
-  let open Sexp in
-  let owned_library = owned_library declarations in
-  let seen = ref 0 in
-  let rec inspect ~test ~directory = function
-    | Group [ Atom "tests"; body ] -> inspect ~test:true ~directory body
-    | Group [ Atom "external_deps"; Group dependencies ] ->
-        incr seen;
-        List.iter
-          (function
-            | Group [ Atom name; Atom "required" ]
-              when bundled name
-                   || owned_library ~test directory name
-                   || (test && test_only name)
-                   || (development_path directory && development_only name) ->
-                ()
-            | Group (Atom name :: _) ->
-                fail ("forbidden external OCaml dependency: " ^ name)
-            | _ -> fail "invalid external dependency entry")
-          dependencies
-    | Group (Atom "external_deps" :: _) ->
-        fail "invalid external dependency report"
-    | Group [ Atom "internal_deps"; Group dependencies ] ->
-        List.iter
-          (function
-            | Group [ Atom name; Atom "required" ]
-              when owned_library ~test directory name ->
-                ()
-            | Group (Atom name :: _) ->
-                fail
-                  (Printf.sprintf "forbidden internal OCaml dependency: %s (%s)"
-                     name directory)
-            | _ -> fail "invalid internal dependency entry")
-          dependencies
-    | Group (Atom "internal_deps" :: _) ->
-        fail "invalid internal dependency report"
-    | Group children ->
-        let directory =
-          children
-          |> List.find_map (function
-               | Group [ Atom "source_dir"; Atom path ] -> Some path
-               | _ -> None)
-          |> Option.value ~default:directory
-        in
-        List.iter (inspect ~test ~directory) children
-    | Atom _ -> ()
-  in
-  inspect ~test:false ~directory:"." report;
-  !seen
-
 let check_dependencies () =
-  let declarations = library_declarations () in
-  check_declared_dependencies declarations;
-  let report =
-    run [ "dune"; "describe"; "external-lib-deps" ]
-    |> parse_sexp ~what:"dependency report" Sexp.parse
+  let require = function Ok value -> value | Error message -> fail message in
+  let declarations =
+    List.concat_map files implementation_roots
+    |> List.filter (fun path -> Filename.basename path = "dune")
+    |> Dependency_policy.check_libraries ~read:read_file
+    |> require
   in
-  if check_dependency_report declarations report = 0 then
-    fail "dependency report contained no dependency declarations"
+  run [ "dune"; "describe"; "external-lib-deps" ]
+  |> Dependency_policy.check_report declarations
+  |> require
 
 (* Run the full native build while the remaining audits and the Agda proofs
    use the time that the build spends compiling and testing. The dependency
