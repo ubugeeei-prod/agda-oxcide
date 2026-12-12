@@ -65,3 +65,10 @@ clause refusal. Of the 160 rewriting cases, 152 agreed, six constructor
 rewrite rules were refused by agx and accepted by Agda, and two comparisons
 were undecided because Agda timed out while agx exhausted its work budget.
 There were zero wrong acceptances in this sample.
+
+At `54d8a200`, both seeds were replayed across all 21 generators with the
+same 80 cases per seed and 12-second oracle deadline. The checkers agreed
+on 3,358 of 3,360 cases. There were zero wrong acceptances and zero
+refusals. The two rewriting comparisons were undecided under the same
+limits. The constructor rewrite rules from the preceding sample agreed
+with the oracle in this run.
