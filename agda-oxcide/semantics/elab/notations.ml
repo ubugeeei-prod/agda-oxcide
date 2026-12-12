@@ -38,11 +38,12 @@ let declare e token name arguments notation =
           Hashtbl.add position spelling (Hashtbl.length position);
           previous_part := false;
           "_")
-        else (
-          if !previous_part then
-            unsupported e part "two name parts in a row in a notation";
+        else
+          (* A source identifier cannot contain a space. Keep adjacent
+             parts distinct from a single token with the same letters. *)
+          let piece = if !previous_part then " " ^ spelling else spelling in
           previous_part := true;
-          spelling))
+          piece)
       notation
   in
   List.iter

@@ -4,6 +4,7 @@ type fixity = { associativity : associativity; level : float }
 type notation = {
   name : string;
   parts : string array;
+  adjacent : bool array;
   leading : bool;
   trailing : bool;
   fixity : fixity;
@@ -30,10 +31,36 @@ let notation name fixity =
       + if trailing then 1 else 0
     in
     if parts = [] || holes <> expected then None
-    else Some { name; parts = Array.of_list parts; leading; trailing; fixity }
+    else if not (String.contains name ' ') then
+      Some
+        {
+          name;
+          parts = Array.of_list parts;
+          adjacent = [||];
+          leading;
+          trailing;
+          fixity;
+        }
+    else
+      let groups = List.map (String.split_on_char ' ') parts in
+      let words = List.concat_map Fun.id groups in
+      if List.exists (String.equal "") words then None
+      else
+        let parts = Array.of_list words in
+        let adjacent = Array.make (Array.length parts) true in
+        ignore
+          (List.fold_left
+             (fun index group ->
+               adjacent.(index) <- false;
+               index + List.length group)
+             0 groups);
+        Some { name; parts; adjacent; leading; trailing; fixity }
 
 let holes notation =
   Array.length notation.parts
+  - Array.fold_left
+      (fun count next -> if next then count + 1 else count)
+      0 notation.adjacent
   - 1
   + (if notation.leading then 1 else 0)
   + if notation.trailing then 1 else 0
@@ -357,6 +384,16 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
      part was written with its hole left open. *)
   and parts ~qualified (notation : notation) index position arguments =
     if index = Array.length notation.parts then (arguments, position, false)
+    else if Array.length notation.adjacent > 0 && notation.adjacent.(index) then (
+      spend ();
+      if part_is ~qualified position notation index then
+        parts ~qualified notation (index + 1) (position + 1) arguments
+      else if
+        index + 1 = Array.length notation.parts
+        && notation.trailing
+        && opening_is position After notation index
+      then (arguments, position + 1, true)
+      else fail position)
     else
       let last = index = Array.length notation.parts - 1 in
       (* Prefer ending the hole at the awaited part; fall back to letting the

@@ -1,11 +1,11 @@
-ex01_binding_notation	accept	unsupported	ch15_syntaxdeclarations/ex01_binding_notation.agda:15:34: typing: unsupported: two name parts in a row in a notation
-ex02_reject_binder_outside_body	reject	unsupported	ch15_syntaxdeclarations/ex02_reject_binder_outside_body.agda:13:34: typing: unsupported: two name parts in a row in a notation
-ex03_notation_fixity	accept	unsupported	ch15_syntaxdeclarations/ex03_notation_fixity.agda:21:34: typing: unsupported: two name parts in a row in a notation
+ex01_binding_notation	accept	accepted
+ex02_reject_binder_outside_body	reject	rejected	ch15_syntaxdeclarations/ex02_reject_binder_outside_body.agda:20:15: typing: not in scope: x
+ex03_notation_fixity	accept	accepted
 ex04_ordinary_notation	accept	accepted
 ex05_reject_operator_notation	reject	rejected	ch15_syntaxdeclarations/ex05_reject_operator_notation.agda:13:8: syntax: syntax declarations are allowed only for simple names (without holes)
 ex06_reject_nonlinear_notation	reject	rejected	ch15_syntaxdeclarations/ex06_reject_nonlinear_notation.agda:12:22: typing: this hole occurs twice in the notation
 ex07_reject_unused_hole	reject	rejected	ch15_syntaxdeclarations/ex07_reject_unused_hole.agda:12:15: typing: the notation does not mention this hole
 ex08_implicit_hole	accept	accepted
 ex09_reject_notation_section	reject	rejected	ch15_syntaxdeclarations/ex09_reject_notation_section.agda:16:11: typing: not in scope: _⊕
-ex10_reject_partial_notation	reject	unsupported	ch15_syntaxdeclarations/ex10_reject_partial_notation.agda:14:34: typing: unsupported: two name parts in a row in a notation
+ex10_reject_partial_notation	reject	rejected	ch15_syntaxdeclarations/ex10_reject_partial_notation.agda:17:23: typing: could not parse this operator application
 ex11_reject_unknown_notation_name	reject	rejected	ch15_syntaxdeclarations/ex11_reject_unknown_notation_name.agda:10:8: typing: [UnknownNamesInFixityDecl] The following names are not declared in the same scope as their syntax or fixity declaration (i.

@@ -30,7 +30,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 5 | 3 | 1 |  |  | 1 |  |
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 52 | 30 | 22 | 30 | 22 |  |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 13 | 6 |  |  |  | 1 |  |
-| [`ch15_syntaxdeclarations`](ch15_syntaxdeclarations/README.md) — Syntax Declarations | 11 | 4 | 7 | 2 | 5 | 4 |  |  |  |  |
+| [`ch15_syntaxdeclarations`](ch15_syntaxdeclarations/README.md) — Syntax Declarations | 11 | 4 | 7 | 4 | 7 |  |  |  |  |  |
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 26 | 15 | 11 | 15 | 11 |  |  |  |  |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 6 | 6 |  |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 34 | 19 | 15 | 17 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1067 | 606 | 461 | 516 | 416 | 114 | 1 |  | 20 |  |
+| **Total** | 1067 | 606 | 461 | 518 | 418 | 110 | 1 |  | 20 |  |
 
 ## Wrongly accepted (known)
 

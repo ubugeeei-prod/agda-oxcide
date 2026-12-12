@@ -88,7 +88,9 @@ test = refl
         (declared "syntax f m m = m ⊞ m")
         "this name is used for two holes";
       rejects (declared "syntax f m n = m n") "a notation needs a name part";
-      rejects (declared "syntax f m n = m ⊞ ⊞ n") "two name parts in a row";
+      let double = declared "syntax f m n = m ⊞ ⊞ n" in
+      accepts (double ^ "ok : 1 ⊞ ⊞ 2 ≡ 3\nok = refl\n");
+      rejects (double ^ "bad : ℕ\nbad = 1 ⊞ 2\n") "could not parse";
       (* A name takes one syntax declaration. *)
       rejects
         (declared "syntax f m n = m ⊞ n\nsyntax f m n = m ⊠ n")

@@ -12,6 +12,9 @@ type fixity = { associativity : associativity; level : float }
 type notation = private {
   name : string;
   parts : string array;  (** Non-empty name parts, in order. *)
+  adjacent : bool array;
+      (** Empty for ordinary operators. Otherwise [adjacent.(i)] marks a part
+          that immediately follows the preceding part. *)
   leading : bool;  (** The name begins with a hole. *)
   trailing : bool;  (** The name ends with a hole. *)
   fixity : fixity;
@@ -23,8 +26,9 @@ val default_fixity : fixity
 (** Non-associative at level 20, tighter than every declared level in use. *)
 
 val notation : string -> fixity -> notation option
-(** [None] for a name without a hole, for the lone [_], and for a name with two
-    adjacent holes. *)
+(** A single space separates consecutive parts with no intervening hole. Return
+    [None] for a name without a hole, for the lone [_], for adjacent holes, or
+    for empty parts separated by spaces. *)
 
 val holes : notation -> int
 (** The number of arguments the operator takes. *)

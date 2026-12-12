@@ -15,6 +15,7 @@ let () =
       ("¬_", fixity Mixfix.Non 3.0);
       ("-_", fixity Mixfix.Non 8.0);
       ("if_then_else_", fixity Mixfix.Non 0.0);
+      ("each_in_end with_", fixity Mixfix.Non 0.0);
       ("if_then_", fixity Mixfix.Non 0.0);
       ("[_]", Mixfix.default_fixity);
       ("⟨_,_⟩", Mixfix.default_fixity);
@@ -189,13 +190,22 @@ let () =
       require (parts "[_]" = ([ "["; "]" ], false, false, 1)) "closed";
       require (parts "_!" = ([ "!" ], true, false, 1)) "postfix";
       require (parts "¬_" = ([ "¬" ], false, true, 1)) "prefix";
+      require
+        (parts "each_in_end with_"
+        = ([ "each"; "in"; "end"; "with" ], false, true, 3))
+        "consecutive parts";
       require (parts "_[_]≔_" = ([ "["; "]≔" ], true, true, 3)) "inner holes";
       List.iter
         (fun name ->
           require
             (Mixfix.notation name Mixfix.default_fixity = None)
             (name ^ " was treated as an operator"))
-        [ "_"; "plain"; "a__b"; "__"; "" ]);
+        [ "_"; "plain"; "a__b"; "__"; ""; "a  b_"; "a _"; "a_ b" ]);
+  it "should consume consecutive parts without inserting a hole" (fun () ->
+      equal_string ~expected:"[each_in_end with_ a b c]"
+        (resolve "each a in b end with c");
+      equal_string ~expected:"error at 5" (resolve "each a in b end c");
+      equal_string ~expected:"error at 5" (resolve "each a in b end x with c"));
   it "should ensure that precedence and associativity group operands" (fun () ->
       equal_string ~expected:"[_+_ a [_*_ b c]]" (resolve "a + b * c");
       equal_string ~expected:"[_+_ [_*_ a b] c]" (resolve "a * b + c");
