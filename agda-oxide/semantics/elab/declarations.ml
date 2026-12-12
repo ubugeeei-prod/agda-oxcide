@@ -460,6 +460,8 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
                       (match definition with
                       | Primitive (Word_operation Word_to_nat) ->
                           happened e (Interface.Bound ("WORD64TONAT", id))
+                      | Primitive (Float_operation (Float_to_word _)) ->
+                          happened e (Interface.Bound ("primFloatToWord64", id))
                       | Primitive (Text_operation Char_to_nat) ->
                           happened e (Interface.Bound ("CHARTONAT", id))
                       | Primitive (Text_operation (String_to_list _)) ->
@@ -488,11 +490,7 @@ and declare_one ?before_final_clauses e ctx (declaration : Parse.declaration) =
                          the injectivity of by its name. *)
                       | Primitive Unevaluated
                         when List.mem name
-                               [
-                                 "primFloatToWord64";
-                                 "primMetaToNat";
-                                 "primQNameToWord64s";
-                               ] ->
+                               [ "primMetaToNat"; "primQNameToWord64s" ] ->
                           happened e (Interface.Bound (name, id))
                       | _ -> ());
                       declare e name (global_entity id 0 0))

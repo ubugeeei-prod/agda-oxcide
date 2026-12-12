@@ -50,6 +50,33 @@ let () =
               assert_eq ~expected:(expected = 0) (equal_literals left right))
             cases)
         cases);
+  it "should order float denotations by optional unsigned bit pattern"
+    (fun () ->
+      let nan2 = Int64.float_of_bits 0xfff8_0000_0000_0001L in
+      let cases =
+        [
+          Float nan;
+          Float 0.;
+          Float 1.;
+          Float infinity;
+          Float (-0.);
+          Float (-1.);
+          Float neg_infinity;
+        ]
+      in
+      assert_eq ~expected:0 (compare_literals (Float nan) (Float nan2));
+      require
+        (equal_literals (Float nan) (Float nan2))
+        "NaN payload leaked into equality";
+      List.iteri
+        (fun i left ->
+          List.iteri
+            (fun j right ->
+              assert_eq ~expected:(Int.compare i j)
+                (Int.compare (compare_literals left right) 0);
+              assert_eq ~expected:(i = j) (equal_literals left right))
+            cases)
+        cases);
   it "should compare both limbs of unsigned words" (fun () ->
       let word high low = Word { high; low } in
       let ascending =

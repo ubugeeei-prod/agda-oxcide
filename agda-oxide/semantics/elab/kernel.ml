@@ -66,6 +66,10 @@ let rec core_infer e ctx term =
       | Some id -> VDef (id, [])
       | None -> raise (Ill_typed "a character literal without the CHAR builtin")
       )
+  | Lit (Float _) -> (
+      match builtin e "FLOAT" with
+      | Some id -> VDef (id, [])
+      | None -> raise (Ill_typed "a float literal without the FLOAT builtin"))
   | Lit (Word _) -> (
       match builtin e "WORD64" with
       | Some id -> VDef (id, [])

@@ -180,8 +180,61 @@ show-integer-negative = refl
 show-integer-limit : primShowInteger (negsuc 4611686018427387903) ≡ "-4611686018427387904"
 show-integer-limit = refl
 
--- Machine integers are bounded; a literal result outside that range is
--- refused as a resource limit instead of wrapping.
+-- Denotational equality, numeric comparison and conversion are separate
+-- operations. These equations exercise the results of the pinned evaluator.
+module Binary64 where
+  open import Agda.Builtin.Float
+  open import Agda.Builtin.Word
+
+  
+  positiveZero : primFloatEquality 0.0 -0.0 ≡ true
+  positiveZero = refl
+  negativeZero : primFloatIsNegativeZero (primFloatNegate 0.0) ≡ true
+  negativeZero = refl
+  negativeBits : primFloatToWord64 -0.0 ≡ just (primWord64FromNat 9223372036854775808)
+  negativeBits = refl
+  nanBits : primFloatToWord64 (primFloatDiv 0.0 0.0) ≡ nothing
+  nanBits = refl
+  nanSelf : primFloatEquality (primFloatDiv 0.0 0.0) (primFloatDiv 0.0 0.0) ≡ false
+  nanSelf = refl
+  nanRefl : primFloatDiv 0.0 0.0 ≡ primFloatSqrt -1.0
+  nanRefl = refl
+  infinite : primFloatIsInfinite (primFloatDiv 1.0 0.0) ≡ true
+  infinite = refl
+  finite : primFloatIsNaN (primFloatMinus 0.5 1.0) ≡ false
+  finite = refl
+  lessOrEqual : primFloatInequality 6e0 6.0 ≡ true
+  lessOrEqual = refl
+  ordered : primFloatLess -0.0 0.0 ≡ false
+  ordered = refl
+  fraction : primFloatIsSafeInteger (primFloatPlus 1.0 0.5) ≡ false
+  fraction = refl
+  product : primFloatTimes 2.5 -2.0 ≡ -5.0
+  product = refl
+  tie : primFloatRound -2.5 ≡ just (negsuc 1)
+  tie = refl
+  odd : primFloatRound -3.5 ≡ just (negsuc 3)
+  odd = refl
+  lower : primFloatFloor -0.5 ≡ just (negsuc 0)
+  lower = refl
+  upper : primFloatCeiling 0.5 ≡ just (pos 1)
+  upper = refl
+  big : primFloatFloor 18446744073709551616.0 ≡ just (pos 18446744073709551616)
+  big = refl
+  toFloat : primNatToFloat 18446744073709551616 ≡ 18446744073709551616.0
+  toFloat = refl
+  fromNegative : primIntToFloat (negsuc 9007199254740993) ≡ -9007199254740994.0
+  fromNegative = refl
+  decoded : primFloatDecode -6.0 ≡ just (negsuc 2 , pos 1)
+  decoded = refl
+  encoded : primFloatEncode (negsuc 2) (negsuc 0) ≡ just -1.5
+  encoded = refl
+  largeExponent : primFloatEncode (pos 1) (pos 972) ≡ nothing
+  largeExponent = refl
+  ratio : primFloatToRatio -0.375 ≡ (negsuc 2 , pos 8)
+  ratio = refl
+  nonfinite : primFloatDecode (primFloatDiv 1.0 0.0) ≡ nothing
+  nonfinite = refl
 
 -- The original lookup remains available when indexed placement exhausts its
 -- budget. With an index for the same bindings, either choice gives one answer.

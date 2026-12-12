@@ -38,6 +38,7 @@ type literal =
   | Name of name
   | Metavariable of int
   | Wide_nat of Wide.t
+  | Float of float
 
 let text bytes = Text (bytes, 0)
 
@@ -58,8 +59,21 @@ let[@zero_alloc strict] equal_text left left_start right right_start =
        || Source.equal_slice (Source.of_string left) ~start:left_start
             (Source.of_string right) ~other_start:right_start ~length)
 
+(* Agda compares denotations via Maybe Word64. NaNs share the absent
+   representation and the sign bit distinguishes the two zeros. *)
+let[@zero_alloc strict] (compare_floats @ portable) x y =
+  if Float.is_nan x then if Float.is_nan y then 0 else -1
+  else if Float.is_nan y then 1
+  else Int64.unsigned_compare (Int64.bits_of_float x) (Int64.bits_of_float y)
+
+let float_text x =
+  if Float.is_nan x then "NaN"
+  else if Float.is_infinite x then if x < 0. then "-Infinity" else "Infinity"
+  else Printf.sprintf "%.17g" x
+
 let equal_literals left right =
   match (left, right) with
+  | Float x, Float y -> compare_floats x y = 0
   | Wide_nat left, Wide_nat right -> Wide.compare left right = 0
   | Nat left, Nat right
   | Character left, Character right
@@ -73,6 +87,7 @@ let equal_literals left right =
 
 let[@zero_alloc strict] (compare_literals @ portable) left right =
   match (left, right) with
+  | Float x, Float y -> compare_floats x y
   | Wide_nat left, Wide_nat right -> Wide.compare left right
   | Nat left, Nat right
   | Character left, Character right
@@ -103,6 +118,8 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | _, Name _ -> -1
   | Word _, _ -> 1
   | _, Word _ -> -1
+  | Float _, _ -> 1
+  | _, Float _ -> -1
   | Nat _, _ -> -1
   | _, Nat _ -> 1
   | Wide_nat _, _ | Text _, Character _ -> -1
@@ -218,6 +235,31 @@ type builtin =
 type strict = Force | Force_lemma of int
 type text_kind = Character_type | String_type
 type word_operation = Word_to_nat | Word_from_nat
+type float_rounding = Nearest_even | Floor | Ceiling
+type integer_constructors = { pos : int; negsuc : int }
+type optional_constructors = { none : int; some : int }
+
+type float_operation =
+  | Float_equal
+  | Float_less
+  | Float_le
+  | Float_infinite
+  | Float_nan
+  | Float_negative_zero
+  | Float_safe_integer
+  | Float_add
+  | Float_sub
+  | Float_mul
+  | Float_div
+  | Float_negate
+  | Float_sqrt
+  | Float_from_nat
+  | Float_from_int of integer_constructors
+  | Float_to_word of optional_constructors
+  | Float_round of float_rounding * integer_constructors * optional_constructors
+  | Float_decode of integer_constructors * optional_constructors * int
+  | Float_encode of integer_constructors * optional_constructors
+  | Float_to_ratio of integer_constructors * int
 
 type injective_conversion =
   | Word_to_nat_injective
@@ -296,6 +338,7 @@ type primitive =
   | Text_operation of text_operation
   | Word_type
   | Word_operation of word_operation
+  | Float_operation of float_operation
   | Conversion_injective of injective_conversion * int
   | Erase_equality of int
   (* The cubical interval [I], its endpoints, and its De Morgan operations. *)

@@ -145,7 +145,8 @@ values = refl
         "quote needs the QNAME builtin";
       rejects "unquoteDecl f = m\n" "unquote needs the QNAME builtin";
       rejects "macro\n  m : ℕ\n  m = 0\n" "a tactic needs the AGDATERM builtin";
-      rejects "x : ℕ\nx = 0.5\n" "unsupported: floating-point literals");
+      rejects "x : ℕ\nx = 0.5\n"
+        "a floating-point literal needs the FLOAT builtin");
   it "should refuse unfolding outside opaque blocks" (fun () ->
       rejects "x : ℕ\nx = 0\nunfolding x\n"
         "Unfolding declarations can only appear as the first declaration");

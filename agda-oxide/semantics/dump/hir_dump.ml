@@ -160,6 +160,10 @@ let literal out (node : Core.literal) =
   match node with
   | Nat number -> int out number
   | Wide_nat number -> add out (Core.Wide.to_string number)
+  | Float x ->
+      add out "float[";
+      add out (Core.float_text x);
+      add out "]"
   | Text (bytes, start) -> quote out (Core.text_contents bytes start)
   | Character code ->
       add out "char[";
@@ -464,6 +468,31 @@ let primitive out (node : Core.primitive) =
   | Word_type -> add out "word64-type"
   | Word_operation Word_to_nat -> add out "word64-to-nat"
   | Word_operation Word_from_nat -> add out "word64-from-nat"
+  | Float_operation operation ->
+      add out
+        (match operation with
+        | Float_equal -> "float-equality"
+        | Float_le -> "float-inequality"
+        | Float_less -> "float-less"
+        | Float_infinite -> "float-is-infinite"
+        | Float_nan -> "float-is-nan"
+        | Float_negative_zero -> "float-is-negative-zero"
+        | Float_safe_integer -> "float-is-safe-integer"
+        | Float_add -> "float-plus"
+        | Float_sub -> "float-minus"
+        | Float_mul -> "float-times"
+        | Float_div -> "float-div"
+        | Float_negate -> "float-negate"
+        | Float_sqrt -> "float-sqrt"
+        | Float_from_nat -> "nat-to-float"
+        | Float_from_int _ -> "int-to-float"
+        | Float_to_word _ -> "float-to-word64"
+        | Float_round (Nearest_even, _, _) -> "float-round"
+        | Float_round (Floor, _, _) -> "float-floor"
+        | Float_round (Ceiling, _, _) -> "float-ceiling"
+        | Float_decode _ -> "float-decode"
+        | Float_encode _ -> "float-encode"
+        | Float_to_ratio _ -> "float-to-ratio")
   | Erase_equality refl ->
       add out "erase-equality[";
       con out refl;

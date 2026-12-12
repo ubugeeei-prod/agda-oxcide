@@ -1500,7 +1500,13 @@ unfolded = refl
           ("postulate TC : Set → Set", "AGDATCM TC");
           ("postulate r : Set", "AGDATCMRETURN r");
         ]);
-  it "should check the types of the primitives that agx does not compute"
+  it "should distinguish signed zeros during conversion" (fun () ->
+      let header = "open import Agda.Builtin.Float\n" in
+      accepts (header ^ "p : primFloatEquality -0.0 0.0 ≡ true\np = refl\n");
+      rejects (header ^ "p : -0.0 ≡ 0.0\np = refl\n") "!=";
+      rejects (header ^ "p : primFloatDiv 0.0 0.0 ≡ 0.0\np = refl\n") "!=";
+      rejects (header ^ "f : Float → ℕ\nf 0.0 = 0\nf _ = 1\n") "not a pattern");
+  it "should check primitive signatures and leave open applications stuck"
     (fun () ->
       let float = "open import Agda.Builtin.Float\n" in
       accepts
@@ -1510,7 +1516,7 @@ unfolded = refl
           plus = primFloatPlus\n\
           shown : Float → _\n\
           shown = primShowFloat\n");
-      (* Unevaluated primitives stay stuck. *)
+      (* IEEE equality cannot identify an unknown argument with itself. *)
       rejects
         (float
        ^ "same : (x : Float) → primFloatEquality x x ≡ true\nsame x = refl\n")

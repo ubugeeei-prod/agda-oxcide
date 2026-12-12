@@ -1124,7 +1124,20 @@ and infer e ctx (expr : Parse.expr) =
       fail e expr.first "this pattern syntax is not an expression"
   | Parse.Equal _ -> unsupported e expr.first "cubical face constraints"
   | Parse.Quote -> unsupported e expr.first "reflection"
-  | Parse.Float -> unsupported e expr.first "floating-point literals"
+  | Parse.Float -> (
+      match builtin e "FLOAT" with
+      | None ->
+          fail e expr.first "a floating-point literal needs the FLOAT builtin"
+      | Some id -> (
+          let first = Lex.token e.tokens expr.first
+          and last = Lex.token e.tokens expr.last in
+          let length = last.#start + last.#length - first.#start in
+          if length > 4096 then raise (Resource_exhausted Literal);
+          Core.charge e.core length;
+          let spelling = Parse.name_text e.tokens expr in
+          match float_of_string_opt spelling with
+          | Some value -> (Lit (Float value), VDef (id, []))
+          | None -> fail e expr.first "invalid floating-point literal"))
   | Parse.Generated key ->
       let type_ = eval e ctx (fresh_meta e ctx) in
       (generated e key ctx type_, type_)

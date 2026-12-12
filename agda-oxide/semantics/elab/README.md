@@ -271,7 +271,10 @@ feature whose syntax is already accepted.
   covers paths and selected Glue computations. The circle and torus example
   reaches an unsupported path constructor.
 
-Other unsupported cases include floating-point literals, `INLINE` on a
+Decimal and exponent literals require the active `FLOAT` builtin.
+[Binary64 reduction](../../../.x/decisions/0775_float_literals.md) covers
+ordinary arithmetic, comparisons, rounding and selected conversions.
+Other unsupported cases include `INLINE` on a
 coinductive constructor, and nested mixed projection clauses.
 
 The [without-K cases](../../../.x/fixtures/owned/features/ch32_without_k/README.md)

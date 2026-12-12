@@ -44,6 +44,7 @@ type kit = {
   sort_unknown : int;
   literal_nat : int;
   literal_word : int;
+  literal_float : int;
   literal_char : int;
   literal_string : int;
   literal_name : int;
@@ -101,6 +102,7 @@ let kit e token ~outer =
     sort_unknown = need "AGDASORTUNSUPPORTED";
     literal_nat = need "AGDALITNAT";
     literal_word = need "AGDALITWORD64";
+    literal_float = need "AGDALITFLOAT";
     literal_char = need "AGDALITCHAR";
     literal_string = need "AGDALITSTRING";
     literal_name = need "AGDALITQNAME";
@@ -425,6 +427,7 @@ let rec reflect e kit level env types term expected =
         match literal with
         | Nat _ | Wide_nat _ -> kit.literal_nat
         | Word _ -> kit.literal_word
+        | Float _ -> kit.literal_float
         | Character _ -> kit.literal_char
         | Text _ -> kit.literal_string
         | Name _ -> kit.literal_name

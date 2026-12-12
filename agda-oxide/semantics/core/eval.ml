@@ -464,6 +464,76 @@ module Case_projection = struct
           | _ -> Null)
 end
 
+(* Integer conversion first computes the exact magnitude. In particular,
+   adding one after converting a negsuc payload can double-round. *)
+let natural_float = function
+  | Nat n -> float_of_int n
+  | Wide_nat n -> float_of_string (Wide.to_string n)
+  | _ -> raise (Internal "expected a natural number")
+
+let integer_float negative magnitude =
+  if not negative then natural_float magnitude
+  else
+    match magnitude with
+    | Wide_nat n -> (
+        match Wide.add n one with
+        | None -> -0x1p128
+        | Some n -> -.float_of_string (Wide.to_string n))
+    | _ -> -.natural_float (natural_add magnitude (Nat 1))
+
+let integer_value ids n =
+  if n < 0 then VCon (ids.negsuc, [ VLit (Nat (-1 - n)) ])
+  else VCon (ids.pos, [ VLit (Nat n) ])
+
+let integral_float ids x =
+  if abs_float x < 0x1p62 then integer_value ids (int_of_float x)
+  else if x = -0x1p128 then
+    VCon
+      ( ids.negsuc,
+        [
+          VLit (natural_result (Wide.of_digits ~radix:16 (String.make 32 'f')));
+        ] )
+  else if abs_float x >= 0x1p128 then raise (Resource_exhausted Literal)
+  else
+    let n =
+      natural_result
+        (Wide.of_digits ~radix:10 (Printf.sprintf "%.0f" (abs_float x)))
+    in
+    if x < 0. then VCon (ids.negsuc, [ VLit (natural_pred n) ])
+    else VCon (ids.pos, [ VLit n ])
+
+let rounded_float mode x =
+  match mode with
+  | Floor -> floor x
+  | Ceiling -> ceil x
+  | Nearest_even ->
+      let lower = floor x in
+      let fraction = x -. lower in
+      if fraction < 0.5 || (fraction = 0.5 && mod_float lower 2. = 0.) then
+        lower
+      else lower +. 1.
+
+(* For finite nonzero inputs, frexp exposes at most 53 significant bits.
+   Remove powers of two so the signed mantissa is odd. *)
+let decode_float x =
+  let fraction, exponent = frexp x in
+  let rec normalize n e =
+    if n land 1 = 1 then (n, e) else normalize (n asr 1) (e + 1)
+  in
+  normalize (int_of_float (ldexp fraction 53)) (exponent - 53)
+
+let float_ratio ids pair x =
+  let ratio numerator denominator = VCon (pair, [ denominator; numerator ]) in
+  let small = integer_value ids in
+  if Float.is_nan x then ratio (small 0) (small 0)
+  else if Float.is_infinite x then
+    ratio (small (if x < 0. then -1 else 1)) (small 0)
+  else if x = 0. then ratio (small 0) (small 1)
+  else
+    let n, e = decode_float x in
+    if e >= 0 then ratio (integral_float ids x) (small 1)
+    else ratio (small n) (integral_float ids (ldexp 1. (-e)))
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -590,6 +660,7 @@ and apply_definition st id definition arguments =
       | Strict strict, _ -> apply_strict st id strict arguments
       | Text_operation operation, _ -> apply_text st id operation arguments
       | Word_operation operation, _ -> apply_word st id operation arguments
+      | Float_operation operation, _ -> apply_float st id operation arguments
       | Name_operation operation, _ -> apply_name st id operation arguments
       | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
@@ -1124,6 +1195,98 @@ and apply_name st id operation arguments =
           let value = if operation = Name_equal then order = 0 else order < 0 in
           VCon ((if value then st.bool_true else st.bool_false), [])
       | VLit (Name _), other | other, _ -> blocked other)
+  | _ -> VDef (id, spine_of arguments)
+
+and apply_float st id operation arguments =
+  let result x = VLit (Float x) in
+  let boolean b = VCon ((if b then st.bool_true else st.bool_false), []) in
+  let nothing ids = VCon (ids.none, []) in
+  let just ids value = VCon (ids.some, [ value ]) in
+  let blocked value = blocked_primitive id arguments value in
+  let integer ids value consume =
+    match force st value with
+    | VCon (con, [ payload ]) when con = ids.pos || con = ids.negsuc -> (
+        match force st payload with
+        | VLit ((Nat _ | Wide_nat _) as n) -> consume (con = ids.negsuc) n
+        | value -> blocked value)
+    | value -> blocked value
+  in
+  tick st;
+  match (operation, arguments) with
+  | Float_from_nat, [ input ] -> (
+      match force st input with
+      | VLit ((Nat _ | Wide_nat _) as n) -> result (natural_float n)
+      | other -> blocked other)
+  | Float_from_int ids, [ input ] ->
+      integer ids input (fun negative n -> result (integer_float negative n))
+  | Float_encode (ids, optional), [ mantissa; exponent ] ->
+      integer ids mantissa (fun neg_m m ->
+          integer ids exponent (fun neg_e e ->
+              match (m, e) with
+              | Nat m, Nat e ->
+                  let m = if neg_m then -1 - m else m in
+                  let e = if neg_e then -1 - e else e in
+                  if
+                    m < -9007199254740991 || m > 9007199254740991 || e < -1075
+                    || e > 971
+                  then nothing optional
+                  else just optional (result (ldexp (float_of_int m) e))
+              | _ -> nothing optional))
+  | ( ( Float_equal | Float_less | Float_le | Float_add | Float_sub | Float_mul
+      | Float_div ),
+      [ a; b ] ) -> (
+      match force st a with
+      | VLit (Float x) -> (
+          match force st b with
+          | VLit (Float y) -> (
+              match operation with
+              | Float_equal -> boolean (x = y)
+              | Float_less -> boolean (x < y)
+              | Float_le -> boolean (x <= y)
+              | Float_add -> result (x +. y)
+              | Float_sub -> result (x -. y)
+              | Float_mul -> result (x *. y)
+              | Float_div -> result (x /. y)
+              | _ -> raise (Internal "binary float primitive"))
+          | other -> blocked other)
+      | other -> blocked other)
+  | ( ( Float_infinite | Float_nan | Float_negative_zero | Float_safe_integer
+      | Float_negate | Float_sqrt | Float_to_word _ | Float_round _
+      | Float_decode _ | Float_to_ratio _ ),
+      [ input ] ) -> (
+      match force st input with
+      | VLit (Float x) -> (
+          match operation with
+          | Float_infinite -> boolean (Float.is_infinite x)
+          | Float_nan -> boolean (Float.is_nan x)
+          | Float_negative_zero -> boolean (x = 0. && Float.sign_bit x)
+          | Float_safe_integer ->
+              boolean (abs_float x < 0x1p53 && Float.is_integer x)
+          | Float_negate -> result (-.x)
+          | Float_sqrt -> result (sqrt x)
+          | Float_to_word optional ->
+              if Float.is_nan x then nothing optional
+              else
+                let bits = Int64.bits_of_float x in
+                let high = Int64.to_int (Int64.shift_right_logical bits 32) in
+                let low = Int64.to_int bits land 0xffff_ffff in
+                just optional (VLit (Word { high; low }))
+          | Float_round (mode, ids, optional) ->
+              if Float.is_finite x then
+                just optional (integral_float ids (rounded_float mode x))
+              else nothing optional
+          | Float_to_ratio (ids, pair) -> float_ratio ids pair x
+          | Float_decode (ids, optional, pair) ->
+              if not (Float.is_finite x) then nothing optional
+                (* The pinned normalizer divides out factors of two until
+                  odd. Neither signed zero reaches that stopping point. *)
+              else if x = 0. then raise (Resource_exhausted Steps)
+              else
+                let n, e = decode_float x in
+                just optional
+                  (VCon (pair, [ integer_value ids e; integer_value ids n ]))
+          | _ -> raise (Internal "unary float primitive"))
+      | other -> blocked other)
   | _ -> VDef (id, spine_of arguments)
 
 and apply_word st id operation arguments =

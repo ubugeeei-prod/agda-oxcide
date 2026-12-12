@@ -528,6 +528,17 @@ let () =
       let wide = normal st (App (Def to_nat, word)) in
       assert_eq ~expected:(Lit (natural_add (Nat max_int) (Nat 1))) wide;
       assert_eq ~expected:word (normal st (App (Def from_nat, wide))));
+  it "should retry a float primitive blocked on its second operand" (fun () ->
+      let st = create () in
+      let plus = add st "plus" set (Primitive (Float_operation Float_add)) in
+      let id = fresh_meta st in
+      let half = Lit (Float 0.5) in
+      let stuck = Eval.eval st [] (App (App (Def plus, half), Meta id)) in
+      (match stuck with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:id blocker
+      | _ -> fail "expected a blocked sum");
+      st.metas.(id).solution <- Some (VLit (Float 0.25));
+      assert_eq ~expected:(VLit (Float 0.75)) (Eval.force st stuck));
   it "should retry word conversion when its input metavariable is solved"
     (fun () ->
       let st = create () in

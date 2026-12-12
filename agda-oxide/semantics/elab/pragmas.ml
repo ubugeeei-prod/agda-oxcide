@@ -185,10 +185,9 @@ let strict_primitive e token name type_ =
     fail e token (name ^ " does not have the type of the primitive");
   Primitive (Strict strict)
 
-(* The type of a primitive that agx checks but does not compute with, or
-   [None] for one it does not know. Agda.Builtin.Float and
-   Agda.Builtin.Reflection declare them. *)
-let unevaluated_type e token name =
+(* Signatures of floating-point and reflection primitives, including the
+   ones which stay neutral during evaluation. *)
+let builtin_signature e token name =
   let known name =
     match builtin e name with
     | Some id -> Def id
@@ -391,6 +390,10 @@ let primitive e token name expected =
     let nil, cons, chars = container "LIST" 2 (known "CHAR") in
     ({ nil; cons }, chars)
   in
+  let optional () =
+    let none, some, _ = container "MAYBE" 1 (known "FLOAT") in
+    { none; some }
+  in
   let injective conversion =
     let label, conversion_key, operation, source, target =
       match conversion with
@@ -420,12 +423,15 @@ let primitive e token name expected =
             Text_operation (String_from_list constructors),
             chars,
             known "STRING" )
-      (* Conversions that agx checks but does not compute with. *)
       | Float_to_word_injective ->
           let maybe =
             App (App (known "MAYBE", Def Core.level_zero), known "WORD64")
           in
-          ("Float", "primFloatToWord64", Unevaluated, known "FLOAT", maybe)
+          ( "Float",
+            "primFloatToWord64",
+            Float_operation (Float_to_word (optional ())),
+            known "FLOAT",
+            maybe )
       | Meta_to_nat_injective ->
           ( "Meta",
             "primMetaToNat",
@@ -465,7 +471,7 @@ let primitive e token name expected =
       (arrow source (arrow source (arrow evidence result)))
       (Conversion_injective (conversion, refl))
   in
-  let uncons_type () =
+  let sigma_pair () =
     let sigma = builtin_id "SIGMA" in
     let info = Core.datatype_info e.core sigma in
     let product a b item family =
@@ -491,12 +497,53 @@ let primitive e token name expected =
           pair
       | _ -> fail e token "primitive needs the standard SIGMA shape"
     in
+    (pair, product)
+  in
+  let uncons_type () =
+    let pair, product = sigma_pair () in
     let zero = Def Core.level_zero and string = known "STRING" in
     let payload =
       product zero zero (known "CHAR") (Lam (Core.explicit "", string))
     in
     let nothing, just, result = container "MAYBE" 1 payload in
     ({ nothing; just; pair }, arrow string result)
+  in
+  let reduction () =
+    let reduce op = Float_operation op in
+    let comparison op =
+      ignore (bool ());
+      reduce op
+    in
+    let integers () =
+      { pos = builtin_id "INTEGERPOS"; negsuc = builtin_id "INTEGERNEGSUC" }
+    in
+    let round mode = reduce (Float_round (mode, integers (), optional ())) in
+    match name with
+    | "primFloatEquality" -> comparison Float_equal
+    | "primFloatLess" -> comparison Float_less
+    | "primFloatInequality" -> comparison Float_le
+    | "primFloatIsInfinite" -> comparison Float_infinite
+    | "primFloatIsNaN" -> comparison Float_nan
+    | "primFloatIsNegativeZero" -> comparison Float_negative_zero
+    | "primFloatIsSafeInteger" -> comparison Float_safe_integer
+    | "primFloatPlus" -> reduce Float_add
+    | "primFloatMinus" -> reduce Float_sub
+    | "primFloatTimes" -> reduce Float_mul
+    | "primFloatDiv" -> reduce Float_div
+    | "primFloatNegate" -> reduce Float_negate
+    | "primFloatSqrt" -> reduce Float_sqrt
+    | "primNatToFloat" -> reduce Float_from_nat
+    | "primIntToFloat" -> reduce (Float_from_int (integers ()))
+    | "primFloatToWord64" -> reduce (Float_to_word (optional ()))
+    | "primFloatRound" -> round Nearest_even
+    | "primFloatFloor" -> round Floor
+    | "primFloatCeiling" -> round Ceiling
+    | "primFloatDecode" ->
+        reduce (Float_decode (integers (), optional (), fst (sigma_pair ())))
+    | "primFloatEncode" -> reduce (Float_encode (integers (), optional ()))
+    | "primFloatToRatio" ->
+        reduce (Float_to_ratio (integers (), fst (sigma_pair ())))
+    | _ -> Unevaluated
   in
   match name with
   | "primIMin" | "primIMax" ->
@@ -685,8 +732,8 @@ let primitive e token name expected =
                stay stuck until [complete_composition] names them. *)
             Unevaluated)
   | _ -> (
-      match unevaluated_type e token name with
-      | Some type_ -> validate type_ Unevaluated
+      match builtin_signature e token name with
+      | Some type_ -> validate type_ (reduction ())
       | None -> strict_primitive e token name expected)
 
 (* Once Agda.Primitive.Cubical has declared [primTransp] and then

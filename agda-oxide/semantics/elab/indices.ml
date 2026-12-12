@@ -280,7 +280,8 @@ let rec unify_indices ~strict e ctx ~flexible equations =
           else
             match left with
             | Nat _ | Wide_nat _ -> unify_indices ~strict e ctx ~flexible rest
-            | Text _ | Character _ | Word _ | Name _ | Metavariable _ ->
+            | Text _ | Character _ | Word _ | Float _ | Name _ | Metavariable _
+              ->
                 reflexive ())
       | VLit ((Nat _ | Wide_nat _) as number), VCon (constructor, fields)
       | VCon (constructor, fields), VLit ((Nat _ | Wide_nat _) as number) -> (

@@ -58,6 +58,7 @@ let print ?(projections = Prefix) ?(meta_name = fun _ -> None) st names term =
           | None -> add ("_" ^ string_of_int id))
       | Lit (Nat number) -> add (string_of_int number)
       | Lit (Wide_nat number) -> add (Wide.to_string number)
+      | Lit (Float x) -> add (float_text x)
       | Lit (Text (bytes, start)) ->
           add (Printf.sprintf "%S" (text_contents bytes start))
       | Lit (Character code) -> add (Printf.sprintf "'\\x%x'" code)

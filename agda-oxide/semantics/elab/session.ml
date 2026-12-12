@@ -1763,6 +1763,7 @@ let rec type_of e ctx value =
   | VLit (Character _) ->
       Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
   | VLit (Word _) -> Option.map (fun id -> VDef (id, [])) (builtin e "WORD64")
+  | VLit (Float _) -> Option.map (fun id -> VDef (id, [])) (builtin e "FLOAT")
   | VLit (Name _) -> Option.map (fun id -> VDef (id, [])) (builtin e "QNAME")
   | VLit (Metavariable _) ->
       Option.map (fun id -> VDef (id, [])) (builtin e "AGDAMETA")

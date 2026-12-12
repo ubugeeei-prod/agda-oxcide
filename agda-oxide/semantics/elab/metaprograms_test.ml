@@ -16,6 +16,19 @@ let () =
       ]
   in
   let run tactic = header ^ "x : ℕ\nx = unquote (λ h → " ^ tactic ^ ")\n" in
+  it "should reflect and unquote canonical float literals" (fun () ->
+      accepts
+        (header
+       ^ {|
+open import Agda.Builtin.Float
+p : quoteTerm 1.25 ≡ lit (float 1.25)
+p = refl
+f : Float
+f = unquote (λ h → unify h (lit (float 1.25)))
+q : f ≡ 1.25
+q = refl
+|}
+        ));
   it "should run tactics as pinned Agda does" (fun () ->
       (* Agda 2.8.0 accepts the same file. *)
       accepts ~bare:true
@@ -163,7 +176,7 @@ first-ok = refl
             "unsupported: unquoting this literal" );
           ( "postulate f : Float",
             "unify h (lit (float f))",
-            "unsupported: unquoting this literal" );
+            "non-canonical literal" );
           ( "postulate p : ErrorPart",
             "typeError (p ∷ [])",
             "non-canonical error part" );

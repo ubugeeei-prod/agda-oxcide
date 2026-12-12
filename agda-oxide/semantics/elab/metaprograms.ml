@@ -416,12 +416,14 @@ let rec unreflect r ctx value expected =
               typed (Lit literal) (literal_type "CHAR")
           | VLit (Name _ as literal) when id = kit.literal_name ->
               typed (Lit literal) (literal_type "QNAME")
-          (* Agda 2.8.0 fails internally on a reflected word literal, and
-             agx has no float literals. *)
+          | VLit (Float _ as literal) when id = kit.literal_float ->
+              typed (Lit literal) (literal_type "FLOAT")
+          (* Agda 2.8.0 fails internally on a reflected word literal. *)
           | _
             when not
-                   (id = kit.literal_nat || id = kit.literal_string
-                  || id = kit.literal_char || id = kit.literal_name) ->
+                   (id = kit.literal_nat || id = kit.literal_float
+                  || id = kit.literal_string || id = kit.literal_char
+                  || id = kit.literal_name) ->
               unsupported e r.token "unquoting this literal"
           | value -> non_canonical r ~value "literal")
       | value -> non_canonical r ~value "literal")
