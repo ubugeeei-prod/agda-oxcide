@@ -180,6 +180,17 @@ let compatible e (left : entity) (right : entity) =
       true
   | left, right -> left = right
 
+(* Either side of a public opening may already group several projections.
+   Keep this separate from [compatible]: overlay must retain every candidate
+   instead of replacing the group with the latest field. *)
+let compatible_export e left right =
+  let field entity = Option.is_some (field_id e entity) in
+  let fields = function
+    | Ambiguous entries -> List.for_all field entries
+    | entity -> field entity
+  in
+  compatible e left right || (fields left && fields right)
+
 (* Add the constructors or pattern synonyms of [added] to an ambiguous name.
    Agda's scope keeps every binding a name reaches, so with [ℕ.zero],
    [Fin.zero], and a field [zero] in scope, a pattern [zero] still sees both
@@ -248,7 +259,8 @@ let merge_scope e token ~public (contents : entity Scope.t) =
   Scope.fold_names contents () (fun name (entry : entity Scope.entry) () ->
       (if public then
          match Scope.find e.exports name with
-         | Some existing when not (compatible e existing.entity entry.entity) ->
+         | Some existing
+           when not (compatible_export e existing.entity entry.entity) ->
              fail e token
                ("duplicate definition of " ^ name
               ^ ": the module already exports that name")

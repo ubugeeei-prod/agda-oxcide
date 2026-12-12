@@ -15,3 +15,16 @@ member cannot supply a relevant result.
 The native applied module suite passed 23 cases and the module system
 differential test. Exact spelling of qualified identifiers in diagnostic
 messages remains open. The tests check the reason for rejection.
+
+## Public projection overloads
+
+Agda 2.8.0 accepts three different record projections named `get` in a
+public opening. The checker rejected the third because the first two
+were already grouped as an ambiguous name. Permit a group of projections
+on either side of a public opening. Preserve all candidates for resolution
+by the receiver type. An ordinary definition still conflicts with this
+group. Keep the public check separate from the rule for replacing an
+existing binding when overlaying a scope.
+
+The native imports suite passed 33 cases, including reopening a projection
+after a grouped export. See the [paired controls](../bench/history/2026_12_12_module_scope/README.md).

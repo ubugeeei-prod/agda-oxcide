@@ -790,6 +790,63 @@ z = refl
       rejects
         (q "  open P p\n  open P q\n  r : ℕ\n  r = b\n")
         "ambiguous name: more than one opening brings it");
+  it "should re-export all overloaded projections across public openings"
+    (fun () ->
+      let records =
+        {|
+module A where
+  record R : Set where
+    field get : ℕ
+  open R public
+module B where
+  record S : Set where
+    field get : Bool
+  open S public
+module C where
+  record T : Set where
+    field get : ℕ
+  open T public
+|}
+      in
+      let uses =
+        {|
+first : D.R → ℕ
+first r = D.get r
+second : D.S → Bool
+second s = D.get s
+third : D.T → ℕ
+third t = D.get t
+|}
+      in
+      accepts
+        (records
+       ^ "module D where\n  open A public\n  open B public\n  open C public\n"
+       ^ uses);
+      accepts
+        (records
+       ^ {|
+module All where
+  open B public
+  open C public
+module D where
+  open A public
+  open All public
+  open A public
+|}
+       ^ uses);
+      rejects
+        (records
+       ^ {|
+module N where
+  get : ℕ
+  get = 0
+module D where
+  open A public
+  open B public
+  open N public
+|}
+        )
+        "duplicate definition of get");
   it "should ensure that modules of one name are looked up together" (fun () ->
       let named =
         ( "Named",

@@ -799,3 +799,8 @@ language server messages, with elapsed time, CPU time and allocated bytes.
 
 [Paired CLI checks](history/2026_12_12_cross_projection/README.md) cover
 repeated field refinement and a standard library control.
+
+## Module scopes
+
+[Paired CLI checks](history/2026_12_12_module_scope/README.md) cover
+public projection overloads during module opening.
