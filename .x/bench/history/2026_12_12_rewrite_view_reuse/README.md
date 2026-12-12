@@ -26,3 +26,9 @@ The follow-up published the table once for the 256-rule pragma. In a
 separate 15-pair run against `a7c5b518`, wall median fell from 29.19 ms
 to 27.23 ms. Both medians used 18.08 MiB peak RSS. The check output
 remained identical. [Follow-up samples](batched_pragma.csv)
+
+The constructor-parameter validation follow-up used the same unchanged
+workload as a control. Relative to `54d8a200`, wall medians were 28.82
+and 28.49 ms in 15 pairs. Stdout, stderr, and exit status matched.
+Other local verification was running during this control.
+[Paired samples](constructor_parameter_controls.csv)

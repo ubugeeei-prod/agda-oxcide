@@ -373,6 +373,27 @@ module Signature (arguments : Sym → List Ty) (result : Sym → Ty) where
     with match-sound (lhs r) candidate linear matched extends
   ... | refl = instance-preserved r ok σ typed
 
+  -- Agda's runtime matcher requires a binding for every rule variable.
+  -- A constructor parameter that is erased from the field list has no
+  -- binding, so the field match cannot supply a complete substitution.
+  record BoundAt {m n} (ρ : Partial m n) (x : Fin m) : Set where
+    constructor bound-at
+    field
+      term : Term n
+      evidence : ρ x ≡ just term
+
+  Complete : ∀ {m n} → Partial m n → Set
+  Complete ρ = ∀ x → BoundAt ρ x
+
+  missing-parameter-blocks : ∀ {m n} (ρ : Partial m n) x →
+    ρ x ≡ nothing → ¬ Complete ρ
+  missing-parameter-blocks ρ x missing complete with complete x
+  ... | bound-at u found = absent missing found
+    where
+    absent : ∀ {n} {a : Maybe (Term n)} {u : Term n} →
+      a ≡ nothing → a ≡ just u → ⊥
+    absent refl ()
+
 ------------------------------------------------------------------------
 -- Natural literal heads
 

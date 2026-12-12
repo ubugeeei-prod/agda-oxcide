@@ -34,6 +34,37 @@ let () =
           same x = refl\n\
           stored : wrap saved ≡ fresh\n\
           stored = refl\n"));
+  it "should check parameters separately from constructor fields" (fun () ->
+      let rule =
+        relation
+        ^ "data Box (A : Set) : Set where\n\
+          \  raw cooked : A → Box A\n\
+           postulate r : (A : Set) (x : A) → raw x ≡ cooked x\n\
+           {-# REWRITE r #-}\n"
+      in
+      accepts ~options:rewriting rule;
+      rejects ~options:rewriting
+        (rule
+       ^ "wrong : (A : Set) (x : A) → raw x ≡ cooked x\nwrong A x = refl\n")
+        "!=<";
+      let tagged = "data Tag (n : ℕ) : Set where\n  raw cooked : ℕ → Tag n\n" in
+      fatal_rejects
+        (tagged
+       ^ "postulate specialized : raw {zero} zero ≡ cooked {zero} zero\n\
+          {-# REWRITE specialized #-}\n")
+        "[RewriteConstructorParametersNotGeneral]";
+      fatal_rejects
+        (tagged
+       ^ "postulate repeated : (n : ℕ) → raw {n} n ≡ cooked {n} n\n\
+          {-# REWRITE repeated #-}\n")
+        "[RewriteVariablesBoundMoreThanOnce]";
+      fatal_rejects
+        (tagged
+       ^ "postulate\n\
+         \  compute : (n : ℕ) → Tag n\n\
+         \  needed : (n x : ℕ) → raw {n} x ≡ compute n\n\
+          {-# REWRITE needed #-}\n")
+        "[RewriteVariablesNotBoundByLHS]");
   it "should validate natural constructor rules before fast reduction"
     (fun () ->
       let rule =
@@ -695,12 +726,6 @@ let () =
          postulate at-zero : d zero ≡ d 1\n\
          {-# REWRITE at-zero #-}\n"
         "a rewrite rule with a constructor head and a non-variable pattern";
-      refused
-        "data D (A : Set) : Set where\n\
-        \  d : A → D A\n\
-         postulate r : (x : ℕ) → d x ≡ d x\n\
-         {-# REWRITE r #-}\n"
-        "a rewrite rule for this constructor";
       refused
         "postulate\n  f : (ℕ → ℕ) → ℕ\n  f-s : f suc ≡ 0\n{-# REWRITE f-s #-}\n"
         "a rewrite rule that matches a function";

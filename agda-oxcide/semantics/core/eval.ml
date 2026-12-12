@@ -1631,6 +1631,9 @@ and force st value =
     -> (
       match rewrite_rules_for st id with
       | [] -> value
+      (* Agda 2.8.0's matcher requires a complete substitution. The
+         constructor's parameters are absent from its fields. *)
+      | _ when (constructor_info st id).parameters <> 0 -> value
       | rules ->
           try_rewrite st (List.rev fields) (List.length fields) value rigid
             rules)

@@ -166,6 +166,38 @@ let free_variables depth term =
    of each argument decides how it is matched: a variable at a function type
    stands for its eta-expansion, and a pattern at a record type with eta
    other than a variable or the constructor would match by projections. *)
+let constructor_field_type core ~missing constructor parameters =
+  List.fold_left
+    (fun type_ parameter ->
+      match Core.force core type_ with
+      | VPi (_, _, closure) -> Core.instantiate core closure parameter
+      | _ -> missing ())
+    (Core.global core constructor).type_value parameters
+
+let constructor_parameters core (info : Core.constructor) relation
+    relation_spine =
+  let rec lhs_type type_ arguments =
+    match (Core.force core type_, arguments) with
+    | VPi (_, domain, _), [ _; _ ] -> Some (Core.force core domain)
+    | VPi (_, _, closure), argument :: rest ->
+        lhs_type (Core.instantiate core closure argument) rest
+    | _ -> None
+  in
+  match
+    lhs_type (Core.global core relation).type_value
+      (Core.arguments_of relation_spine)
+  with
+  | Some (VDef (data, spine))
+    when data = info.datatype
+         && List.for_all (function EApp _ -> true | EProj _ -> false) spine ->
+      let parameters =
+        List.filteri
+          (fun index _ -> index < info.parameters)
+          (Core.arguments_of spine)
+      in
+      if List.length parameters = info.parameters then Some parameters else None
+  | _ -> None
+
 let patterns e token ~bound head_type arguments =
   let core = e.core in
   let refuse feature = unsupported e token ("a rewrite rule " ^ feature) in
@@ -212,12 +244,8 @@ let patterns e token ~bound head_type arguments =
           | _ -> refuse "that matches a constructor at another type"
         in
         let constructor_type =
-          List.fold_left
-            (fun type_ parameter ->
-              match Core.force core type_ with
-              | VPi (_, _, closure) -> Core.instantiate core closure parameter
-              | _ -> refuse "that matches a constructor with missing parameters")
-            (Core.global core constructor).type_value parameters
+          constructor_field_type core constructor parameters ~missing:(fun () ->
+              refuse "that matches a constructor with missing parameters")
         in
         Rewrite_application
           (constructor, applied constructor_type (List.rev fields))
@@ -272,17 +300,17 @@ let check_rule e token written id =
   let ctx, target = telescope e global.type_value in
   let size = ctx.level in
   let relations = Interface.rewrite_relations e.session.view in
-  let relation, count =
+  let relation, relation_spine =
     match target with
-    | VDef (relation, spine)
+    | VDef (relation, (_ :: _ :: _ as spine))
       when List.mem relation relations
-           && List.length spine >= 2
            && List.for_all (function EApp _ -> true | EProj _ -> false) spine ->
-        (relation, List.length spine)
+        (relation, spine)
     | _ ->
         illegal RewriteDoesNotTargetRewriteRelation
           (written ^ " does not target rewrite relation")
   in
+  let count = List.length relation_spine in
   (* The rule's sides as written: the codomain below the telescope. *)
   let rec codomain depth = function
     | Pi (_, _, body) when depth < size -> codomain (depth + 1) body
@@ -318,7 +346,7 @@ let check_rule e token written id =
     match written_head with
     | Def head -> (
         match (Core.global core head).definition with
-        | Axiom -> (head, false)
+        | Axiom -> (head, None)
         | Function _ ->
             if
               Ids.mem e.session.inline head
@@ -327,7 +355,7 @@ let check_rule e token written id =
             if projection_like_candidate e head then
               unsupported e token
                 "a rewrite rule whose head may be projection-like";
-            (head, false)
+            (head, None)
         | Datatype _ ->
             illegal RewriteHeadSymbolIsTypeConstructor
               (not_legal
@@ -341,11 +369,41 @@ let check_rule e token written id =
     | Con head ->
         let info = Core.constructor_info core head in
         if
-          info.parameters <> 0 || (Core.datatype_info core info.datatype).record
+          (Core.datatype_info core info.datatype).record
           || List.length written_arguments <> info.fields
         then unsupported e token "a rewrite rule for this constructor";
-        (head, true)
+        (head, Some info)
     | _ -> no_head ()
+  in
+  let missing_parameters () =
+    unsupported e token
+      "a rewrite rule whose constructor parameters are not available"
+  in
+  let parameters =
+    match constructor with
+    | Some info when info.parameters > 0 -> (
+        match constructor_parameters core info relation relation_spine with
+        | Some parameters -> parameters
+        | None -> missing_parameters ())
+    | _ -> []
+  in
+  let parameter_levels =
+    let rec distinct levels = function
+      | [] -> levels
+      | VRigid (level, []) :: rest
+        when level >= 0 && level < size && not (List.mem level levels) ->
+          distinct (level :: levels) rest
+      | _ ->
+          illegal RewriteConstructorParametersNotGeneral
+            (not_legal
+               ("the constructor parameters are not fully general:\n\
+                \  Constructor: "
+               ^ short_name (Core.global core head).name
+               ^ "\n  Parameters: ["
+               ^ String.concat ", " (List.map (show e ctx) parameters)
+               ^ "]"))
+    in
+    distinct [] parameters
   in
   if
     List.exists
@@ -370,7 +428,8 @@ let check_rule e token written id =
         if List.exists (function EProj _ -> true | EApp _ -> false) spine then
           unsupported e token "a rewrite rule that matches a projection";
         Core.arguments_of spine
-    | VCon (other, fields) when constructor && other = head -> List.rev fields
+    | VCon (other, fields) when Option.is_some constructor && other = head ->
+        List.rev fields
     | reduct -> reduces reduct
   in
   let written = List.map (eval e ctx) written_arguments in
@@ -384,11 +443,12 @@ let check_rule e token written id =
             written arguments)
   then reduces value;
   let bound = ref [] in
-  let patterns =
-    patterns e token ~bound (Core.global core head).type_value written
+  let head_type =
+    constructor_field_type core ~missing:missing_parameters head parameters
   in
+  let patterns = patterns e token ~bound head_type written in
   if
-    constructor && head <> core.nat_suc
+    Option.is_some constructor && head <> core.nat_suc
     && not
          (List.for_all
             (function Rewrite_variable _ -> true | _ -> false)
@@ -411,7 +471,11 @@ let check_rule e token written id =
   (match unbound (free_variables size rhs) with
   | [] -> ()
   | indices -> report indices);
-  (match unbound (List.init size Fun.id) with
+  (match
+     unbound (List.init size Fun.id)
+     |> List.filter (fun index ->
+            not (List.mem (size - 1 - index) parameter_levels))
+   with
   | [] -> ()
   | indices -> (
       match global.definition with
@@ -420,6 +484,19 @@ let check_rule e token written id =
           unsupported e token
             "a rewrite rule from a function with unused arguments"
       | _ -> report indices));
+  (match List.filter (fun level -> List.mem level !bound) parameter_levels with
+  | [] -> ()
+  | repeated ->
+      illegal RewriteVariablesBoundMoreThanOnce
+        (not_legal
+           ("the following parameters are bound more than once on the left \
+             hand side: "
+           ^ String.concat ", "
+               (List.map
+                  (fun level -> List.nth names (size - 1 - level))
+                  repeated)
+           ^ ". Perhaps you can use a postulate instead of a constructor as \
+              the head symbol?")));
   {
     proof = id;
     head;
