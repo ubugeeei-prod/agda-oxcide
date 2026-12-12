@@ -1,0 +1,19 @@
+(library
+ (name nat128)
+ (public_name agx-nat128)
+ (modules nat128)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all)))
+
+(test
+ (name nat128_test)
+ (modules nat128_test)
+ (libraries agx-nat128 agx-test))
+
+(install
+ (section lib)
+ (files nat128.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

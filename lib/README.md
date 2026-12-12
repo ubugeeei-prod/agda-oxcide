@@ -16,6 +16,7 @@ model, and tests together. Each package exposes a specific contract.
 | [`json`](json/README.md) | Bounded parsing and serialization | `agx-json` |
 | [`json_rpc`](json_rpc/README.md) | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
 | [`mixfix`](mixfix/README.md) | Operator names, fixities, and precedence-climbing resolution | `agx-mixfix` |
+| [`nat128`](nat128/nat128.mli) | Checked unsigned arithmetic and radix conversion up to 128 bits | `agx-nat128` |
 | [`parallel`](parallel/README.md) | Order-preserving map over domains for portable functions | `agx-parallel` |
 | [`sexp`](sexp/README.md) | Bounded, non-recursive reading of S-expressions | `agx-sexp` |
 | [`size_change`](size_change/README.md) | Size-change termination over caller-supplied call matrices | `agx-size-change` |
