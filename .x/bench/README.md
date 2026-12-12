@@ -794,3 +794,8 @@ control when reporting incomplete searches as resource exhaustion.
 revisit the numeric array and formatted object regressions. They include
 mixed integers, fractions, long numbers, Boolean arrays and synthetic
 language server messages, with elapsed time, CPU time and allocated bytes.
+
+## Projection equations
+
+[Paired CLI checks](history/2026_12_12_cross_projection/README.md) cover
+repeated field refinement and a standard library control.

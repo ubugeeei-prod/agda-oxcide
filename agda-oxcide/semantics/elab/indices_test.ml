@@ -619,6 +619,58 @@ same refl refl refl = refl
         (triple
        ^ "bad : {p q : Triple} → right p ≡ right q → p ≡ q\nbad refl = refl\n")
         "!=<");
+  it "should refine only the selected fields across distinct projections"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let pair =
+        {|
+record Pair : Set where
+  constructor pair
+  field left right : ℕ
+open Pair
+|}
+      in
+      accepts ~options
+        (pair
+       ^ {|
+swap : {p q : Pair} → right p ≡ left q → left p ≡ right q → p ≡ pair (right q) (left q)
+swap refl refl = refl
+sym : {p q : Pair} → left q ≡ right p → right p ≡ left q
+sym refl = refl
+|}
+        );
+      rejects ~options
+        (pair
+       ^ "bad : {p q : Pair} → right p ≡ left q → left p ≡ right q\n\
+          bad refl = refl\n")
+        "!=<";
+      rejects ~options
+        (pair
+       ^ "bad : {p q : Pair} → right p ≡ left q → right p ≡ left q → ℕ\n\
+          bad refl refl = 0\n")
+        "cannot eliminate the reflexive equation";
+      let other = pair ^ "record Other : Set where\n  field fst snd : ℕ\n" in
+      let compare field =
+        other ^ "same : {p : Pair} {q : Other} → left p ≡ Other.fst q → Other."
+        ^ field ^ " q ≡ left p\nsame refl = refl\n"
+      in
+      accepts ~options (compare "fst");
+      rejects ~options (compare "snd") "!=<");
+  it "should require eta and independent fields for cross-projection refinement"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let record directive extra =
+        "record R : Set where\n" ^ directive ^ "  constructor r\n"
+        ^ "  field\n    left right : ℕ\n" ^ extra ^ "open R\n"
+        ^ "bad : {p q : R} → right p ≡ left q → left p ≡ right q\n\
+           bad refl = refl\n"
+      in
+      rejects ~options
+        (record "  no-eta-equality\n" "")
+        "cannot decide whether the constructor refl applies";
+      rejects ~options
+        (record "" "    evidence : left ≡ left\n")
+        "cannot decide whether the constructor refl applies");
   it "should define a record slot that one field equation determines" (fun () ->
       (* Matching makes [Y] the value [lift (lower X)], which mentions no
          other field of [Y]: new metavariables no longer take [Y]. Pinned

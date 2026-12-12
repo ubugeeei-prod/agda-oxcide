@@ -81,6 +81,39 @@ let occurs_strongly_rigid e slot value =
   | Some fields -> List.exists rigid fields
   | None -> false
 
+(* A different projection can supply a field of a simple product. Check the
+   whole constructor telescope so replacing that field cannot change a later
+   field's type. Restrict this case to relevant, unerased global field types
+   and parameterless records with eta. *)
+let product_field e ctx slot field projection =
+  let binder = slot_binder ctx slot in
+  if binder.irrelevant || binder.erased then None
+  else
+    match Core.force e.core (slot_type ctx slot) with
+    | VDef (data, []) -> (
+        match datatype_of e data with
+        | Some
+            {
+              record = true;
+              eta = true;
+              projections;
+              constructors = [| constructor |];
+              _;
+            }
+          when field < Array.length projections
+               && projections.(field) = projection ->
+            let rec domain i selected = function
+              | Pi ({ irrelevant = false; erased = false; _ }, Def id, rest) ->
+                  Core.tick e.core;
+                  domain (i + 1) (if i = field then Some id else selected) rest
+              | Def result when result = data && i = Array.length projections ->
+                  selected
+              | _ -> None
+            in
+            domain 0 None (Core.global e.core constructor).type_
+        | _ -> None)
+    | _ -> None
+
 (* First-order unification of datatype indices over the flexible slots. *)
 let rec unify_indices ~strict e ctx ~flexible equations =
   match equations with
@@ -117,8 +150,18 @@ let rec unify_indices ~strict e ctx ~flexible equations =
         blocked
         @@ Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
       in
-      let solve_field slot other field projection replacement =
+      let solve_field slot other field projection other_field other_projection
+          replacement =
         let type_ = Core.force e.core (slot_type ctx slot) in
+        let compatible () =
+          if field = other_field && projection = other_projection then
+            Core.convertible e.core ctx.level type_ (slot_type ctx other)
+          else
+            match product_field e ctx slot field projection with
+            | None -> false
+            | Some id ->
+                product_field e ctx other other_field other_projection = Some id
+        in
         match type_ with
         | VDef (data, _) -> (
             match datatype_of e data with
@@ -134,8 +177,7 @@ let rec unify_indices ~strict e ctx ~flexible equations =
               when field < Array.length projections
                    && projections.(field) = projection
                    && (not irrelevant.(field))
-                   && Core.convertible e.core ctx.level type_
-                        (slot_type ctx other) ->
+                   && compatible () ->
                 let value = slot_value ctx slot in
                 let rec fields index reversed =
                   if index = Array.length projections then reversed
@@ -191,11 +233,11 @@ let rec unify_indices ~strict e ctx ~flexible equations =
       | _, VRigid (y, []) when y >= flexible -> solve y left
       | ( VRigid (x, [ EProj (field, projection) ]),
           VRigid (y, [ EProj (other_field, other_projection) ]) )
-        when x <> y && field = other_field
-             && projection = other_projection
-             && max x y >= flexible ->
-          if x > y then solve_field x y field projection right
-          else solve_field y x field projection left
+        when x <> y && max x y >= flexible ->
+          if x > y then
+            solve_field x y field projection other_field other_projection right
+          else
+            solve_field y x other_field other_projection field projection left
       | VCon (left, left_fields), VCon (right, right_fields) -> (
           if left <> right then Impossible
           else if strict || not (Options.without_k e.options) then
