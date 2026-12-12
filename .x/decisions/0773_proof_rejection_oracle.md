@@ -47,3 +47,7 @@ and the same two include roots. None requires extra command-line flags.
 Keep these separate from the passing inventory until the checker rejects
 each for the intended reason. Unsupported syntax and exhausted resources
 also provide no evidence for the intended rejection.
+
+After the initial survey, 17d434af corrected the irrelevant let-pattern
+split in Issue2989. The rejection inventory now pins the upstream code
+and the checker's location and message for that case.

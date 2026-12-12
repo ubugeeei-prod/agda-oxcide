@@ -5,6 +5,7 @@
 # Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
+Issue2989.agda	SplitOnIrrelevant	@30:16: typing: cannot match on an irrelevant argument
 AbsentRHSRequiresAbsurdPattern.agda	AbsentRHSRequiresAbsurdPattern	typing: this clause has no right-hand side and no absurd pattern
 IncompletePatternMatching.agda	CoverageIssue	typing: incomplete pattern matching: no clause covers (zero) (suc _)
 InjectiveTypeConstructors.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor refl applies: D B ≟ D A

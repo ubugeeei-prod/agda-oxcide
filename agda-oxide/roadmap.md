@@ -149,7 +149,7 @@ accepted and rejected cases, unsupported constructs, and resource outcomes
 against the pinned oracle. Examples of remaining work include general
 Glue transport, cumulativity, higher inductive types, constructor-headed
 rewrite rules and confluence checking, guarded type theory, and
-floating-point literals. The matrix links
+transcendental floating-point operations. The matrix links
 each chapter's inputs and diagnostics.
 
 ### Open soundness fixes
@@ -157,6 +157,8 @@ each chapter's inputs and diagnostics.
 The [owned feature matrix](../.x/fixtures/owned/features/README.md#wrongly-accepted-known)
 tracks known wrong acceptances in its suite. Selected historical fixes have
 implementation and regression evidence.
+
+- [ ] Resolve the remaining [upstream rejection disagreements](../.x/decisions/0773_proof_rejection_oracle.md).
 
 - [x] Retain the shape of an inferred recursive argument when opening
   its solution closure. The [Issue2403 regression](../.x/decisions/0750_inferred_recursion.md)
