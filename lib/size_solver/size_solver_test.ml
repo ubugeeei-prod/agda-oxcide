@@ -56,6 +56,16 @@ let () =
   it "should leave an unbounded metavariable unsolved" (fun () ->
       assert_eq ~expected:(Ok [])
         (solve ~hypotheses:[] [ le (Flex (6, 0)) Infinity ]));
+  it "should preserve residual constraints between trivial comparisons"
+    (fun () ->
+      let x = Flex (7, 0) in
+      let constraints = [ le (Const 1) x; le x Infinity; lt x (Const 3) ] in
+      assert_eq
+        ~expected:(Ok [ (7, Const 1) ])
+        (solve ~hypotheses:[] constraints);
+      assert_eq
+        ~expected:(Error "size constraint not consistent with size hypotheses")
+        (solve ~hypotheses:[] (constraints @ [ lt (Const 0) (Const 0) ])));
   it "should report an exhausted budget apart from a failure" (fun () ->
       match
         solve ~budget:3

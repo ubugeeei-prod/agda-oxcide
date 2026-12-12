@@ -236,13 +236,14 @@ let negative_loop graph =
 let ( let* ) = Result.bind
 
 let simplify_all test constraints =
-  List.fold_left
-    (fun found c ->
-      let* found = found in
-      match simplify1 test c with
-      | Some simplified -> Ok (found @ simplified)
-      | None -> Error "size constraint is inconsistent")
-    (Ok []) constraints
+  let rec collect found = function
+    | [] -> Ok (List.rev found)
+    | c :: rest -> (
+        match simplify1 test c with
+        | Some simplified -> collect (List.rev_append simplified found) rest
+        | None -> Error "size constraint is inconsistent")
+  in
+  collect [] constraints
 
 (* [hypGraph]. *)
 let hypothesis_graph budget rigids hypotheses =
