@@ -4,7 +4,7 @@ Build and verify clean revision `d184d9c` with `./x check`. Run the compiled
 corpus tool on that development build.
 
 ```sh
-_build/default/.x/bench/bench.exe corpus _build/default/agda-oxcide/bin/agx.exe \
+_build/default/.x/bench/bench.exe corpus _build/default/agda-oxide/bin/agx.exe \
   --jobs 8 --output .tools/with_corpus
 ```
 

@@ -19,7 +19,7 @@ measurement overhead.
 | --- | ---: | --- |
 | 4,096 initialized tagged `int8` slots | 32,856 | A tagged narrow element still takes a word per array slot. |
 | 4,096 initialized packed `int8#` slots | 4,184 | The packed array saves storage. Signed and unsigned reads of the last byte produced −1 and 255. The pin's ordinary `Array.make` rejects this layout. |
-| 4,096 initialized bytes in `Bytes` | 4,192 | The byte-oriented representation is already compact. Compare complete access paths before changing [lexer storage](../../agda-oxcide/syntax/lex/lex.ml). |
+| 4,096 initialized bytes in `Bytes` | 4,192 | The byte-oriented representation is already compact. Compare complete access paths before changing [lexer storage](../../agda-oxide/syntax/lex/lex.ml). |
 | 64 × 64 integer table with `Array.init` | 32,856 | A simple pre-sized baseline. |
 | Same table with one `for … and …` comprehension | 32,856 | Fixed size matches the baseline allocation. |
 | Same table with nested `for` clauses | 98,408 | Growth and trimming add allocation even though the output matches. |
@@ -36,7 +36,7 @@ and construction. Throughput and project-wide impact remain to be measured.
 | Abstract kinds | A client embeds the actual `Inline.t` and reads bytes under `[@zero_alloc strict]` with `-opaque`. Erasing the kind from the interface rejects the product layout. | [`Inline.t`](../../lib/text_inline/inline.mli) exposes just enough layout for callers while its fields remain private. |
 | Labeled products and block indices | A strict accessor reads the labeled width. A wrong label is rejected. A typed index reads an unboxed nested endpoint and rejects a different containing type. | Use labels on same-type results when they prevent confusion. Use typed field indices when the selector must be passed as data. |
 | Immutable arrays and local counters | Array assignment to an `iarray` is rejected. Existing worker and allocation checks exercise immutable publication and local loop counters. | [`Parallel.map_with`](../../lib/parallel/parallel.ml) publishes immutable inputs and stores results in atomic cells. |
-| Polymorphic parameters | One typed callback returns both a string and an integer for distinct GADT requests. Erasing the annotation rejects the second request. | [`Cli_io.reader`](../../agda-oxcide/bin/cli_io.mli) uses a polymorphic record field when it needs to store the capability. |
+| Polymorphic parameters | One typed callback returns both a string and an integer for distinct GADT requests. Erasing the annotation rejects the second request. | [`Cli_io.reader`](../../agda-oxide/bin/cli_io.mli) uses a polymorphic record field when it needs to store the capability. |
 | Module strengthening | A narrower `Source with Owned` view accepts a value produced by `Owned`. Replacing the signature with bare `Source` loses the equality. | Use a manifest equality when code using a module view must exchange the original module's values. |
 | Custom diagnostics and templates | A failing kind constraint reports its attached `[@error_message]` at the constraint site. A separate function application can report just the underlying kind mismatch. The compiler alone rejects `let%template`. | Keep runtime input errors typed. Follow the production dependency policy for PPX examples. |
 

@@ -93,7 +93,7 @@ signatures, transitive unfolding, and imported seals.
 
 [`0485_sealed_definitions`](0485_sealed_definitions.md) states the
 visibility rule as an Agda specification, `SealedDefinitions` in
-`agda-oxcide/semantics/core/eval.agda`. It proves that conversion outside a
+`agda-oxide/semantics/core/eval.agda`. It proves that conversion outside a
 scope never depends on a body hidden there. That is a specification proof
 of the rule. It does not prove that this implementation refines it.
 

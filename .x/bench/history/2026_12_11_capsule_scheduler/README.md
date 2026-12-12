@@ -49,7 +49,7 @@ Create three copies of the baseline. Apply
 [`capsule_batched.patch`](capsule_batched.patch) to the respective
 experiment copies with `git apply --unidiff-zero`. Make the pinned
 `capsule` package visible to Dune in those copies and build
-`agda-oxcide/bin/agx.exe` and
+`agda-oxide/bin/agx.exe` and
 `lib/parallel/parallel_test.exe` with `--profile release`. The original
 runs built the opam package source in the scratch workspace against the
 same-version `base` and `capsule0` already installed in the development

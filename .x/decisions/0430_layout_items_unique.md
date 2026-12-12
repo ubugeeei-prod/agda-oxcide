@@ -1,6 +1,6 @@
 # Layout items are the unique shaped split
 
-[`parse.agda`](../../agda-oxcide/syntax/parse/parse.agda) models a
+[`parse.agda`](../../agda-oxide/syntax/parse/parse.agda) models a
 layout block as its lines, each marked as starting an item (on the
 block column) or continuing the previous one. `items-lossless` already
 proved that splitting into items loses and reorders no line. That alone

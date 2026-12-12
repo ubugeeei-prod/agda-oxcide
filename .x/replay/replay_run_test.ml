@@ -100,7 +100,7 @@ let () =
                    Some (Filename.basename executable, prefix)
                | _ -> None)
       in
-      let directory = "../../agda-oxcide/semantics/elab" in
+      let directory = "../../agda-oxide/semantics/elab" in
       let dumped =
         Sys.readdir directory |> Array.to_list
         |> List.filter (fun file -> Filename.check_suffix file "_test.ml")
@@ -135,7 +135,7 @@ let () =
   it "should read accepted rewrite cases that produce warnings" (fun () ->
       Exec.with_directory (fun out ->
           let rewriting =
-            Exec.absolute "../../agda-oxcide/semantics/elab/rewriting_test.exe"
+            Exec.absolute "../../agda-oxide/semantics/elab/rewriting_test.exe"
           in
           let result =
             Exec.in_directory (Filename.dirname rewriting) (fun () ->

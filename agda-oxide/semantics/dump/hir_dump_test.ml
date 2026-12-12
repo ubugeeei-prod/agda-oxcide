@@ -47,7 +47,7 @@ let () =
       let remaining = Check.remaining_steps result in
       let actual = rendered result in
       Snap.check ~file:".snap/hir_dump.snap"
-        ~path:"agda-oxcide/semantics/dump/.snap/hir_dump.snap" actual;
+        ~path:"agda-oxide/semantics/dump/.snap/hir_dump.snap" actual;
       equal_string ~expected:actual (rendered result);
       equal_int ~expected:remaining (Check.remaining_steps result));
   it "should be independent of absolute source path and arena addresses"
@@ -373,7 +373,7 @@ opened = refl
           (List.filter builtin lines @ ("" :: fixture_lines lines))
       in
       Snap.check ~file:".snap/literal_values.snap"
-        ~path:"agda-oxcide/semantics/dump/.snap/literal_values.snap" actual);
+        ~path:"agda-oxide/semantics/dump/.snap/literal_values.snap" actual);
   it "should enforce exact limits on case trees and metavariable solutions"
     (fun () ->
       let result = checked sample in
@@ -666,4 +666,4 @@ lifted ℓ = id (Set ℓ)
         |> rendered
       in
       Snap.check ~file:".snap/sorts.snap"
-        ~path:"agda-oxcide/semantics/dump/.snap/sorts.snap" text)
+        ~path:"agda-oxide/semantics/dump/.snap/sorts.snap" text)

@@ -21,7 +21,7 @@ Replaying the 21 variants generated in the refactored `builtin_nat` with
 the evaluator tests killed 17. The four registration-threshold variants
 were the remaining survivors.
 
-`./x mutate agda-oxcide/semantics/core` used the default timeout and the
+`./x mutate agda-oxide/semantics/core` used the default timeout and the
 colocated tests in both runs.
 
 | Revision | Mutants | Killed | Timed out | Survived |

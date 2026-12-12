@@ -40,7 +40,7 @@ tracer before relying on it in a deployed configuration.
 Keep observation separate from correctness. In this project, a
 trace handler can update a counter for a whole scan chunk without
 performing process I/O. Reporting still belongs to the
-[executable boundary](../../agda-oxcide/bin/agx.ml). Before putting a
+[executable boundary](../../agda-oxide/bin/agx.ml). Before putting a
 probe in a checked kernel, compile with tracing enabled to test the
 handler's allocation behavior.
 [Tracing probes](https://oxcaml.org/documentation/miscellaneous-extensions/probes/) · [Pinned compiler configuration](https://raw.githubusercontent.com/oxcaml/oxcaml/5b5f19c242ee617ba50e88a43d89fb45afb744bd/configure.ac)
@@ -57,6 +57,6 @@ rejects the extension syntax in this example.
 
 Use this shape when the enclosing module supplies the input. An
 application to a separate module, as in
-[`Map.MakePortable (String)`](../../agda-oxcide/semantics/scope/scope.ml),
+[`Map.MakePortable (String)`](../../agda-oxide/semantics/scope/scope.ml),
 is already explicit and requires no enclosing-module composition.
 [Include functor](https://oxcaml.org/documentation/miscellaneous-extensions/include-functor/)

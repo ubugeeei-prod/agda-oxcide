@@ -11,7 +11,7 @@ macros and unquoted declarations, and tactic arguments.
 
 agx embeds Agda 2.8.0's `Agda.Builtin.Float` and `Agda.Builtin.Reflection`
 without their comments and JavaScript pragmas, beside the other builtin
-modules in [`library.ml`](../../agda-oxcide/semantics/library/library.ml).
+modules in [`library.ml`](../../agda-oxide/semantics/library/library.ml).
 The declarations are Agda's.
 
 - `quote x` is a name literal, `Name id` in the core's literals, of the

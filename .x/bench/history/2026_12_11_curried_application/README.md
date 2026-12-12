@@ -1,7 +1,7 @@
 # Curried application without intermediate closures
 
 Compare `6b262ce` with the same checkout after
-[`Eval`](../../../../agda-oxcide/semantics/core/eval.ml) applies a value to
+[`Eval`](../../../../agda-oxide/semantics/core/eval.ml) applies a value to
 several arguments through one loop. When the function is a lambda whose
 body is another lambda and another argument follows, the argument goes
 straight into the environment. Before, evaluating the inner lambda
@@ -10,7 +10,7 @@ once. Each binder taken this way still passes the depth check that
 `instantiate` makes, the step budget is charged as before, and the last
 argument goes through `instantiate` with its variable fast paths. Both
 builds use the pinned OxCaml `5.4.0-ox9` development build of
-`agda-oxcide/bin/agx.exe` on an Apple M5 Pro with macOS 26.4.1.
+`agda-oxide/bin/agx.exe` on an Apple M5 Pro with macOS 26.4.1.
 
 An allocation profile of agda-categories' `Categories/2-Category.agda`
 at `f5b5071` attributed 53% of sampled minor words to these three

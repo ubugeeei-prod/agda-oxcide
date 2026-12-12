@@ -15,8 +15,8 @@ regressions have command tests that build and run in fresh repositories.
 [OxCaml mode crossing](https://oxcaml.org/documentation/modes/intro/)
 
 ```sh
-./x mutate agda-oxcide/syntax/dump
-./x mutate agda-oxcide/semantics/dump
+./x mutate agda-oxide/syntax/dump
+./x mutate agda-oxide/semantics/dump
 ```
 
 Measured on Apple Silicon with the pinned OxCaml switch using `6c8b652` as the

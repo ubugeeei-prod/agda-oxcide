@@ -182,7 +182,7 @@ let with_extension extension path = Filename.remove_extension path ^ extension
 let suffix extension path = Filename.check_suffix path extension
 
 let implementation_roots =
-  [ "lib"; "agda-oxcide"; ".x" ] |> List.filter Sys.file_exists
+  [ "lib"; "agda-oxide"; ".x" ] |> List.filter Sys.file_exists
 
 (* The checkout of a fixture is the pinned revision, unchanged, with its
    reviewed notices, entrypoints, and compatibility roots. *)
@@ -633,7 +633,7 @@ let self_rule () =
     [ "reference"; "cached"; "native"; "projection" ]
     |> List.map (fun mode ->
            Printf.sprintf
-             "(run %%{exe:../agda-oxcide/bin/agx.exe} check --safe --eval-mode \
+             "(run %%{exe:../agda-oxide/bin/agx.exe} check --safe --eval-mode \
               %s %%{sources})"
              mode)
     |> String.concat "\n   "
@@ -1055,7 +1055,7 @@ let upstream_rules ~arguments cases =
         \ (deps (sandbox always) %s)\n\
         \ (action\n\
         \  (run %%{exe:../check_outcome_test.exe} \
-         %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
+         %%{exe:../../../agda-oxide/bin/agx.exe}\n\
         \   %s\n\
         \   %s\n\
         \   %s%s)))\n\n"
@@ -1172,7 +1172,7 @@ let feature_rules () =
         \  (run\n\
         \   %%{exe:../feature_test.exe}\n\
         \   case\n\
-        \   %%{dep:../../../agda-oxcide/bin/agx.exe}\n\
+        \   %%{dep:../../../agda-oxide/bin/agx.exe}\n\
         \   %s\n\
         \   %s\n\
         \   %%{targets})))\n\n"
@@ -1371,16 +1371,16 @@ let development_path path =
        ]
 
 let io_sources () =
-  List.concat_map files [ "agda-oxcide"; "lib" ]
+  List.concat_map files [ "agda-oxide"; "lib" ]
   |> List.filter (fun path ->
-         path <> "agda-oxcide/bin/agx.ml"
+         path <> "agda-oxide/bin/agx.ml"
          && (not (development_path path))
          && (suffix ".ml" path || suffix ".mli" path)
          && not (suffix "_test.ml" path || suffix "_test.mli" path))
 
 (* The production I/O boundary: only the executable root and its effect
    handler may refer to these. *)
-let io_handler = "agda-oxcide/bin/cli_io.ml"
+let io_handler = "agda-oxide/bin/cli_io.ml"
 
 let host_modules =
   [
@@ -1575,9 +1575,9 @@ let forbidden_reference ~path ~module_reference ~qualified names =
 
 (* The types of the state that the processor retains, by file. *)
 let retained_roots = function
-  | "agda-oxcide/semantics/elab/session.ml" -> [ "session" ]
-  | "agda-oxcide/lsp/lsp.ml" -> [ "t" ]
-  | "agda-oxcide/workspace/workspace.ml" -> [ "t"; "document" ]
+  | "agda-oxide/semantics/elab/session.ml" -> [ "session" ]
+  | "agda-oxide/lsp/lsp.ml" -> [ "t" ]
+  | "agda-oxide/workspace/workspace.ml" -> [ "t"; "document" ]
   | _ -> []
 
 let type_declarations structure =

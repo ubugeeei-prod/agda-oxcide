@@ -1,7 +1,7 @@
 # Native test coverage at 2eac6610
 
 The release-profile coverage mirror instrumented 109 implementations under
-`lib/` and `agda-oxcide/` and ran the full `@runtest` alias with all five
+`lib/` and `agda-oxide/` and ran the full `@runtest` alias with all five
 fixture revisions pinned. The report has zero skipped instrumentation
 points. This run used Apple M2 Max arm64, pinned OxCaml 5.4.0+ox, and Agda
 2.8.0. The previous full run used Linux x86-64.

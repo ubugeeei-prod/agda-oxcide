@@ -65,11 +65,11 @@ successful job ends. Concurrent jobs never share a live disk.
 
 Hydration means every step from Nix installation through `x setup`, including
 cache restores, disk mounts, the plan, and switch linking. The `actions/cache`
-baselines come from [CI run 48822462361](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48822462361)
-and [Wasm run 48822522450](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48822522450).
-The warm sticky-disk numbers come from [CI run 48832565194](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48832565194),
-[LSP run 48832571590](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48832571590),
-and [Wasm run 48834919059](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48834919059).
+baselines come from [CI run 48822462361](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48822462361)
+and [Wasm run 48822522450](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48822522450).
+The warm sticky-disk numbers come from [CI run 48832565194](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48832565194),
+[LSP run 48832571590](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48832571590),
+and [Wasm run 48834919059](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48834919059).
 
 | Job | `actions/cache` hydration | Sticky-disk hydration | Job total before | Job total after |
 | --- | ---: | ---: | ---: | ---: |

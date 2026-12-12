@@ -54,7 +54,7 @@ production dependency graph, and uses `compiler-libs.common` only.
 
 ## Evidence
 
-Instrumenting all 101 implementations under `lib/`, `agda-oxcide/`, and `.x/`
+Instrumenting all 101 implementations under `lib/`, `agda-oxide/`, and `.x/`
 gives 14,594 points, of which 8,050 are outcomes, over 16,358 lines of code.
 Every instrumented file parses again, none gains or loses a line, and no point
 had to be left out for not nesting.
@@ -79,7 +79,7 @@ it reaches. A failing test fails the task, so a number is never printed for a
 suite that does not pass with the counters in place.
 
 Measured at `a14b938` on Apple Silicon, with the implementations under `lib/`
-and `agda-oxcide/` and every test of the workspace:
+and `agda-oxide/` and every test of the workspace:
 
 | Implementations | Lines reached | Outcomes reached |
 | ---: | ---: | ---: |
@@ -97,8 +97,8 @@ as well, and no point is left out.
 
 Nine files are at 100% of both measures, among them `lib/json`, `lib/sexp`,
 `lib/text_scan`, and `lib/text_utf8`, where mutation testing had already
-found the gaps. The lowest in lines are `agda-oxcide/semantics/library` at
-75.0% and `agda-oxcide/semantics/dump/hir_dump.ml` at 76.5%.
+found the gaps. The lowest in lines are `agda-oxide/semantics/library` at
+75.0% and `agda-oxide/semantics/dump/hir_dump.ml` at 76.5%.
 
 ## Open questions
 

@@ -94,8 +94,8 @@
   (deps
    (glob_files_rec ../../../lib/*.ml)
    (glob_files_rec ../../../lib/*.mli)
-   (glob_files_rec ../../../agda-oxcide/*.ml)
-   (glob_files_rec ../../../agda-oxcide/*.mli)
+   (glob_files_rec ../../../agda-oxide/*.ml)
+   (glob_files_rec ../../../agda-oxide/*.mli)
    (glob_files_rec ../../*.ml)
    (sandbox always))
   (action
@@ -122,12 +122,12 @@
   (ignore-stdout
    (chdir
     %{workspace_root}
-    (run %{exe:../../agda-oxcide/bin/agx.exe} check %{examples})))))
+    (run %{exe:../../agda-oxide/bin/agx.exe} check %{examples})))))
 
 (rule
  (alias self)
  (deps
-  (:agx ../../agda-oxcide/bin/agx.exe)
+  (:agx ../../agda-oxide/bin/agx.exe)
   (:fixture ../fixtures/owned/wrong_type.agda)
   .snap/wrong_type.snap
   (sandbox always))

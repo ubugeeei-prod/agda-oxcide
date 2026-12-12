@@ -127,7 +127,7 @@ model.onDidChangeContent(documentChanged);
 const commit = import.meta.env.AGX_COMMIT;
 if (commit) {
   const link = element<HTMLAnchorElement>("#build-commit");
-  link.href = `https://github.com/ubugeeei-prod/agda-oxcide/commit/${commit}`;
+  link.href = `https://github.com/ubugeeei-prod/agda-oxide/commit/${commit}`;
   link.textContent = commit.slice(0, 7);
   element("#build").hidden = false;
 }

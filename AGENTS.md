@@ -14,14 +14,14 @@
   as `README.md`, `AGENTS.md`, and tool-required names. Align module basenames:
   `source.ml`, `source.mli`, `source.agda`, and `source_test.ml`.
 - Name components by their concrete responsibility, such as
-  `agda-oxcide/semantics/typing`. Use the responsibility of an owned library
+  `agda-oxide/semantics/typing`. Use the responsibility of an owned library
   to choose its name and cite external inspirations in the decision record.
 - Keep Agda specifications and proofs beside the implementation they describe.
   Do not create a root-level proof directory.
 - Keep language-independent libraries under `lib/`, including reusable development
   libraries and low-level primitives. Extract operations as their inputs and
   contracts become independent of Agda and the repository. Group text primitives
-  in `lib/text/`. Put the Agda-specific implementation in `agda-oxcide/`, including
+  in `lib/text/`. Put the Agda-specific implementation in `agda-oxide/`, including
   its `bin/` entrypoint and shared syntax, semantics, and tooling libraries.
   Generic libraries must not depend on the processor. Keep development-only
   libraries outside the production dependency graph. `.x/` owns project-specific
@@ -84,10 +84,10 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 
 ## Own external effects at the root
 
-- Keep production process I/O in `agda-oxcide/bin/agx.ml`. The entrypoint owns
+- Keep production process I/O in `agda-oxide/bin/agx.ml`. The entrypoint owns
   channels, files, environment, process and network operations, clocks, and
   ambient randomness. Close resources at the boundary that acquired them.
-- Declare and handle production OCaml effects in `agda-oxcide/bin/cli_io.ml`.
+- Declare and handle production OCaml effects in `agda-oxide/bin/cli_io.ml`.
   The CLI calls those typed operations. Pass domain workers explicit portable
   capabilities from the root when they need external data.
 - Give libraries values, owned in-memory state, or narrowly typed inputs and
@@ -148,8 +148,8 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 | Need | Feature and local example |
 | --- | --- |
 | Check a heap allocation budget | Publish `[@@zero_alloc]` in the `.mli` for callers. Use `strict` for exceptional paths and `-zero-alloc-check all` to check `opt` contracts. See [the cross-module check for `Source.equal_slice`](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#check-a-callers-allocation-contract). |
-| Lend a value or a callback | `@ local` prevents escape. Use `borrow_ owner` for a temporary alias when the caller needs the owner's `unique` mode afterward. See [LSP transport](agda-oxcide/lsp/lsp.mli) for ordinary `@ local` callbacks. |
-| Allocate bounded scratch | `stack_` allocates in the current region. Keep it live with `[@nontail]` where needed, or use `exclave_` to build a local result in the caller's region. See the [JSON cursor](lib/json/json.ml) and [operand preparation](agda-oxcide/semantics/elab/heads.ml). |
+| Lend a value or a callback | `@ local` prevents escape. Use `borrow_ owner` for a temporary alias when the caller needs the owner's `unique` mode afterward. See [LSP transport](agda-oxide/lsp/lsp.mli) for ordinary `@ local` callbacks. |
+| Allocate bounded scratch | `stack_` allocates in the current region. Keep it live with `[@nontail]` where needed, or use `exclave_` to build a local result in the caller's region. See the [JSON cursor](lib/json/json.ml) and [operand preparation](agda-oxide/semantics/elab/heads.ml). |
 | Remove boxes | Use `#(…)` or `#{ … }` for a small product and `or_null` for an optional non-null value. Preserve the layout kind in abstract signatures, as in [`Inline.t`](lib/text_inline/inline.mli). |
 | Build a dense table | Verify element layout and bounds. Use `Array.init` for simple known-size tables. Measure packed arrays and fixed-size comprehensions before adopting them. [Array examples](.x/decisions/0201_oxcaml_layouts_and_interfaces.md#measure-the-actual-buffer-and-construction). |
 | Run work across domains | Pass `@ portable` workers and immutable inputs. Assign disjoint result slots and keep scratch in [`Parallel.map_with`](lib/parallel/parallel.mli) per worker. [Scheduler trial](.x/decisions/0209_capsule_scheduler_trial.md). |

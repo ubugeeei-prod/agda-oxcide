@@ -1,6 +1,6 @@
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
 
-// The code palette of the design handoff (public/design/agda-oxcide/tokens.css).
+// The code palette of the design handoff (public/design/agda-oxide/tokens.css).
 // One ink carries names, keywords, numbers, and punctuation; types and
 // universes, and equality with its proofs, take the two colors.
 const palette = {

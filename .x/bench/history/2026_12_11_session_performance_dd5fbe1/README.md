@@ -3,7 +3,7 @@
 This comparison measures the 449 commits from
 `4cb78560cb17cbad1c7dd91ca6d75cacbafd03d8` to
 `dd5fbe16671bf14f7de20709b7fb1d4f2f926a27`. Both revisions were built as
-release-profile `agda-oxcide/bin/agx.exe` with
+release-profile `agda-oxide/bin/agx.exe` with
 `dune build --profile release --build-dir _build_release` in clean detached
 worktrees, using the pinned OxCaml 5.4.0+ox switch on an Apple M5 Pro with
 macOS 26.4.1. Release builds keep cross-module inlining, which development

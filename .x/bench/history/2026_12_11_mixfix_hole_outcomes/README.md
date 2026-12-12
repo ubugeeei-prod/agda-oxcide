@@ -3,7 +3,7 @@
 Compare `3911207` with the same checkout after
 [`Mixfix.resolve_plain`](../../../../lib/mixfix/mixfix.ml) remembers the
 outcome of each expression it parses within a pass. Both use the pinned
-OxCaml `5.4.0-ox9` development build of `agda-oxcide/bin/agx.exe` on an
+OxCaml `5.4.0-ox9` development build of `agda-oxide/bin/agx.exe` on an
 Apple M5 Pro with macOS 26.4.1. The standard library is pinned at
 `2a5a0dec0a3cb5c87468ce101388a513d39dbf10`.
 

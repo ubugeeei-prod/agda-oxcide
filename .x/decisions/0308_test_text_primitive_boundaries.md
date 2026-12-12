@@ -18,7 +18,7 @@ The character conversion expectations follow the
 
 `./x check` passed 1,070 native tests and 109 specifications.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core` with the
+Both full runs used `./x mutate agda-oxide/semantics/core` with the
 default timeout and the colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

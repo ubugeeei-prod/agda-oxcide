@@ -60,7 +60,7 @@ let () =
         |> String.concat ""
       in
       Snap.check ~file:".snap/diagnostics.snap"
-        ~path:"agda-oxcide/lint/.snap/diagnostics.snap"
+        ~path:"agda-oxide/lint/.snap/diagnostics.snap"
         (Printf.sprintf "total=%d omitted=%d\n%s" report.total report.omitted
            rendered));
   it "should count omitted diagnostics beyond the retained prefix" (fun () ->

@@ -1,7 +1,11 @@
-/* Adapts the design handoff's playground CSS (public/design/agda-oxcide/,
+/* Adapts the design handoff's playground CSS (public/design/agda-oxide/,
    loaded first by the page) to this page: Monaco in place of the prototype's
    textarea, the checker's diagnostics, the input method reference, and the
    engraving as an image rather than inline SVG. */
+
+.playground-page .folio-wordmark {
+  line-height: 0.93;
+}
 
 /* The figure */
 

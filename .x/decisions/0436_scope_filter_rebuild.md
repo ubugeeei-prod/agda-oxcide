@@ -6,7 +6,7 @@ increasing name order, to an empty scope. The replacement is
 `Scope.filter` and `Scope.rebind`, which filter or map the name map and
 rebuild only the operator index from the names in increasing order. The
 benchmark record shows identical output on the standard library, and
-[`scope.agda`](../../agda-oxcide/semantics/scope/scope.agda) now states
+[`scope.agda`](../../agda-oxide/semantics/scope/scope.agda) now states
 why.
 
 Module `Rebuild` represents a name map by its bindings in strictly

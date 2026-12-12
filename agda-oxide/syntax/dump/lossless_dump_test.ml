@@ -32,7 +32,7 @@ let () =
       let dump = Lossless_dump.render (parse source) in
       equal_string ~expected:dump (Lossless_dump.render (parse source));
       Snap.check ~file:".snap/syntax.snap"
-        ~path:"agda-oxcide/syntax/dump/.snap/syntax.snap" dump);
+        ~path:"agda-oxide/syntax/dump/.snap/syntax.snap" dump);
   it "should render a module header and preserve ordered import directives"
     (fun () ->
       let source =
@@ -277,13 +277,13 @@ updated = record (make x) { first = y }
 |}
       in
       Snap.check ~file:".snap/structured_syntax.snap"
-        ~path:"agda-oxcide/syntax/dump/.snap/structured_syntax.snap"
+        ~path:"agda-oxide/syntax/dump/.snap/structured_syntax.snap"
         (concrete source));
   it "should snapshot original malformed bytes and lexical recovery" (fun () ->
       let tokens = scan "\239\187\191x = \255\000\t\r\n{- unfinished" in
       let dump = Lossless_dump.render_tokens tokens in
       Snap.check ~file:".snap/recovery.snap"
-        ~path:"agda-oxcide/syntax/dump/.snap/recovery.snap" dump);
+        ~path:"agda-oxide/syntax/dump/.snap/recovery.snap" dump);
   it "should report the byte ranges of unfinished literals and goals" (fun () ->
       List.iter
         (fun (source, diagnostic) ->

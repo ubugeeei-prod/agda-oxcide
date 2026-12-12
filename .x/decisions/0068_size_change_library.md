@@ -4,7 +4,7 @@
 
 Termination checking is split in two. `lib/size_change` (`agx-size-change`)
 owns comparisons, call matrices, composition, the closure of a call graph, and
-the criterion. `agda-oxcide/semantics/elab/termination` only extracts a matrix
+the criterion. `agda-oxide/semantics/elab/termination` only extracts a matrix
 for every recursive call in a case tree.
 
 Call arguments are compared by shape. Variables and constructor applications

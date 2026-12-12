@@ -9,10 +9,11 @@ images. It replaces the screenshot measurements of
 
 ## Decision
 
-- The handoff lives byte for byte in
-  `apps/wasm_editor/public/design/agda-oxcide/`, with its relative layout
+- The handoff lives in
+  `apps/wasm_editor/public/design/agda-oxide/`, with its relative layout
   kept, so its CSS resolves `assets/` and `tokens.css` as the owner wrote
-  them. The formatter skips it. The pages never edit it; `playground.css`
+  them. The [rename](0761_project_name.md) updated project metadata.
+  The formatter skips it. The pages never edit it. `playground.css`
   and `landing.css` adapt it.
 - The landing page ports the handoff's brand page: Archivo, the logotype at
   weight 580, width 88%, and tracking −0.065em, `#dcdbd3` on `#7c252b`, and
@@ -81,4 +82,4 @@ link is to its own design-system page, which the site does not have. Below
 On desktop both links sit on one row, as in the reference. Both pages use
 a local favicon in the handoff colors so a project Pages deployment does
 not request an icon from the host root. Browser tests verify both paths
-under `/agda-oxcide/`.
+under `/agda-oxide/`.

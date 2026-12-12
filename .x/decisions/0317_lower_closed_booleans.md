@@ -18,4 +18,4 @@ budget arithmetic, and reference computations. Native tests compare the
 results, inspect the generated split and merge, and reject unsupported input
 shapes and out-of-budget expressions. The model covers its stated Boolean
 representation. Refinement through the OxCaml, Rust, and code generation
-boundaries remains open. [Native implementation](../../agda-oxcide/aot/README.md)
+boundaries remains open. [Native implementation](../../agda-oxide/aot/README.md)

@@ -19,7 +19,7 @@ passing variants failed with the new tests. Two timed out after changing
 the recursion that counts fields in a constructor branch.
 `./x check` passed 1,089 native tests and 109 specifications.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core` with
+Both full runs used `./x mutate agda-oxide/semantics/core` with
 the default timeout and colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

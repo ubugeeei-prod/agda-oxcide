@@ -15,9 +15,9 @@ opam exec --switch=. -- dune build --root _build_mut/src --profile release \
   .x/fixtures/owned/identity.agda .x/fixtures/owned/nat.agda \
   .x/fixtures/owned/recursive_nat.agda .x/fixtures/owned/sort_shadow.agda \
   .x/fixtures/owned/wrong_type.agda
-./x mutate agda-oxcide/semantics/core agda-oxcide/semantics/elab \
-  agda-oxcide/semantics/check agda-oxcide/semantics/dump \
-  agda-oxcide/semantics/library
+./x mutate agda-oxide/semantics/core agda-oxide/semantics/elab \
+  agda-oxide/semantics/check agda-oxide/semantics/dump \
+  agda-oxide/semantics/library
 ```
 
 Make universe quotation build the maximum in one pass. When equal

@@ -62,7 +62,7 @@ observations of the existing tree, with its current offsets and array copies.
 ## Reproduction
 
 Build `lib/inline_vec/inline_vec.cmxa`,
-`agda-oxcide/syntax/lex/lex.cmxa`, `lib/text_source/source.cmxa`,
+`agda-oxide/syntax/lex/lex.cmxa`, `lib/text_source/source.cmxa`,
 `lib/text_utf8/utf8.cmxa`, and `lib/tree/tree.cmxa` with the pinned Dune
 release profile. Compile the harnesses with the same
 `ocamlopt -O3 -zero-alloc-check all -alert @unsafe_multidomain` and

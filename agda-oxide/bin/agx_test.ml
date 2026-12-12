@@ -27,7 +27,7 @@ let () =
   in
   let snapshot name actual =
     let file = ".snap/" ^ name ^ ".snap" in
-    Snap.check ~file ~path:("agda-oxcide/bin/" ^ file) actual
+    Snap.check ~file ~path:("agda-oxide/bin/" ^ file) actual
   in
   let write path text =
     Out_channel.with_open_bin path (fun channel -> output_string channel text)

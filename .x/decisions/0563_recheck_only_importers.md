@@ -10,7 +10,7 @@ differential test.
 
 ## What is proved
 
-[`document_imports.agda`](../../agda-oxcide/lsp/document_imports.agda),
+[`document_imports.agda`](../../agda-oxide/lsp/document_imports.agda),
 module `Recheck`, models a check as a program that loads texts by path and
 ends in a verdict, so the paths it records are exactly the texts it reads.
 An early failure that stops loading is a program that reads fewer paths.

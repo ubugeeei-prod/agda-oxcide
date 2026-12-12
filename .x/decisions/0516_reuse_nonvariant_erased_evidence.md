@@ -13,7 +13,7 @@ admitted by its scope. Ordinary nonvariant arguments still leave holes
 unsolved, and conversion without solving skips this evidence reuse.
 
 Before this correction, agx rejected
-`agda-oxcide/semantics/elab/metas.agda` at the underscore in
+`agda-oxide/semantics/elab/metas.agda` at the underscore in
 `IrrelevantEvidence.inherit`. After the correction it checks all 67
 definitions. The owned `nonvariant_argument.agda` fixture still rejects its
 unsolved ordinary argument.

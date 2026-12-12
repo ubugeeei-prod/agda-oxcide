@@ -46,7 +46,7 @@ their own paired baselines and use different map counts.
 ## Release checker
 
 The same baseline and batched scheduler built the release
-`agda-oxcide/bin/agx.exe` target with Dune 3.22.2. Each invocation checked
+`agda-oxide/bin/agx.exe` target with Dune 3.22.2. Each invocation checked
 independent generated modules using either `--jobs 1` or `--jobs 8`. Files
 were named `Input0.agda` onward and paired executables received them in
 numeric order. Each module contained four or 96 independent definitions of

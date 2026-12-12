@@ -1,10 +1,10 @@
 # Unrolled environment lookup
 
 Compare two builds of the same checkout that differ only in
-[`Term.lookup`](../../../../agda-oxcide/semantics/core/term.ml), which
+[`Term.lookup`](../../../../agda-oxide/semantics/core/term.ml), which
 finds a de Bruijn index in an evaluation environment. The base contains
 the uncommitted scope changes measured separately; both use the pinned
-OxCaml `5.4.0-ox9` development build of `agda-oxcide/bin/agx.exe` on an
+OxCaml `5.4.0-ox9` development build of `agda-oxide/bin/agx.exe` on an
 Apple M5 Pro with macOS 26.4.1. The fixtures are pinned at standard
 library `2a5a0dec` and agda-categories `02be9337`.
 

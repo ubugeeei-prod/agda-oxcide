@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-const documentation = "https://github.com/ubugeeei-prod/agda-oxcide#readme";
-const repository = "https://github.com/ubugeeei-prod/agda-oxcide";
+const documentation = "https://github.com/ubugeeei-prod/agda-oxide#readme";
+const repository = "https://github.com/ubugeeei-prod/agda-oxide";
 
 test("names the project in a heading broken after its hyphen", async ({ page }) => {
   await page.setViewportSize({ width: 1564, height: 978 });
   await page.goto("./");
   const title = page.getByRole("heading", { level: 1 });
-  await expect(title).toHaveText("agda-oxcide");
+  await expect(title).toHaveText("agda-oxide");
 
   const lines = await title.evaluate((heading) => {
     const range = document.createRange();
@@ -57,7 +57,7 @@ test("serves the same favicon from both pages under the site base", async ({ pag
     await page.goto(path);
     const icon = page.locator('link[rel="icon"]');
     const url = await icon.evaluate((link) => link.href);
-    expect(new URL(url).pathname).toBe("/agda-oxcide/favicon.svg");
+    expect(new URL(url).pathname).toBe("/agda-oxide/favicon.svg");
     const response = await request.get(url);
     expect(response.ok()).toBe(true);
     expect(response.headers()["content-type"]).toContain("image/svg+xml");

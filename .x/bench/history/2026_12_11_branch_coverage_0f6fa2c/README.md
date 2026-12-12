@@ -1,7 +1,7 @@
 # Native test coverage at 0f6fa2c
 
 The coverage driver built every implementation file under `lib/` and
-`agda-oxcide/` (108 at 0f6fa2c, 103 at d17619e) in a release-profile mirror
+`agda-oxide/` (108 at 0f6fa2c, 103 at d17619e) in a release-profile mirror
 and ran the full `@runtest` alias. The run completed with zero skipped
 instrumentation points.
 
@@ -40,14 +40,14 @@ a change.
 
 | File | Lines missed, d17619e | Lines missed, 0f6fa2c | Outcomes missed, d17619e | Outcomes missed, 0f6fa2c |
 | --- | ---: | ---: | ---: | ---: |
-| `agda-oxcide/semantics/elab/instances.ml` | 119 | 14 | 93 | 20 |
-| `agda-oxcide/semantics/elab/warning_triggers.ml` | 12 | 1 | 16 | 3 |
-| `agda-oxcide/semantics/elab/declaration_warnings.ml` | 18 | 0 | 16 | 0 |
-| `agda-oxcide/semantics/elab/options.ml` | 20 | 0 | 19 | 0 |
-| `agda-oxcide/semantics/elab/termination.ml` | 76 | 65 | 71 | 63 |
-| `agda-oxcide/semantics/elab/elab.ml` | 21 | 18 | 26 | 26 |
-| `agda-oxcide/semantics/core/eval.ml` | 39 | 26 | 41 | 31 |
-| `agda-oxcide/semantics/elab/declarations.ml` | 51 | 31 | 47 | 40 |
+| `agda-oxide/semantics/elab/instances.ml` | 119 | 14 | 93 | 20 |
+| `agda-oxide/semantics/elab/warning_triggers.ml` | 12 | 1 | 16 | 3 |
+| `agda-oxide/semantics/elab/declaration_warnings.ml` | 18 | 0 | 16 | 0 |
+| `agda-oxide/semantics/elab/options.ml` | 20 | 0 | 19 | 0 |
+| `agda-oxide/semantics/elab/termination.ml` | 76 | 65 | 71 | 63 |
+| `agda-oxide/semantics/elab/elab.ml` | 21 | 18 | 26 | 26 |
+| `agda-oxide/semantics/core/eval.ml` | 39 | 26 | 41 | 31 |
+| `agda-oxide/semantics/elab/declarations.ml` | 51 | 31 | 47 | 40 |
 | `lib/mirror/mirror.ml` | 10 | 3 | 12 | 7 |
 | `lib/cover/cover.ml` | 5 | 2 | 12 | 8 |
 | `lib/snap/snap.ml` | 7 | 6 | 18 | 14 |

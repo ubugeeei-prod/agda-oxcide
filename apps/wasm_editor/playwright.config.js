@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:4173/agda-oxcide/";
+const baseURL = "http://127.0.0.1:4173/agda-oxide/";
 
 export default defineConfig({
   use: { baseURL },
@@ -9,7 +9,7 @@ export default defineConfig({
     { name: "iphone", testMatch: "iphone_test.js", use: devices["iPhone 15"] },
   ],
   webServer: {
-    command: "pnpm preview --host 127.0.0.1 --port 4173 --strictPort --base /agda-oxcide/",
+    command: "pnpm preview --host 127.0.0.1 --port 4173 --strictPort --base /agda-oxide/",
     url: baseURL,
   },
 });

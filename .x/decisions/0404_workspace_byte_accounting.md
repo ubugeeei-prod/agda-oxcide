@@ -7,7 +7,7 @@ with the other open documents, `max_total_bytes`. `Sync` replays ranged
 edits against `source_byte_limit`, so the counters must stay exact: a
 drift would either reject valid edits or let the total exceed its limit.
 
-[`workspace.agda`](../../agda-oxcide/workspace/workspace.agda) models the
+[`workspace.agda`](../../agda-oxide/workspace/workspace.agda) models the
 open documents as a list of sizes addressed by position. It proves:
 
 - `admitted` and `admits-within`: `check_size` admits a source exactly

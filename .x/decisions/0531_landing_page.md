@@ -12,11 +12,11 @@ existing Wasm editor workflow builds, tests, and deploys them unchanged. The
 playground's checker worker and its Wasm assets sit beside the playground
 page in `playground/backend/`, and the page resolves the worker against its
 own document URL. The build uses `base: './'`, so the same output works under
-the project path `/agda-oxcide/`.
+the project path `/agda-oxide/`.
 
 The landing page is static HTML and CSS with no script. It has the elements
 of the design and nothing else: the `agx` wordmark, links to the
-documentation and the repository, the name `agda-oxcide` as the page heading,
+documentation and the repository, the name `agda-oxide` as the page heading,
 the illustration, one sentence, and a documentation link. The documentation
 links point to the repository README.
 
@@ -34,7 +34,7 @@ measured again. The final page matches every text box within 2 px:
 | Documentation | 1294–1411, 43–55 | 1295–1412, 43–54 |
 | GitHub | 1457–1511, 43–55 | 1458–1511, 43–54 |
 | `agda-` | 55–639, 170– | 55–640, 170– |
-| `oxcide` | 56–727, –621 | 57–728, –621 |
+| `oxide` | 56–727, –621 | 57–728, –621 |
 | Sentence, first line | 54–245, 806–827 | 54–245, 806–826 |
 | Read the documentation | 55–245, 895–907 | 55–244, 895–906 |
 

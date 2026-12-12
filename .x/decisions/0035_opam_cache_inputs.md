@@ -19,5 +19,5 @@ left their digest stable, and changing the compiler pin changed it. A mock opam
 call trace covered switch creation and reuse. `just setup` reused the installed
 pins, and `just check` passed.
 
-[cold]: https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48248406847
-[warm]: https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48252442490
+[cold]: https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48248406847
+[warm]: https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48252442490

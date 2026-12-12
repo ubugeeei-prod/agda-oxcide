@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add `agda-oxcide/syntax/parse`, a recursive-descent parser from lossless tokens
+Add `agda-oxide/syntax/parse`, a recursive-descent parser from lossless tokens
 to concrete Agda syntax. Nodes carry inclusive token intervals. Layout is
 decided inside the parser from token columns rather than by inserting virtual
 tokens. Operator applications remain raw atom sequences.

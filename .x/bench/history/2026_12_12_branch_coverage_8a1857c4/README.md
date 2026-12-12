@@ -1,7 +1,7 @@
 # Native test coverage at 8a1857c4
 
 The release coverage runner instrumented 113 implementations under
-`lib/` and `agda-oxcide/` on Darwin arm64 and ran the full `@runtest`
+`lib/` and `agda-oxide/` on Darwin arm64 and ran the full `@runtest`
 alias with all five pinned fixtures. No instrumentation points were
 skipped. The run used the pinned OxCaml compiler and Agda 2.8.0.
 
@@ -15,4 +15,4 @@ The number of missed lines rose by 154 and missed outcomes by 223.
 Both coverage percentages fell as the measured code grew.
 
 [Per-file counts](coverage.json) ·
-[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48955139489)
+[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48955139489)

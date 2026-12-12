@@ -8,8 +8,8 @@ with its parent.
 
 ## Method
 
-Each build is a release build of `agda-oxcide/bin/agx.exe`. For a commit,
-`agda-oxcide/` and `lib/` come from `git archive` at that commit, and the rest
+Each build is a release build of `agda-oxide/bin/agx.exe`. For a commit,
+`agda-oxide/` and `lib/` come from `git archive` at that commit, and the rest
 of the tree from `5b399d9`. The builds ran on a dedicated Blacksmith testbox
 (`blacksmith-32vcpu-ubuntu-2404`) with the pinned OxCaml `5.4.0-ox9`.
 Instruction counts come from Valgrind 3.26.0 `cachegrind --cache-sim=no`, one

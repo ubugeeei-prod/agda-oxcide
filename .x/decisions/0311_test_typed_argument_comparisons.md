@@ -23,7 +23,7 @@ tests detect 40 previously surviving variants, with zero timeouts in
 the replay. `./x check` passed 1,095 native tests and 109
 specifications.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core`
+Both full runs used `./x mutate agda-oxide/semantics/core`
 with the default timeout and colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

@@ -6,7 +6,7 @@
 let usage =
   "Usage: cover [--missed] [--tests DIRECTORY]... [DIRECTORY...]\n\
    Measures the implementations below each DIRECTORY, by default lib and\n\
-   agda-oxcide, while the tests run: every test of the workspace, or those\n\
+   agda-oxide, while the tests run: every test of the workspace, or those\n\
    below each --tests DIRECTORY. --missed lists the lines and outcomes that\n\
    no test reached; .tools/coverage/report.txt always has them."
 
@@ -251,7 +251,7 @@ let main () =
     options false [] [] (List.tl (Array.to_list Sys.argv))
   in
   let directories =
-    if directories = [] then [ "lib"; "agda-oxcide" ] else directories
+    if directories = [] then [ "lib"; "agda-oxide" ] else directories
   in
   List.iter
     (fun directory ->

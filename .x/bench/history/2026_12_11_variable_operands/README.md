@@ -11,7 +11,7 @@ terms. Arguments are still evaluated before the function, in the same order.
 
 ## Method
 
-Both binaries are release builds of `agda-oxcide/bin/agx.exe` with the
+Both binaries are release builds of `agda-oxide/bin/agx.exe` with the
 pinned OxCaml `5.4.0-ox9`: `01a1e38` and the same tree with this change.
 They ran on a dedicated Blacksmith testbox (`blacksmith-32vcpu-ubuntu-2404`,
 AMD EPYC, Linux 6.6). The box exposes no hardware performance counters,

@@ -1,7 +1,7 @@
 # 素材の出典と権利表示
 
 作成日: 2026-12-12（日本時間）
-対象: agda-oxcide デザイン試作 0.5
+対象: agda-oxide デザイン試作 0.5
 デザイン試作の source commit: `96527ff7a3023b2b715b721cc774c638edeff37f`
 
 ## 人物の原版画
@@ -29,11 +29,11 @@ Wellcome は、この作品について著作権法上の制限なく任意の�
 - 両 SVG は元の JPG を内部に埋め込み、現行の clipPath と SVG filter を適用する。外部画像へのリクエストを必要とせず、`<img>` の src として使える。
 - SVG は版画をベクタートレースしたファイルではない。原図のラスター画素を保持した表示用の包みである。
 - 元の紙面を透過させ、版線を #DCDBD3 相当で表示する。明るい背景上では見えづらいため、赤の背景上で確認する。
-- `snippets/euclid-inline.svg` は HTML に直接埋め込む場合の定義。画像パスは `/design/agda-oxcide/assets/euclid-1663.jpg`。
+- `snippets/euclid-inline.svg` は HTML に直接埋め込む場合の定義。画像パスは `/design/agda-oxide/assets/euclid-1663.jpg`。
 
 クレジットの例:
 
-> Euclid, detail from a 1663 engraving. Wellcome Collection, 46318i. Public Domain Mark 1.0. Cropped and recolored using SVG for agda-oxcide.
+> Euclid, detail from a 1663 engraving. Wellcome Collection, 46318i. Public Domain Mark 1.0. Cropped and recolored using SVG for agda-oxide.
 > https://wellcomecollection.org/works/a2y8dwm6
 
 ## 石のテクスチャ

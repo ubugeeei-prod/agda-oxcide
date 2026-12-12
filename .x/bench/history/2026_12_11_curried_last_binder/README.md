@@ -8,7 +8,7 @@ environment back out. A memory profile of `Data/Nat/Properties` attributed
 the environment and body directly and makes the same depth check as
 `instantiate`.
 
-Release builds of `agda-oxcide/bin/agx.exe` at `6424393` and with this
+Release builds of `agda-oxide/bin/agx.exe` at `6424393` and with this
 change ran on a dedicated Blacksmith testbox, measured as in the
 [variable operand comparison](../2026_12_11_variable_operands/README.md)
 with Valgrind `cachegrind` instruction counts:

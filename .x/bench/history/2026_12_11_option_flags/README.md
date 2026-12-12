@@ -9,7 +9,7 @@ three-module batch at `c060c32` attributed 1.1% of instructions to
 `compare_val`, much of it reached from `Options.value`. Flags are constant
 constructors, so a search typed at `flag` compares integers.
 
-Release builds of `agda-oxcide/bin/agx.exe` at `c060c32` and with this
+Release builds of `agda-oxide/bin/agx.exe` at `c060c32` and with this
 change ran on a dedicated Blacksmith testbox, measured as in the
 [variable operand comparison](../2026_12_11_variable_operands/README.md):
 

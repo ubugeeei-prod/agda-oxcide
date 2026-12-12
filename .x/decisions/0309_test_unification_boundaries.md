@@ -26,7 +26,7 @@ Of the 579 variants in the targeted replay of `unify.ml`, 67 previously
 passing variants failed with the new tests. The two retry variants
 initially timed out and also failed when replayed with the step allowance.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core` with
+Both full runs used `./x mutate agda-oxide/semantics/core` with
 the default timeout and colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

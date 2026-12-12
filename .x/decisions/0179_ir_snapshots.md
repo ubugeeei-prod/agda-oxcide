@@ -8,7 +8,7 @@ backend passes verified functions to Cranelift's official CLIF writer after
 the same builder and verifier used for native compilation.
 
 These are human-readable dumps for inspection and regression review. The
-agda-oxcide renderers open with `agx-ir STAGE vN` and define their own fields
+agda-oxide renderers open with `agx-ir STAGE vN` and define their own fields
 and escaping. Cranelift output follows the pinned library's CLIF syntax.
 Passes and tool integrations use typed, in-memory APIs. Rendering requires
 an explicit request and uses bounded traversal and output.
@@ -18,7 +18,7 @@ Keep baselines beside the renderers. Normal tests compare the bytes. Collect
 changed baselines and inspect the resulting proposals with the owned runner.
 
 ```sh
-./x snap test @agda-oxcide/syntax/dump/runtest @agda-oxcide/semantics/dump/runtest @agda-oxcide/native/runtest
+./x snap test @agda-oxide/syntax/dump/runtest @agda-oxide/semantics/dump/runtest @agda-oxide/native/runtest
 ./x snap review
 ```
 

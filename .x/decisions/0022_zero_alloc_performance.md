@@ -41,5 +41,5 @@ time on the 32-byte input and added 64 heap bytes per operation. Use actual inpu
 distributions and separate GC measurements before choosing a production default.
 
 The workload registry exercises the infrastructure packages on synthetic inputs.
-The [performance TODOs](../../agda-oxcide/roadmap.md#performance-todos) track the baseline and
+The [performance TODOs](../../agda-oxide/roadmap.md#performance-todos) track the baseline and
 target design for the agx file-processing entry point once it is available.

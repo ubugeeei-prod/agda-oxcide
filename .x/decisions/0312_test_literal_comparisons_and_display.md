@@ -21,7 +21,7 @@ Targeted replays detect 19 previously passing variants in literal
 dispatch, 48 in term operations, and 12 in display. The display replay's
 one timeout occurred with both suites.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core`
+Both full runs used `./x mutate agda-oxide/semantics/core`
 with the default timeout and colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

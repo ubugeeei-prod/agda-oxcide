@@ -1,6 +1,6 @@
 # Release-profile effect of the third checker performance round
 
-This comparison uses release builds of `agda-oxcide/bin/agx.exe` at
+This comparison uses release builds of `agda-oxide/bin/agx.exe` at
 `ad98617`, and of the same tree with the production code of the round's
 seven changes reverted. The seven changes are:
 

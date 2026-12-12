@@ -139,7 +139,7 @@ let () =
         | host -> fail ("unsupported CLIF snapshot host " ^ host)
       in
       let file = ".snap/lower_bool_" ^ abi ^ ".snap" in
-      Snap.check ~file ~path:("agda-oxcide/aot/" ^ file) clif);
+      Snap.check ~file ~path:("agda-oxide/aot/" ^ file) clif);
   it "should reject entries and bodies outside the represented subset"
     (fun () ->
       let checked =

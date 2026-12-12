@@ -1,4 +1,4 @@
-# agda-oxcide site
+# agda-oxide site
 
 One Vite build produces the project's static site. The landing page is the
 site root and the agx Playground lives in `playground/`. Both follow the
@@ -8,11 +8,12 @@ owner's design handoff.
 
 ## Design handoff
 
-`public/design/agda-oxcide/` holds the owner's handoff byte for byte: the
+`public/design/agda-oxide/` holds the owner's design handoff, including the
 tokens, `styles.css`, `playground-refinement.css`, the fonts with their
 licenses, the stone textures, the Euclid engraving, and `ASSET-SOURCES.md`,
-which records where each came from. The formatter skips the directory. Edit
-the design there only by replacing it with a newer handoff.
+which records where each came from. The project name and paths in the
+metadata reflect the repository rename. The formatter skips the directory.
+Edit the design there only by replacing it with a newer handoff.
 
 The pages show the engraving as images rendered from the handoff's
 `euclid-brand.svg` and `euclid-figure.svg`, which embed the 3 MB original.
@@ -23,7 +24,7 @@ the handoff's filter.
 
 - Engraving: Euclid, detail from a 1663 engraving. Wellcome Collection,
   46318i. Public Domain Mark 1.0. Cropped and recolored using SVG for
-  agda-oxcide. <https://wellcomecollection.org/works/a2y8dwm6>
+  agda-oxide. <https://wellcomecollection.org/works/a2y8dwm6>
 - `red-stone.png` and `stone-slab.png` were generated for this design. They
   carry no separate license name and are not covered by the engraving's mark.
 - Archivo, EB Garamond, IBM Plex Mono, and JuliaMono are under the SIL Open
@@ -113,7 +114,7 @@ pnpm --dir apps/wasm_editor test
 The deployable directory is `apps/wasm_editor/dist/`. Serve it over HTTP and
 keep the JavaScript loader beside its generated Wasm assets in
 `playground/backend/`. The browser tests serve the build under
-`/agda-oxcide/`. [The landing test](landing_test.js) checks the heading, the
+`/agda-oxide/`. [The landing test](landing_test.js) checks the heading, the
 links, the illustration's description, self-hosted resources, and the layout
 at 320 pixels. [The playground test](browser_test.js) opens `playground/` and
 verifies the downloaded Wasm. It expects the opening module's diagnostic and error marker, corrects the index,

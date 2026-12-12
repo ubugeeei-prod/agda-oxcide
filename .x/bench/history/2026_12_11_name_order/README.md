@@ -19,7 +19,7 @@ It also checks that a copy compares equal to its original.
 
 ## Method
 
-Release builds of `agda-oxcide/bin/agx.exe` at `2d6544c` and with this
+Release builds of `agda-oxide/bin/agx.exe` at `2d6544c` and with this
 change, measured on a dedicated Blacksmith testbox as in the
 [variable operand comparison](../2026_12_11_variable_operands/README.md):
 Valgrind `cachegrind` instruction counts, and `perf stat -e task-clock`

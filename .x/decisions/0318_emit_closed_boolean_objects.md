@@ -12,4 +12,4 @@ model also proves by induction that evaluation of modeled nested selectors
 preserves the Boolean encoding. This models the stated expressions and
 representation. The linked-executable tests exercise the implementation,
 including object emission, linking, and calling convention.
-[Native adapter](../../agda-oxcide/aot/README.md)
+[Native adapter](../../agda-oxide/aot/README.md)

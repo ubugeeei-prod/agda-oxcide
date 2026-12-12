@@ -1,6 +1,6 @@
 # Distinguish a closed constructor pattern from missing evidence
 
-[CI for e26523fd](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48956912102)
+[CI for e26523fd](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48956912102)
 caught a regression at Disjoint-irrefl′ in the standard library. Its
 sublist witness occurs twice. The first equation determines the witness
 to be the empty sublist. The second needs injectivity at two empty lists.

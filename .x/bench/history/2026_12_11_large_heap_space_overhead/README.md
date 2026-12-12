@@ -3,7 +3,7 @@
 [Decision 0506](../../../decisions/0506_large_heap_space_overhead.md)
 keeps the one-shot `space_overhead` of 320 until the major heap exceeds
 8 Mi words, then lowers it to 160 once. This entry compares a release build
-of `agda-oxcide/bin/agx.exe` at `6424393` with the same tree plus the
+of `agda-oxide/bin/agx.exe` at `6424393` with the same tree plus the
 change. Both used the pinned OxCaml `5.4.0-ox9` on a dedicated Blacksmith
 testbox (`blacksmith-32vcpu-ubuntu-2404`, AMD EPYC, Linux 6.6). Each run is
 `agx check --diagnostics compact --color never` with the standard-library

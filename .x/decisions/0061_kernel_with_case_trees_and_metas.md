@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add `agda-oxcide/semantics/core`. Terms are de Bruijn-indexed; values use
+Add `agda-oxide/semantics/core`. Terms are de Bruijn-indexed; values use
 levels, closures, and spines. Clause-defined functions run through case trees.
 Datatype parameters are erased from constructor terms. Universe levels evaluate
 to maxima of atoms with offsets. Conversion and pattern unification share one

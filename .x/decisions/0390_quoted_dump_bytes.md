@@ -7,7 +7,7 @@ other byte is `\xHH` with lowercase hex digits. Snapshot readers and
 reviewers rely on two things: the bytes can be recovered exactly, and a
 quoted string ends at its own closing quote.
 
-[`lossless_dump.agda`](../../agda-oxcide/syntax/dump/lossless_dump.agda)
+[`lossless_dump.agda`](../../agda-oxide/syntax/dump/lossless_dump.agda)
 now models those spellings and a reader that stops at the first
 unescaped `"`, and proves:
 

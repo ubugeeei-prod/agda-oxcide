@@ -241,7 +241,7 @@ let () =
       in
       let closed = Sync.did_close sync disk document in
       Snap.check ~file:".snap/imports.snap"
-        ~path:"agda-oxcide/lsp/.snap/imports.snap"
+        ~path:"agda-oxide/lsp/.snap/imports.snap"
         (transcript
            [
              ("open Base", opened_base);

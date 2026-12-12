@@ -456,8 +456,7 @@ let () =
       record "textDocument/didClose"
         (notify session "textDocument/didClose" document_params);
       let file = ".snap/editor_session.snap" in
-      Snap.check ~file
-        ~path:("agda-oxcide/lsp/" ^ file)
+      Snap.check ~file ~path:("agda-oxide/lsp/" ^ file)
         (Buffer.contents transcript));
   it "should reuse queries for proof actions and check them again as source"
     (fun () ->
@@ -763,5 +762,5 @@ let () =
       record "unknown method"
         (call session "textDocument/hover" document_params);
       Snap.check ~file:".snap/failures.snap"
-        ~path:"agda-oxcide/lsp/.snap/failures.snap"
+        ~path:"agda-oxide/lsp/.snap/failures.snap"
         (Buffer.contents transcript))

@@ -1,7 +1,7 @@
 # Shared variable nodes and solution binders
 
 Compare `3ec5fe5` with the same checkout after three allocation sites
-reuse immutable term nodes. [`Term.var`](../../../../agda-oxcide/semantics/core/term.ml)
+reuse immutable term nodes. [`Term.var`](../../../../agda-oxide/semantics/core/term.ml)
 returns one preallocated `Var` node for each index below 64. Quotation of
 a rigid variable and the variable arguments of a fresh metavariable term
 use it. Every lambda that wraps a metavariable solution shares one binder
@@ -17,7 +17,7 @@ the variable heads built by `Eval.quote`. These are the terms that
 definitions, types, and solutions retain.
 
 Both builds use the pinned OxCaml `5.4.0-ox9` development build of
-`agda-oxcide/bin/agx.exe` on an Apple M5 Pro with macOS 26.4.1. Each
+`agda-oxide/bin/agx.exe` on an Apple M5 Pro with macOS 26.4.1. Each
 observation runs `agx check --jobs 1 --diagnostics compact --color
 never` with the standard library include, and the agda-categories
 include for that workload, in a fresh process. Pairs alternate build

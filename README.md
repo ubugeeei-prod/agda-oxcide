@@ -1,12 +1,12 @@
-# agda-oxcide (agx)
+# agda-oxide (agx)
 
-![agda-oxcide, an Agda toolchain in OxCaml, with an engraving of Euclid](.x/assets/readme_hero.jpg)
+![agda-oxide, an Agda toolchain in OxCaml, with an engraving of Euclid](.x/assets/readme_hero.jpg)
 
 An Agda toolchain in OxCaml: checking, formatting, linting, a language server,
 and native compilation, built on one lossless syntax tree and shared in-memory
 state. Agda specifications of the implementation sit beside the code.
 
-[Open the Playground](https://ubugeeei-prod.github.io/agda-oxcide/playground/)
+[Open the Playground](https://ubugeeei-prod.github.io/agda-oxide/playground/)
 
 The goal is checking that feels immediate without weakening Agda's guarantees.
 Compatibility with real Agda packages comes first. Optimization is measured.
@@ -29,11 +29,11 @@ the invocation, including imports.
 The checker also supports parts of cubical Agda, reflection, sized types,
 coinduction, `Prop`, rewriting, and erasure. The
 [feature matrix](.x/fixtures/owned/features/README.md) records the cases that
-agree with pinned Agda. The [roadmap](agda-oxcide/roadmap.md) tracks remaining
+agree with pinned Agda. The [roadmap](agda-oxide/roadmap.md) tracks remaining
 language support and proof obligations.
 
-The [JIT](agda-oxcide/jit/README.md) executes closed Boolean and natural-number
-programs with `agx run` and specializes unary Boolean entries with `--arg`. The [AOT compiler](agda-oxcide/aot/README.md) builds
+The [JIT](agda-oxide/jit/README.md) executes closed Boolean and natural-number
+programs with `agx run` and specializes unary Boolean entries with `--arg`. The [AOT compiler](agda-oxide/aot/README.md) builds
 the closed scalar subset with Cranelift. A
 [browser playground](apps/wasm_editor/README.md) runs the language server in
 WebAssembly.
@@ -68,7 +68,7 @@ The [standard library and Cubical reruns](.x/bench/history/2026_12_12_fixture_re
 at `931f3514` and `b6fbbcdd` retained all 2,278 verdicts.
 
 [Run conditions and changes since `fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
-· [Remaining failures](agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands)
+· [Remaining failures](agda-oxide/roadmap.md#where-the-standard-library-fixture-stands)
 
 ### Native test coverage
 
@@ -80,7 +80,7 @@ covered 113 implementations with zero skipped instrumentation points.
 | Lines | 34,991 / 36,262 | 96.49% |
 | Branch outcomes | 17,436 / 19,158 | 91.01% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48960295101)
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48960295101)
 ran 4,131 named tests. All 135 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
@@ -139,17 +139,17 @@ toolchain, Rust 1.94+, OCaml, opam, autoconf, automake, pkg-config, and rsync.
 Run the checker after building:
 
 ```sh
-_build/default/agda-oxcide/bin/agx.exe check .x/fixtures/owned/identity.agda
+_build/default/agda-oxide/bin/agx.exe check .x/fixtures/owned/identity.agda
 ```
 
 Distributed agx executables need no Nix, opam, Dune, Rust, or Agda.
-[CLI](agda-oxcide/bin/README.md)
+[CLI](agda-oxide/bin/README.md)
 
 ## Workspace
 
 | Directory | Responsibility |
 | --- | --- |
-| [`agda-oxcide/`](agda-oxcide/README.md) | Agda syntax, semantics, tooling, and the `agx` entrypoint |
+| [`agda-oxide/`](agda-oxide/README.md) | Agda syntax, semantics, tooling, and the `agx` entrypoint |
 | [`lib/`](lib/README.md) | Language-independent libraries |
 | [`apps/wasm_editor/`](apps/wasm_editor/README.md) | Browser playground |
 | [`.x/`](.x/README.md) | Development tasks, verification, benchmarks, fixtures, and [decisions](.x/decisions/README.md) |

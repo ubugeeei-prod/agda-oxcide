@@ -101,7 +101,7 @@ the chapter, matrix and root README changes together. `./x check` verifies
 the language coverage summary against the recorded cases. Package and
 native test coverage have separate reports tied to measured revisions.
 
-`./x cover` builds the implementations under `lib/` and `agda-oxcide/` with
+`./x cover` builds the implementations under `lib/` and `agda-oxide/` with
 every region counted, runs the whole suite, and prints line and outcome
 coverage for each file. Name directories to measure fewer files, and pass
 `--tests DIRECTORY` to run only the tests below it. `--missed` lists what no

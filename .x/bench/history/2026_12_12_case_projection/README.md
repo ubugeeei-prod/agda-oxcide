@@ -51,12 +51,12 @@ carry costs, as the small increase for `Algebra.Bundles` shows.
 From the repository root with the pinned toolchain and fixture checkouts:
 
 ```sh
-dune build --profile release .x/bench/bench.exe agda-oxcide/bin/agx.exe
+dune build --profile release .x/bench/bench.exe agda-oxide/bin/agx.exe
 _build/default/.x/bench/bench.exe jit-trial field-reference 750000
 _build/default/.x/bench/bench.exe jit-trial field-projection 750000
 src=.x/fixtures/git/standard_library/src
-_build/default/agda-oxcide/bin/agx.exe check --jobs 1 --eval-mode reference --include "$src" "$src/Data/Nat/Properties.agda"
-_build/default/agda-oxcide/bin/agx.exe check --jobs 1 --eval-mode projection --include "$src" "$src/Data/Nat/Properties.agda"
+_build/default/agda-oxide/bin/agx.exe check --jobs 1 --eval-mode reference --include "$src" "$src/Data/Nat/Properties.agda"
+_build/default/agda-oxide/bin/agx.exe check --jobs 1 --eval-mode projection --include "$src" "$src/Data/Nat/Properties.agda"
 ```
 
 Time the uninstrumented CLI externally. Apply `counters.patch` in a separate

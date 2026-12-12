@@ -1,6 +1,6 @@
 # Separate the language processor from its generic infrastructure
 
-The repository root is a workspace. `agda-oxcide/` is the language processor;
+The repository root is a workspace. `agda-oxide/` is the language processor;
 `lib/` contains language-independent libraries used to implement it. Text storage,
 allocation, data structures, and transport codecs do not belong beside Agda
 syntax or dependent type checking in one undifferentiated library directory.

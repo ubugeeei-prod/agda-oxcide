@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add `agda-oxcide/semantics/scope`: persistent namespaces with fixities and
+Add `agda-oxide/semantics/scope`: persistent namespaces with fixities and
 nested modules, and a precedence-climbing resolver for raw operator
 applications. The entity type is abstract.
 

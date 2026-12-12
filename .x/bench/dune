@@ -150,4 +150,4 @@
  (modules lsp_io_test)
  (libraries agx-exec agx-test)
  (action
-  (run %{test} ./%{exe:bench.exe} ./%{exe:../../agda-oxcide/bin/agx.exe})))
+  (run %{test} ./%{exe:bench.exe} ./%{exe:../../agda-oxide/bin/agx.exe})))

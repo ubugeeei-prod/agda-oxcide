@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add the elaborator `agda-oxcide/semantics/elab` over `parse`, `scope`, `core`,
+Add the elaborator `agda-oxide/semantics/elab` over `parse`, `scope`, `core`,
 and `library`. Clauses are compiled to case trees by solving
 pattern-against-slot constraints. Splits refine a context of slots by giving
 slots definitions and re-evaluating dependent values. `with` and `rewrite`

@@ -1,6 +1,6 @@
 # Release-profile effect of the second checker performance round
 
-This comparison uses release builds of `agda-oxcide/bin/agx.exe` at
+This comparison uses release builds of `agda-oxide/bin/agx.exe` at
 `d25efd6` and of the same checkout with the source changes of four commits
 reversed: `85af41e` (the `space_overhead` that one-shot checks set),
 `59902d7` (shared quotation), `cb2468b` (identity-keyed session tables), and

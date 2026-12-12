@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add `agda-oxcide/semantics/library` with embedded sources for
+Add `agda-oxide/semantics/library` with embedded sources for
 `Agda.Builtin.Bool`, `Nat`, `List`, `Maybe`, `Equality`, `Unit`, and `Sigma`.
 agx checks them like user modules. `Agda.Primitive` is supplied by the kernel.
 

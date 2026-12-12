@@ -120,7 +120,7 @@ test.describe("phone editing", () => {
 test("shows the example's mistake on first load and checks its correction", async ({ page }) => {
   const wasm = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname.startsWith("/agda-oxcide/playground/backend/") &&
+      new URL(response.url()).pathname.startsWith("/agda-oxide/playground/backend/") &&
       response.url().endsWith(".wasm"),
   );
   await page.goto("playground/");
@@ -249,7 +249,7 @@ test("keeps the title and repository link in a narrow window", async ({ page }) 
 
   await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   await expect(repository).toBeInViewport({ ratio: 1 });
-  await expect(repository).toHaveAttribute("href", "https://github.com/ubugeeei-prod/agda-oxcide");
+  await expect(repository).toHaveAttribute("href", "https://github.com/ubugeeei-prod/agda-oxide");
   const { scrollWidth, clientWidth } = await page.evaluate(() => {
     const { scrollWidth, clientWidth } = document.documentElement;
     return { scrollWidth, clientWidth };

@@ -24,6 +24,6 @@ machine encoders, FFI and executable memory mechanism remain in the execution
 trust boundary. Open arguments and residual control flow require a future
 extension of scalar admission and its equivalence tests.
 
-[Semantic model](../../agda-oxcide/aot/lower.agda) ·
-[Execution comparison](../../agda-oxcide/aot/lower_test.ml) ·
+[Semantic model](../../agda-oxide/aot/lower.agda) ·
+[Execution comparison](../../agda-oxide/aot/lower_test.ml) ·
 [Measurements](../bench/history/2026_12_12_scalar_jit/README.md)

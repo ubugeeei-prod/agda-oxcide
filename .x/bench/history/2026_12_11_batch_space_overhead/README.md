@@ -2,7 +2,7 @@
 
 This curve chooses the major-heap `space_overhead` that one-shot checking
 commands apply at startup. It uses the release build of
-`agda-oxcide/bin/agx.exe` at `dc94a77` with the pinned OxCaml `5.4.0-ox9`
+`agda-oxide/bin/agx.exe` at `dc94a77` with the pinned OxCaml `5.4.0-ox9`
 on an Apple M5 Pro with macOS 26.4.1. The runtime's default is 80. The
 fixtures are pinned at standard library `2a5a0dec` and agda-categories
 `02be9337`.

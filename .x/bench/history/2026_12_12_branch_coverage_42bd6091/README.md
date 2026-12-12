@@ -1,7 +1,7 @@
 # Native test coverage at 42bd609
 
 The coverage driver built every implementation file under `lib/` and
-`agda-oxcide/` in a release-profile mirror and ran the full `@runtest` alias.
+`agda-oxide/` in a release-profile mirror and ran the full `@runtest` alias.
 Each run completed with zero skipped instrumentation points.
 
 | Measured revision | Lines reached | Decision outcomes reached |
@@ -26,10 +26,10 @@ most of that growth. The missed outcomes stayed at
 
 | File | Outcomes missed, d619223 | Outcomes missed, 42bd609 |
 | --- | ---: | ---: |
-| `agda-oxcide/semantics/elab/rewriting.ml` | 54 of 170 | 43 of 170 |
-| `agda-oxcide/semantics/core/unify.ml` | 152 of 1,091 | 143 of 1,128 |
-| `agda-oxcide/semantics/elab/declarations.ml` | 38 of 409 | 34 of 411 |
-| `agda-oxcide/semantics/elab/sizes.ml` | 78 of 434 | 76 of 434 |
+| `agda-oxide/semantics/elab/rewriting.ml` | 54 of 170 | 43 of 170 |
+| `agda-oxide/semantics/core/unify.ml` | 152 of 1,091 | 143 of 1,128 |
+| `agda-oxide/semantics/elab/declarations.ml` | 38 of 409 | 34 of 411 |
+| `agda-oxide/semantics/elab/sizes.ml` | 78 of 434 | 76 of 434 |
 
 The tests check behaviour against pinned Agda 2.8.0. They cover:
 

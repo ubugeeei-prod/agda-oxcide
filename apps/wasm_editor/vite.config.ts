@@ -21,7 +21,7 @@ function buildCommit() {
 
 // The design handoff ships its fonts with their licenses, and records the
 // sources of its images.
-const design = new URL("./public/design/agda-oxcide/", import.meta.url);
+const design = new URL("./public/design/agda-oxide/", import.meta.url);
 const designNotices = [
   ["assets/fonts/Archivo-OFL.txt", "archivo.txt"],
   ["assets/fonts/EBGaramond-OFL.txt", "eb_garamond.txt"],

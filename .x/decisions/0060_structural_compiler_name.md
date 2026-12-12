@@ -2,7 +2,7 @@
 
 ## Decision
 
-Rename `agda-oxcide/semantics/elab` to `agda-oxcide/semantics/structural`. The
+Rename `agda-oxide/semantics/elab` to `agda-oxide/semantics/structural`. The
 short name `elab` is reserved for the elaborator with metavariables, implicit
 arguments, and dependent pattern matching that replaces it.
 

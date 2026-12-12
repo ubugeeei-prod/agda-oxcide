@@ -2,7 +2,7 @@
 
 The two-library rerun through 8a14ffff uses the development profile
 and eight workers per library. The raw outcomes are linked from the
-[roadmap](../../agda-oxcide/roadmap.md#where-the-standard-library-fixture-stands).
+[roadmap](../../agda-oxide/roadmap.md#where-the-standard-library-fixture-stands).
 These are source checks. A rejection count alone does not establish
 which implementation is right.
 

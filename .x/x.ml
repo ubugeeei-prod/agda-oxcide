@@ -95,7 +95,7 @@ let run arguments =
 
 let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
 let build targets = opam ([ "dune"; "build" ] @ targets)
-let agx = "_build/default/agda-oxcide/bin/agx.exe"
+let agx = "_build/default/agda-oxide/bin/agx.exe"
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate_run.exe"
@@ -114,7 +114,7 @@ let verify action arguments =
 (* Measurements of the server build the release agx with the benchmark runner. *)
 let build_release_server () =
   build
-    [ "--profile"; "release"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ]
+    [ "--profile"; "release"; "agda-oxide/bin/agx.exe"; ".x/bench/bench.exe" ]
 
 let dashboard output =
   build [ ".x/bench/bench.exe" ];
@@ -371,7 +371,7 @@ let dispatch = function
   | [ "feature-matrix" ] -> verify "feature-matrix" []
   | "corpus" :: arguments ->
       build
-        [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];
+        [ "--profile"; "dev"; "agda-oxide/bin/agx.exe"; ".x/bench/bench.exe" ];
       opam (benchmark :: "corpus" :: agx :: arguments)
   | [ "dashboard" ] -> dashboard ".x/bench/dashboard.svg"
   | [ "dashboard"; "--output"; output ] -> dashboard output
@@ -389,7 +389,7 @@ let dispatch = function
       opam (coverage :: arguments)
   | "replay" :: arguments ->
       (* The generators are the elaboration tests. *)
-      build [ ".x/replay/replay_run.exe"; "@agda-oxcide/semantics/elab/all" ];
+      build [ ".x/replay/replay_run.exe"; "@agda-oxide/semantics/elab/all" ];
       opam (replayer :: arguments)
   | "snap" :: "test" :: targets ->
       if not (List.for_all (String.starts_with ~prefix:"@") targets) then

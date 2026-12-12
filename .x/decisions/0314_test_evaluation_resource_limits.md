@@ -17,7 +17,7 @@ operations that passed the previous suites. Four evaluator variants
 timed out in both replays. `./x check` passed 1,119 native tests and
 109 specifications.
 
-Both full runs used `./x mutate agda-oxcide/semantics/core`
+Both full runs used `./x mutate agda-oxide/semantics/core`
 with the default timeout and colocated tests.
 
 | Revision | Mutants | Killed | Timed out | Survived |

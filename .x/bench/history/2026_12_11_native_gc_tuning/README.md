@@ -72,12 +72,12 @@ editor sessions may differ.
 
 ## Reproduce the runtime comparison
 
-Build `agda-oxcide/bin/agx.exe` in the release profile. Run this from the
+Build `agda-oxide/bin/agx.exe` in the release profile. Run this from the
 repository root with the pinned standard-library fixture available.
 
 ```sh
 stdlib=.x/fixtures/git/standard_library/src
-check="_build/default/agda-oxcide/bin/agx.exe check --jobs 1 --diagnostics compact --color never --include $stdlib $stdlib/Data/Nat/Properties.agda $stdlib/Function/Bundles.agda $stdlib/Algebra/Bundles.agda"
+check="_build/default/agda-oxide/bin/agx.exe check --jobs 1 --diagnostics compact --color never --include $stdlib $stdlib/Data/Nat/Properties.agda $stdlib/Function/Bundles.agda $stdlib/Algebra/Bundles.agda"
 env -u OCAMLRUNPARAM -u CAMLRUNPARAM hyperfine --warmup 2 --runs 9 \
   --metrics time_wall_clock:ms,time_cpu:ms,instructions,memory_peak_resident:MiB \
   --env '' --env 'OCAMLRUNPARAM=o=320' --env 'OCAMLRUNPARAM=o=320' --env '' \

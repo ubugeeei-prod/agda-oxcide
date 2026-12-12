@@ -19,13 +19,13 @@ for infective and coinfective options hold across library boundaries.
   the flags and after each pragma, so a pragma cannot take back a refusal.
 - An import compares the importer's options with the imported module's, each
   computed from its own library's flags and its own pragmas
-  ([`elab.ml`](../../agda-oxcide/semantics/elab/elab.ml) passes
+  ([`elab.ml`](../../agda-oxide/semantics/elab/elab.ml) passes
   `e.options` and `interface.options` to `Options.incompatible_import`).
   The libraries do not otherwise take part.
 
 ## Specification
 
-[`agda_lib.agda`](../../agda-oxcide/syntax/agda_lib/agda_lib.agda):
+[`agda_lib.agda`](../../agda-oxide/syntax/agda_lib/agda_lib.agda):
 
 - `Owns ds n` states ownership without the walk: every directory below `n`
   holds no library file and directory `n` holds exactly one.
@@ -35,7 +35,7 @@ for infective and coinfective options hold across library boundaries.
 - `ambiguous-has-no-owner` and `none-has-no-owner`: when the walk reports
   an ambiguous directory or nothing, no library file owns the module.
 
-[`options.agda`](../../agda-oxcide/semantics/elab/options.agda):
+[`options.agda`](../../agda-oxide/semantics/elab/options.agda):
 
 - Options are numbered booleans and a pragma is the list of values it
   writes. `module-options` applies the flags, then the pragmas.
@@ -72,7 +72,7 @@ as Agda does for a library's single options pragma.
 
 ## Conformance
 
-[`cli_test.ml`](../../agda-oxcide/bin/cli_test.ml), case "should check an
+[`cli_test.ml`](../../agda-oxide/bin/cli_test.ml), case "should check an
 import from another library by each module's own options", runs agx on an
 in-memory project. `/c/c.agda-lib` owns `Root.agda` and includes the
 directory of `/c/b/b.agda-lib`, which owns `Dep.agda`. Pinned Agda 2.8.0

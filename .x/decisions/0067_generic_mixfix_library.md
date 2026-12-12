@@ -3,7 +3,7 @@
 ## Decision
 
 The operator-name splitter and the precedence-climbing resolver move from
-`agda-oxcide/semantics/scope` to `lib/mixfix` (`agx-mixfix`). `scope` keeps
+`agda-oxide/semantics/scope` to `lib/mixfix` (`agx-mixfix`). `scope` keeps
 namespaces and the index from name parts to the operators in scope.
 
 While an operator waits for its next name part, a token with that spelling ends

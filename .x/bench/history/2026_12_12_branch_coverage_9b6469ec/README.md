@@ -3,7 +3,7 @@
 An instrumented release build ran the full `@runtest` alias with the
 five pinned fixtures on Apple M2 Max arm64, with the project's OxCaml
 compiler and Agda 2.8.0. The report covers 109 implementations under
-`lib/` and `agda-oxcide/` with zero skipped instrumentation points.
+`lib/` and `agda-oxide/` with zero skipped instrumentation points.
 
 | Revision | Lines reached | Decision outcomes reached |
 | --- | ---: | ---: |
@@ -17,4 +17,4 @@ The constructor tests cover ordinary reduction, built-in numeric heads,
 datatype parameter validation, and the work limit for a cyclic rule.
 
 [Full report](coverage.json) ·
-[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48929994351)
+[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48929994351)

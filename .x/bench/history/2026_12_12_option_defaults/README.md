@@ -10,7 +10,7 @@ change, a Memprof profile of `Data/Nat/Properties` attributed 9% of sampled
 allocation to `Options.describe`. The combined table is now built once, and
 the default is looked up only for an unassigned flag.
 
-Release builds of `agda-oxcide/bin/agx.exe` at `2debe17` and with this
+Release builds of `agda-oxide/bin/agx.exe` at `2debe17` and with this
 change ran on a dedicated Blacksmith testbox (`blacksmith-32vcpu-ubuntu-2404`,
 pinned OxCaml `5.4.0-ox9`). Instructions come from Valgrind 3.26.0
 `cachegrind --cache-sim=no`. Task clock is the median `perf stat -e task-clock`

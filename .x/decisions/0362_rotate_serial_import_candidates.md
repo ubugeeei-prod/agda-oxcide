@@ -23,6 +23,6 @@ certificate for removal of its oldest single demand. Removal preserves
 the ordered finalized keys and leaves space for exactly one new key.
 The executable test covers admission after saturation, retention of a
 checked prefix, the order of eviction, and a fully finalized registry.
-[Colocated specification](../../agda-oxcide/semantics/check/check.agda)
+[Colocated specification](../../agda-oxide/semantics/check/check.agda)
 
 [Paired CLI measurements](../bench/history/2026_12_11_serial_import_admission/README.md)

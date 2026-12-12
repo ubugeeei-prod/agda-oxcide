@@ -1,6 +1,6 @@
 # Identity-keyed session tables
 
-Compare release builds of `agda-oxcide/bin/agx.exe` at `f926ed6` and the
+Compare release builds of `agda-oxide/bin/agx.exe` at `f926ed6` and the
 same checkout with the session's identity-keyed tables specialized. Both use
 the pinned OxCaml `5.4.0-ox9` on an Apple M5 Pro with macOS 26.4.1 and the
 `space_overhead` of 320 that one-shot checks apply. The fixtures are pinned

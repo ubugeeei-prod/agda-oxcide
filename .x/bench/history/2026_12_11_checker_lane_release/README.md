@@ -2,7 +2,7 @@
 
 The earlier comparisons in this series used development builds, which
 Dune compiles with `-opaque` and therefore without cross-module inlining.
-This comparison uses release builds of `agda-oxcide/bin/agx.exe` at
+This comparison uses release builds of `agda-oxide/bin/agx.exe` at
 `74aecc5` and of the same checkout with the source changes of six commits
 reversed: `3911207` and `51ce37c` (mixfix resolution), `f5b5071`
 (environment lookup), `6b262ce` (scope rebuilds), `3ec5fe5` (curried

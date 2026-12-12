@@ -22,9 +22,7 @@ type generator = { name : string; executable : string; prefix : string }
 
 (* The generators, by the area whose verdicts they compare. *)
 let generators =
-  let elab test =
-    "_build/default/agda-oxcide/semantics/elab/" ^ test ^ ".exe"
-  in
+  let elab test = "_build/default/agda-oxide/semantics/elab/" ^ test ^ ".exe" in
   List.map
     (fun (name, test, prefix) -> { name; executable = elab test; prefix })
     [

@@ -12,7 +12,7 @@ under weaker options than its library declares.
 
 ## Rule
 
-[`Agda_lib`](../../agda-oxcide/syntax/agda_lib/agda_lib.mli) follows
+[`Agda_lib`](../../agda-oxide/syntax/agda_lib/agda_lib.mli) follows
 `Agda/Interaction/Library.hs` and `Agda/Interaction/Library/Parse.hs`:
 
 - A library file parses into a typed value: `name`, `include` paths (spaces
@@ -36,7 +36,7 @@ a directory's canonical path, parent, and library files, and library files
 are read through `Cli_io.File` with a 1 MiB bound. The CLI resolves the
 library of the checked file and of every imported module and passes it to the
 checker with the module's source (`Check.Loaded (path, source, library)`).
-[`Pragmas.file_options`](../../agda-oxcide/semantics/elab/pragmas.ml) applies
+[`Pragmas.file_options`](../../agda-oxide/semantics/elab/pragmas.ml) applies
 the flags before the module's pragmas with the same option semantics,
 `--safe` check, and refusal of unimplemented settings that pragmas get. A
 library file that cannot be read or parsed, an ambiguous directory, and a
@@ -58,15 +58,15 @@ the flags of the library file that owns it.
 
 ## Evidence
 
-- [`agda_lib_test.ml`](../../agda-oxcide/syntax/agda_lib/agda_lib_test.ml)
+- [`agda_lib_test.ml`](../../agda-oxide/syntax/agda_lib/agda_lib_test.ml)
   covers every field, comments, escapes, each parse error, the search, the
   ambiguous directory, and `LibTooFarDown`.
-- [`cli_test.ml`](../../agda-oxcide/bin/cli_test.ml) checks in-memory
+- [`cli_test.ml`](../../agda-oxide/bin/cli_test.ml) checks in-memory
   projects: an import found through a library's `include:` is checked under
   the library's `--safe` and rejected for its postulate, while
   `--no-libraries` accepts it; the library errors and an unimplemented
   library option are reported at the module.
-- [`agda_lib.agda`](../../agda-oxcide/syntax/agda_lib/agda_lib.agda) proves,
+- [`agda_lib.agda`](../../agda-oxide/syntax/agda_lib/agda_lib.agda) proves,
   for a model of the search, that directories without library files are
   skipped and that the nearest library file wins. This is a specification
   proof about the model, not about the OCaml code.

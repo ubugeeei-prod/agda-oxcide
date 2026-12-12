@@ -1,7 +1,7 @@
 # Native test coverage at 931f3514
 
 On Darwin arm64, `./x cover` instrumented 113 implementations under
-`lib/` and `agda-oxcide/` and ran the full `@runtest` alias with the
+`lib/` and `agda-oxide/` and ran the full `@runtest` alias with the
 five pinned fixtures. No instrumentation points were skipped.
 
 | Revision | Lines reached | Branch outcomes reached |
@@ -13,7 +13,7 @@ The tests reached 73 more lines and 42 more branch outcomes. Missed
 lines fell from 1,283 to 1,271 and missed outcomes from 1,733 to 1,721.
 The implementation and test suite both changed.
 
-[CI at this revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48959878355)
+[CI at this revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48959878355)
 reported 4,130 named tests. All 135 audited modules have tests and safe
 Agda specifications. The source hashes in the arm64 verification report
 matched this checkout.
@@ -23,7 +23,7 @@ matched this checkout.
 Run the adjacent tests with one change enabled at a time.
 
 ```
-./x mutate agda-oxcide/semantics/elab/indices.ml agda-oxcide/semantics/elab/indices_test.ml
+./x mutate agda-oxide/semantics/elab/indices.ml agda-oxide/semantics/elab/indices_test.ml
 ```
 
 | Implementation | Detected | Survived | Timed out | Excluded |

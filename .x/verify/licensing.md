@@ -7,7 +7,7 @@ grant. This grant does not relicense external fixtures or dependencies. No
 OxCaml implementation is copied from upstream Agda or from the fixtures.
 The embedded Agda builtin sources include the pinned `HCompU`, `Equiv`,
 and `Glue` modules.
-The library retains and installs [Agda's license](../../agda-oxcide/semantics/library/agda_license.txt).
+The library retains and installs [Agda's license](../../agda-oxide/semantics/library/agda_license.txt).
 
 ## Compatibility fixtures
 

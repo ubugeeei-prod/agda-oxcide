@@ -61,7 +61,7 @@ negative column count in `matrix`.
 The remaining survivors are the equivalent mutants described in 0107, plus
 comparisons where an equal value gives the same result.
 
-`agda-oxcide/semantics/core`: 605 sites over five modules. All compiled. The
+`agda-oxide/semantics/core`: 605 sites over five modules. All compiled. The
 run took 6 min 14 s: 346 killed, 10 timed out, 249 survived. Much of `core` is
 exercised by the elaborator's tests, not its own, so passing those test
 directories as well gives a fairer score. That is the next measurement.

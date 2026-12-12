@@ -1,7 +1,7 @@
 # Native test coverage at 28b77d01
 
 On Darwin arm64, the coverage runner instrumented 113 implementations
-under `lib/` and `agda-oxcide/` and ran the complete `@runtest` alias
+under `lib/` and `agda-oxide/` and ran the complete `@runtest` alias
 with the five pinned fixtures. No instrumentation points were skipped.
 
 | Revision | Lines reached | Branch outcomes reached |
@@ -13,7 +13,7 @@ The suite reached 143 additional lines and 118 additional branch outcomes.
 Missed lines fell from 1,353 to 1,283 and missed outcomes from 1,790 to
 1,733. Both the tests and measured implementations changed.
 
-[CI at this revision](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48957826729)
+[CI at this revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48957826729)
 reported 4,047 named tests and 134 colocated safe specifications.
 The [index mutation experiment](../../../decisions/0749_health_record_emptiness.md)
 measures the detection of individual changes in one implementation.

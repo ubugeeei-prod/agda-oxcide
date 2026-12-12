@@ -4,11 +4,11 @@ Compare `51ce37c` with the same checkout after module application and
 `open` without `using` derive their scopes with `Names.mapi` and
 `Names.filter` instead of inserting every binding into an empty map. The
 operator index is rebuilt from the resulting names in increasing order,
-as successive [`Scope.add`](../../../../agda-oxcide/semantics/scope/scope.ml)
+as successive [`Scope.add`](../../../../agda-oxide/semantics/scope/scope.ml)
 calls built it, so notation candidates keep their order. Module
 application still visits names in increasing order and then modules, so
 copies receive the same global identifiers. Both builds use the pinned
-OxCaml `5.4.0-ox9` development build of `agda-oxcide/bin/agx.exe` on an
+OxCaml `5.4.0-ox9` development build of `agda-oxide/bin/agx.exe` on an
 Apple M5 Pro with macOS 26.4.1.
 
 A CPU sample of four standard-library roots put 4% of main-thread

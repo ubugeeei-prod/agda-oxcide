@@ -184,7 +184,7 @@ let with_dependency_reports action =
       Unix.symlink self (Filename.concat directory "dune");
       Exec.in_directory directory (fun () ->
           Unix.mkdir "lib" 0o700;
-          Unix.mkdir "agda-oxcide" 0o700;
+          Unix.mkdir "agda-oxide" 0o700;
           action (fun mode code ->
               run_with_exit
                 ~environment:(environment directory mode)
@@ -205,12 +205,7 @@ let with_specifications action =
       Exec.in_directory directory (fun () ->
           List.iter
             (fun path -> Unix.mkdir path 0o700)
-            [
-              "agda-oxcide";
-              "agda-oxcide/syntax";
-              "agda-oxcide/syntax/lex";
-              ".x";
-            ];
+            [ "agda-oxide"; "agda-oxide/syntax"; "agda-oxide/syntax/lex"; ".x" ];
           let write path text =
             Out_channel.with_open_bin path (fun channel ->
                 output_string channel text)
@@ -220,7 +215,7 @@ let with_specifications action =
               write (base ^ ".ml") "";
               write (base ^ "_test.ml") "";
               write (base ^ ".agda") "{-# OPTIONS --safe --without-K #-}\n")
-            [ "agda-oxcide/syntax/lex/lex"; ".x/x" ];
+            [ "agda-oxide/syntax/lex/lex"; ".x/x" ];
           action directory))
 
 let () =
@@ -386,8 +381,8 @@ let () =
       it "should allow process handles only at the production root" (fun () ->
           with_specifications (fun _ ->
               Unix.mkdir "lib" 0o700;
-              Unix.mkdir "agda-oxcide/bin" 0o700;
-              let leaf = "agda-oxcide/syntax/lex/lex.ml" in
+              Unix.mkdir "agda-oxide/bin" 0o700;
+              let leaf = "agda-oxide/syntax/lex/lex.ml" in
               let write path text =
                 Out_channel.with_open_bin path (fun channel ->
                     output_string channel text)
@@ -395,9 +390,9 @@ let () =
               let effect_definition =
                 "type _ Effect.t += Read : string Effect.t\n"
               in
-              write "agda-oxcide/bin/agx.ml" "let read () = input_char stdin\n";
-              write "agda-oxcide/bin/cli_io.ml" effect_definition;
-              write "agda-oxcide/syntax/lex/lex_test.ml"
+              write "agda-oxide/bin/agx.ml" "let read () = input_char stdin\n";
+              write "agda-oxide/bin/cli_io.ml" effect_definition;
+              write "agda-oxide/syntax/lex/lex_test.ml"
                 "let mock () = Unix.getenv \"test\"\n";
               write leaf
                 ("let name path = Printf.sprintf \"%s\" (Filename.basename path)\n"
@@ -432,9 +427,9 @@ let () =
                   ( "external f : unit -> unit = \"%perform\"",
                     "external %perform" );
                 ];
-              refuses "agda-oxcide/syntax/lex/lex.mli"
+              refuses "agda-oxide/syntax/lex/lex.mli"
                 "val read : in_channel -> unit" "in_channel";
-              refuses "agda-oxcide/bin/cli_io.ml" "let p = Unix.getcwd ()"
+              refuses "agda-oxide/bin/cli_io.ml" "let p = Unix.getcwd ()"
                 "Unix.getcwd"));
       it "should keep framing at the root and callbacks out of retained state"
         (fun () ->
@@ -443,14 +438,14 @@ let () =
               List.iter
                 (fun path -> Unix.mkdir path 0o700)
                 [
-                  "agda-oxcide/bin";
-                  "agda-oxcide/lsp";
-                  "agda-oxcide/semantics";
-                  "agda-oxcide/semantics/elab";
+                  "agda-oxide/bin";
+                  "agda-oxide/lsp";
+                  "agda-oxide/semantics";
+                  "agda-oxide/semantics/elab";
                 ];
-              let root = "agda-oxcide/bin/agx.ml" in
-              let lsp = "agda-oxcide/lsp/lsp.ml" in
-              let elab = "agda-oxcide/semantics/elab/session.ml" in
+              let root = "agda-oxide/bin/agx.ml" in
+              let lsp = "agda-oxide/lsp/lsp.ml" in
+              let elab = "agda-oxide/semantics/elab/session.ml" in
               let lsp_state =
                 "type t = { pending : string list }\n\
                  let run next = next ()\n\
@@ -497,7 +492,7 @@ let () =
       it "should ensure that dependency reports fail closed" (fun () ->
           with_dependency_reports (fun report ->
               library "lib/dune" "agx-text-source";
-              library "agda-oxcide/dune" "agx-syntax.lex";
+              library "agda-oxide/dune" "agx-syntax.lex";
               List.iter
                 (fun (mode, code) -> ignore (report mode code))
                 [
@@ -539,10 +534,10 @@ let () =
                   let name = "agx-" ^ name in
                   Unix.mkdir directory 0o700;
                   library (directory ^ "/dune") name;
-                  ignore (report ("executables:agda-oxcide/bin:" ^ name) 1);
+                  ignore (report ("executables:agda-oxide/bin:" ^ name) 1);
                   ignore (report ("executables:lib/text:" ^ name) 1);
                   ignore (report ("executables:.x:" ^ name) 0);
-                  ignore (report ("tests:agda-oxcide/bin:" ^ name) 0);
+                  ignore (report ("tests:agda-oxide/bin:" ^ name) 0);
                   library ~dependency:name "lib/dune" "agx-generic";
                   let result = report ("executables:.x:" ^ name) 1 in
                   require
@@ -556,7 +551,7 @@ let () =
               let rules = (run_with_exit 0 [ "check-rules" ]).stdout in
               List.iter
                 (fun path -> require (contains rules path) ("missing " ^ path))
-                [ "../.x/x.agda"; "../agda-oxcide/syntax/lex/lex.agda" ];
+                [ "../.x/x.agda"; "../agda-oxide/syntax/lex/lex.agda" ];
               List.iter
                 (fun mode ->
                   let check =
@@ -578,8 +573,7 @@ let () =
                   (Filename.concat directory "trace.log")
                   In_channel.input_all
               in
-              equal_string
-                ~expected:".x/x.agda\nagda-oxcide/syntax/lex/lex.agda"
+              equal_string ~expected:".x/x.agda\nagda-oxide/syntax/lex/lex.agda"
                 (String.split_on_char '\n' invoked
                 |> List.filter (fun path -> Filename.check_suffix path ".agda")
                 |> List.sort String.compare |> String.concat "\n")));
@@ -620,7 +614,7 @@ let () =
                   0
                   ([ "proofs"; "--agda"; agda ] @ flags)
               in
-              let both = [ ".x/x.agda"; "agda-oxcide/syntax/lex/lex.agda" ] in
+              let both = [ ".x/x.agda"; "agda-oxide/syntax/lex/lex.agda" ] in
               ignore (proofs [ "--no-cache" ]);
               require (checked () = both) "uncached proofs did not run";
               ignore (proofs []);
@@ -634,19 +628,19 @@ let () =
                 "the summary did not report the reused proofs";
               ignore (proofs [ "--full"; "--no-cache" ]);
               require (checked () = both) "forced proofs reused cached results";
-              Out_channel.with_open_bin "agda-oxcide/syntax/lex/lex.agda"
+              Out_channel.with_open_bin "agda-oxide/syntax/lex/lex.agda"
                 (fun channel ->
                   output_string channel
                     "{-# OPTIONS --safe --without-K #-}\n-- edited\n");
               ignore (proofs []);
               require
-                (checked () = [ "agda-oxcide/syntax/lex/lex.agda" ])
+                (checked () = [ "agda-oxide/syntax/lex/lex.agda" ])
                 "only the edited directory should be checked again"));
       it "should ensure that generic libraries cannot depend on the processor"
         (fun () ->
           Exec.with_directory (fun directory ->
               Unix.mkdir (Filename.concat directory "lib") 0o700;
-              Unix.mkdir (Filename.concat directory "agda-oxcide") 0o700;
+              Unix.mkdir (Filename.concat directory "agda-oxide") 0o700;
               let write path text =
                 Out_channel.with_open_bin (Filename.concat directory path)
                   (fun channel -> output_string channel text)
@@ -654,7 +648,7 @@ let () =
               write "lib/dune"
                 "(library (name general) (public_name agx-general) (libraries \
                  agx-specific))";
-              write "agda-oxcide/dune"
+              write "agda-oxide/dune"
                 "(library (name specific) (public_name agx-specific))";
               Unix.symlink self (Filename.concat directory "dune");
               let result =
@@ -673,7 +667,7 @@ let () =
                   List.iter
                     (fun path -> Unix.mkdir path 0o700)
                     [
-                      "agda-oxcide";
+                      "agda-oxide";
                       "lib";
                       "lib/cranelift";
                       ".x";

@@ -1,6 +1,6 @@
 # Shared quotation
 
-Compare release builds of `agda-oxcide/bin/agx.exe` at `b9add20` and the same
+Compare release builds of `agda-oxide/bin/agx.exe` at `b9add20` and the same
 checkout with quotation that reuses the term of a repeated value. Both use
 the pinned OxCaml `5.4.0-ox9` on an Apple M5 Pro with macOS 26.4.1, and
 `OCAMLRUNPARAM=o=320`, the setting one-shot checks now apply. The fixtures

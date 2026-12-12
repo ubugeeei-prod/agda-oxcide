@@ -10,7 +10,7 @@ and adds a randomized differential test of the native path.
 
 ## What is proved
 
-[`sync.agda`](../../agda-oxcide/lsp/sync.agda) derives both views from one
+[`sync.agda`](../../agda-oxide/lsp/sync.agda) derives both views from one
 list of scalars: a line feed, a carriage return, a scalar below U+10000
 (one UTF-16 unit and an abstract UTF-8 spelling), or one above it (a
 surrogate pair). `units` is the client's UTF-16 text and `encode` the

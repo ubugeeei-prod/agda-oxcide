@@ -10,7 +10,7 @@
   manifest.json
   (glob_files .snap/cubical_*.snap)
   (source_tree owned)
-  (glob_files_rec ../../agda-oxcide/*.agda)
+  (glob_files_rec ../../agda-oxide/*.agda)
   (glob_files_rec git/*.agda)
   (glob_files_rec git/*.agda-lib)
   (sandbox always))
@@ -19,14 +19,14 @@
    AGX_CONFORMANCE_ROOT
    %{workspace_root}
    (concurrent
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 1 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 2 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 3 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 4 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 5 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 6 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 7 8)
-    (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 8 8)))))
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 1 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 2 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 3 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 4 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 5 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 6 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 7 8)
+    (run %{test} ./%{exe:../../agda-oxide/bin/agx.exe} 8 8)))))
 
 (test
  (name check_outcome_test)
@@ -36,7 +36,7 @@
   (glob_files_rec owned/rejected/*.agda)
   (glob_files .snap/rejected_*.snap))
  (action
-  (run %{test} %{exe:../../agda-oxcide/bin/agx.exe})))
+  (run %{test} %{exe:../../agda-oxide/bin/agx.exe})))
 
 (rule
  (targets upstream_accepted_rules.inc)

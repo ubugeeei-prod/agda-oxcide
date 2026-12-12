@@ -1,7 +1,7 @@
 # Native test coverage at f4b91f8
 
 The coverage driver built all 97 implementation files under `lib/` and
-`agda-oxcide/` in a release-profile mirror and ran the full `@runtest` alias.
+`agda-oxide/` in a release-profile mirror and ran the full `@runtest` alias.
 The run completed successfully with zero skipped instrumentation points.
 
 | Measured revision | Instrumented files | Lines reached | Decision outcomes reached |

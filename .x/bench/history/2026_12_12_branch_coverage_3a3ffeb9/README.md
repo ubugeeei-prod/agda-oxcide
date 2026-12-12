@@ -1,7 +1,7 @@
 # Native test coverage at 3a3ffeb
 
 The coverage driver built every implementation file under `lib/` and
-`agda-oxcide/` in a release-profile mirror and ran the full `@runtest` alias.
+`agda-oxide/` in a release-profile mirror and ran the full `@runtest` alias.
 Each run completed with zero skipped instrumentation points.
 
 | Measured revision | Lines reached | Decision outcomes reached |
@@ -29,11 +29,11 @@ by another 258 lines.
 
 | File | Outcomes missed, 6c5b573 | Outcomes missed, 3a3ffeb |
 | --- | ---: | ---: |
-| `agda-oxcide/semantics/dump/hir_dump.ml` | 28 | 22 |
-| `agda-oxcide/semantics/core/print.ml` | 8 | 3 |
-| `agda-oxcide/semantics/elab/pragmas.ml` | 50 | 43 |
-| `agda-oxcide/semantics/elab/heads.ml` | 41 | 39 |
-| `agda-oxcide/semantics/elab/abstraction.ml` | 23 | 21 |
+| `agda-oxide/semantics/dump/hir_dump.ml` | 28 | 22 |
+| `agda-oxide/semantics/core/print.ml` | 8 | 3 |
+| `agda-oxide/semantics/elab/pragmas.ml` | 50 | 43 |
+| `agda-oxide/semantics/elab/heads.ml` | 41 | 39 |
+| `agda-oxide/semantics/elab/abstraction.ml` | 23 | 21 |
 
 Other files moved with the other lanes' code as well as these tests.
 

@@ -38,7 +38,7 @@ Agda 2.8.0 and by agx.
 
 ## Open questions
 
-- `agda-oxcide/lsp/lsp.ml`, `.x/bench/bench.ml`, and `.x/verify/verify.ml`
+- `agda-oxide/lsp/lsp.ml`, `.x/bench/bench.ml`, and `.x/verify/verify.ml`
   were still over the limit; 0072 resolves them.
 - The models are small: most state laws of a list or Boolean model of one
   aspect of their module. None is a refinement proof.

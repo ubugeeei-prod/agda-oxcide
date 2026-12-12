@@ -90,11 +90,11 @@ let () =
       require (result.status = Exec.Exited 0) result.stderr;
       require
         (contains result.stdout
-           {|"--profile" "release" "agda-oxcide/bin/agx.exe" ".x/bench/bench.exe"|})
+           {|"--profile" "release" "agda-oxide/bin/agx.exe" ".x/bench/bench.exe"|})
         "the release server and benchmark are not built together";
       require
         (contains result.stdout
-           {|"bench-lsp" "_build/default/agda-oxcide/bin/agx.exe" "stdio_4k" "--runs" "3"|})
+           {|"bench-lsp" "_build/default/agda-oxide/bin/agx.exe" "stdio_4k" "--runs" "3"|})
         "the benchmark did not receive the server and arguments");
   it "should ensure that mutation plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "mutate"; "lib/size_change" ] in
@@ -136,7 +136,7 @@ let () =
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (contains result.stdout
-           "\".x/replay/replay_run.exe\" \"@agda-oxcide/semantics/elab/all\"")
+           "\".x/replay/replay_run.exe\" \"@agda-oxide/semantics/elab/all\"")
         "the replay runner and the generators are not built";
       require
         (contains result.stdout
@@ -193,13 +193,13 @@ let () =
       assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (contains result.stdout
-           "\"--profile\" \"dev\" \"agda-oxcide/bin/agx.exe\" \
+           "\"--profile\" \"dev\" \"agda-oxide/bin/agx.exe\" \
             \".x/bench/bench.exe\"")
         "the corpus plan did not build agx and the runner together";
       require
         (contains result.stdout
-           "\"corpus\" \"_build/default/agda-oxcide/bin/agx.exe\" \
-            \"--fixture\" \"agda\" \"--jobs\" \"3\"")
+           "\"corpus\" \"_build/default/agda-oxide/bin/agx.exe\" \"--fixture\" \
+            \"agda\" \"--jobs\" \"3\"")
         "the corpus runner lost its executable or flags");
   it "should ensure that invalid tasks fail" (fun () ->
       List.iter

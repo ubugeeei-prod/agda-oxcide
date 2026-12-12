@@ -18,4 +18,4 @@ Printing follows the precedence of application and dependent arrows. The
 notation keeps declared binder names, constructor ordinals, split slots,
 source metadata, and meta solutions. The snapshot and focused native cases
 review the concrete syntax. The colocated Agda model accounts for ordered
-emission and output budgets. [HIR dump syntax](../../agda-oxcide/semantics/dump/README.md)
+emission and output budgets. [HIR dump syntax](../../agda-oxide/semantics/dump/README.md)

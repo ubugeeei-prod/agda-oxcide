@@ -1,13 +1,13 @@
 # The HIR dump's precedence printer is unambiguous
 
-`term` in [`hir_dump.ml`](../../agda-oxcide/semantics/dump/hir_dump.ml)
+`term` in [`hir_dump.ml`](../../agda-oxide/semantics/dump/hir_dump.ml)
 prints a core term with parentheses only where `group` asks for them.
 [Decision 0440](0440_hir_dump_byte_budget.md) proved the byte budget and
 the precedence table, but nothing showed that the minimal parentheses
 still determine the term.
 
 The section "The precedence printer is unambiguous" of
-[`hir_dump.agda`](../../agda-oxcide/semantics/dump/hir_dump.agda), module
+[`hir_dump.agda`](../../agda-oxide/semantics/dump/hir_dump.agda), module
 `RoundTrip`, models terms (variables, λ, Π, application, projection) and
 the printer's lexemes as tokens. `print` follows `term`: a λ prints as
 `λ (x) → body`, a Π as `(x : A) → B`, an application as the function at

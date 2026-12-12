@@ -260,7 +260,7 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Text/Regex/Base.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 35) );
-    ("agda-oxcide/semantics/elab/binders.agda", [], Check (Ok 25));
+    ("agda-oxide/semantics/elab/binders.agda", [], Check (Ok 25));
     ( ".x/fixtures/git/standard_library/src/Data/List/Kleene/AsList.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Hir
@@ -271,36 +271,34 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Function/Strict.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Hir [ "fn @\"Function.Strict._$!_"; "fn @\"Function.Strict._!|>_" ] );
-    ( "agda-oxcide/lint/lint.agda",
-      [],
-      Hir [ "data @lint._≤_"; "ctor #lint.z≤n" ] );
-    ( "agda-oxcide/semantics/core/rename.agda",
+    ("agda-oxide/lint/lint.agda", [], Hir [ "data @lint._≤_"; "ctor #lint.z≤n" ]);
+    ( "agda-oxide/semantics/core/rename.agda",
       [],
       Hir [ "fn @\"rename._⟨_⟩"; "fn @rename.map" ] );
-    ( "agda-oxcide/semantics/core/term.agda",
+    ( "agda-oxide/semantics/core/term.agda",
       [],
       Hir [ "fn @term.size"; "fn @term.fresh" ] );
-    ( "agda-oxcide/semantics/elab/expression.agda",
+    ( "agda-oxide/semantics/elab/expression.agda",
       [],
       Hir
         [
           "fn @expression.InferredLocal.id";
           "fn @expression.InferredLocal.apply-first";
         ] );
-    ( "agda-oxcide/semantics/elab/operators.agda",
+    ( "agda-oxide/semantics/elab/operators.agda",
       [],
       Hir [ "fn @operators.foldl"; "fn @operators._∷ʳ_" ] );
-    ( "agda-oxcide/semantics/elab/patterns.agda",
+    ( "agda-oxide/semantics/elab/patterns.agda",
       [],
       Hir
         [
           "fn @patterns.LiteralPatterns.classify";
           "fn @patterns.LiteralPatterns.character";
         ] );
-    ( "agda-oxcide/semantics/elab/telescopes.agda",
+    ( "agda-oxide/semantics/elab/telescopes.agda",
       [],
       Hir [ "fn @telescopes.Apply.apply"; "fn @telescopes.two-universes" ] );
-    ( "agda-oxcide/semantics/library/library.agda",
+    ( "agda-oxide/semantics/library/library.agda",
       [],
       Hir
         [
@@ -337,11 +335,11 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Tactic/RingSolver/Core/Polynomial/Homomorphism/Addition.agda",
       [],
       Lossless "" );
-    ("agda-oxcide/semantics/elab/auxiliary.agda", [], Lossless "");
-    ("agda-oxcide/semantics/elab/declarations.agda", [], Lossless "");
-    ("agda-oxcide/semantics/elab/expression.agda", [], Lossless "");
-    ("agda-oxcide/semantics/elab/records.agda", [], Lossless "");
-    ("agda-oxcide/semantics/library/library.agda", [], Lossless "");
+    ("agda-oxide/semantics/elab/auxiliary.agda", [], Lossless "");
+    ("agda-oxide/semantics/elab/declarations.agda", [], Lossless "");
+    ("agda-oxide/semantics/elab/expression.agda", [], Lossless "");
+    ("agda-oxide/semantics/elab/records.agda", [], Lossless "");
+    ("agda-oxide/semantics/library/library.agda", [], Lossless "");
   ]
 
 let syntax_sources =

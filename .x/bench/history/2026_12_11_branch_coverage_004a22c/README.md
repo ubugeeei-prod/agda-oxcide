@@ -1,7 +1,7 @@
 # Native test coverage at 004a22c
 
 The coverage driver built every implementation file under `lib/` and
-`agda-oxcide/` (108 at 004a22c) in a release-profile mirror and ran the full
+`agda-oxide/` (108 at 004a22c) in a release-profile mirror and ran the full
 `@runtest` alias. The run completed with zero skipped instrumentation points.
 
 | Measured revision | Lines reached | Decision outcomes reached |
@@ -32,15 +32,15 @@ tests in `indices_test.ml` reach lines that the feature suite already reached.
 | File | Lines missed, f7c5663 | Lines missed, 004a22c | Outcomes missed, f7c5663 | Outcomes missed, 004a22c |
 | --- | ---: | ---: | ---: | ---: |
 | `lib/size_solver/size_solver.ml` | 32 | 19 | 47 | 28 |
-| `agda-oxcide/semantics/elab/sizes.ml` | 65 | 57 | 91 | 80 |
-| `agda-oxcide/semantics/core/unify.ml` | 70 | 62 | 112 | 107 |
-| `agda-oxcide/semantics/elab/pragmas.ml` | 31 | 31 | 58 | 50 |
-| `agda-oxcide/semantics/dump/hir_dump.ml` | 40 | 31 | 35 | 28 |
-| `agda-oxcide/semantics/elab/expression.ml` | 80 | 73 | 56 | 54 |
+| `agda-oxide/semantics/elab/sizes.ml` | 65 | 57 | 91 | 80 |
+| `agda-oxide/semantics/core/unify.ml` | 70 | 62 | 112 | 107 |
+| `agda-oxide/semantics/elab/pragmas.ml` | 31 | 31 | 58 | 50 |
+| `agda-oxide/semantics/dump/hir_dump.ml` | 40 | 31 | 35 | 28 |
+| `agda-oxide/semantics/elab/expression.ml` | 80 | 73 | 56 | 54 |
 | `lib/size_change/size_change.ml` | 3 | 2 | 12 | 5 |
 | `lib/snap/snap.ml` | 6 | 5 | 15 | 11 |
-| `agda-oxcide/native/lower_nat.ml` | 9 | 7 | 24 | 18 |
-| `agda-oxcide/native/lower_bool.ml` | 7 | 6 | 21 | 19 |
+| `agda-oxide/native/lower_nat.ml` | 9 | 7 | 24 | 18 |
+| `agda-oxide/native/lower_bool.ml` | 7 | 6 | 21 | 19 |
 
 `./x mutate FILE.ml [TEST...]` now mutates one implementation file against
 the tests it names. With the module's own tests, mutation testing killed 120

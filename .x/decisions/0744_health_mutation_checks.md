@@ -12,7 +12,7 @@ and requires a passing run with mutations disabled. Reproduce the
 adjacent-suite measurement with the pinned OxCaml toolchain.
 
 ```
-./x mutate agda-oxcide/semantics/elab/indices.ml agda-oxcide/semantics/elab/indices_test.ml
+./x mutate agda-oxide/semantics/elab/indices.ml agda-oxide/semantics/elab/indices_test.ml
 ```
 
 | Revision | Tests | Compiled | Killed | Survived | Timed out | Excluded |
@@ -22,10 +22,10 @@ adjacent-suite measurement with the pinned OxCaml toolchain.
 | `bcba8d49` | Index | 235 | 122 | 113 | 0 | 0 |
 | `962860cd` | Index | 235 | 141 | 94 | 0 | 0 |
 
-For the second row append `agda-oxcide/semantics/elab/clauses_test.ml`.
+For the second row append `agda-oxide/semantics/elab/clauses_test.ml`.
 The [indexed injectivity fix](0743_indexed_injectivity.md) changed the
 site inventory between the two pairs. Only the last two rows isolate
-the effect of the four additions to [the index suite](../../agda-oxcide/semantics/elab/indices_test.ml).
+the effect of the four additions to [the index suite](../../agda-oxide/semantics/elab/indices_test.ml).
 They detect 19 more mutations, raising the share from 51.91% to 60.00%.
 
 - A nested eta record can be empty because of a later field. Replacing
@@ -50,7 +50,7 @@ At `a64049b6` on Darwin arm64 with OxCaml `5.4.0+ox`, apply one edit at
 a time in a separate checkout and rebuild in Dune's development profile.
 Run the native `heads_test`, `elab_test`, `generalization_test`,
 `expression_test`, `records_test` and `indices_test` executables in
-[`semantics/elab`](../../agda-oxcide/semantics/elab/README.md). Allow
+[`semantics/elab`](../../agda-oxide/semantics/elab/README.md). Allow
 180 seconds per build and 30 seconds per executable. Restore the
 implementation after each edit.
 

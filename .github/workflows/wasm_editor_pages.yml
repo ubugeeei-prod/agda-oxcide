@@ -7,7 +7,7 @@ on:
       - apps/wasm_editor/**
       - .github/workflows/wasm_editor_pages.yml
       - .x/x.ml
-      - agda-oxcide/**
+      - agda-oxide/**
       - lib/**
       - dune
       - dune-project

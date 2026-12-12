@@ -11,7 +11,7 @@ dump budget. The independent JIT consumes checked scalars directly. An Agda
 frontend and a caller that builds CLIF directly can now use the same object
 emitter. The builder's tests construct their own programs and compare the
 verified text and linked results. The AOT suite exercises the checked-entry
-boundary. [AOT adapter](../../agda-oxcide/aot/clif_dump.mli) · [Builder tests](../../lib/cranelift/cranelift_test.ml)
+boundary. [AOT adapter](../../agda-oxide/aot/clif_dump.mli) · [Builder tests](../../lib/cranelift/cranelift_test.ml)
 
 On Apple AArch64, the CLI emitted byte-identical CLIF and host objects before
 and after the move for `6 * 7` and a two-clause Boolean selector. A standalone

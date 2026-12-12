@@ -1,6 +1,6 @@
 # HIR dump byte budget is exact
 
-[`hir_dump.agda`](../../agda-oxcide/semantics/dump/hir_dump.agda)
+[`hir_dump.agda`](../../agda-oxide/semantics/dump/hir_dump.agda)
 modelled the dump budget with unit-cost emissions and modelled grouping
 as a table. The native `reserve` refuses `length` bytes when
 `length > max_bytes - used`, and `group` compares precedences with

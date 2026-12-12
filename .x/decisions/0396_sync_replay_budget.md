@@ -6,7 +6,7 @@ the source it reads and of the source it writes out of 64 MiB of work,
 with the result also bounded by `Workspace.source_byte_limit`. These
 bounds keep one message from doing unbounded copying.
 
-[`sync.agda`](../../agda-oxcide/lsp/sync.agda) models sources by their
+[`sync.agda`](../../agda-oxide/lsp/sync.agda) models sources by their
 byte lengths and a ranged edit by the bytes it removes and inserts, and
 follows the checks of `apply_range` in order. It proves:
 

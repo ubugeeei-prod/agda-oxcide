@@ -17,5 +17,5 @@ Set discovery topics to `agda`, `agx`, `oxcaml`, `ocaml`, `compiler`,
 `lossless-syntax-tree`, `cranelift`, `formal-verification`, and `developer-tools`.
 Read the repository back through the GitHub API to verify the description and
 all topics, the `main` default branch, detected MIT license, and README endpoint.
-The repository identity remains `ubugeeei-prod/agda-oxcide`; the product and CLI
+The repository identity remains `ubugeeei-prod/agda-oxide`; the product and CLI
 are named agx. No documentation website URL has been invented.

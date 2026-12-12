@@ -1,7 +1,7 @@
 # Native boundary test coverage
 
 The coverage driver built the 97 implementations under `lib/` and
-`agda-oxcide/` in a release-profile mirror at
+`agda-oxide/` in a release-profile mirror at
 `fe4ab7d0071c1679498f438a82181ec1537d0353`. The full `@runtest` alias
 passed with zero skipped instrumentation points.
 

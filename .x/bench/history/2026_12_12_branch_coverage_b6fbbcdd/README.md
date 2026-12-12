@@ -14,7 +14,7 @@ Only `lib/snap/snap.ml` differs in the per-file counts, with 137 of
 variation is open. The index suite exercises the same lines and outcomes
 while now detecting two more changes in behavior.
 
-[CI](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48960295101)
+[CI](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48960295101)
 reported 4,131 named tests and 135 tested modules with safe specifications.
 The arm64 report's source hashes matched the measured checkout.
 
@@ -25,7 +25,7 @@ distinguishes an ordinary payload from a forced index after skipping
 irrelevant evidence. Compare the same 255 changes to `indices.ml`.
 
 ```
-./x mutate agda-oxcide/semantics/elab/indices.ml agda-oxcide/semantics/elab/indices_test.ml
+./x mutate agda-oxide/semantics/elab/indices.ml agda-oxide/semantics/elab/indices_test.ml
 ```
 
 | Suite | Detected | Survived | Timed out | Excluded |

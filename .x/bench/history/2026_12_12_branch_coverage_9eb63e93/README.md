@@ -16,4 +16,4 @@ The language server reached 123 of 131 outcomes, up from 117. JSON-RPC
 reached 89 of 90 outcomes, up from 86, and all 122 lines.
 
 [Full report](coverage.json) ·
-[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48930449727)
+[Native CI and safe Agda proofs](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48930449727)

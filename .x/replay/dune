@@ -9,8 +9,8 @@
  (libraries agx-exec agx-test unix)
  (deps
   replay_run.exe
-  ../../agda-oxcide/semantics/elab/rewriting_test.exe
-  (glob_files ../../agda-oxcide/semantics/elab/*_test.ml))
+  ../../agda-oxide/semantics/elab/rewriting_test.exe
+  (glob_files ../../agda-oxide/semantics/elab/*_test.ml))
  (action
   (run %{test} %{dep:replay_run.exe})))
 

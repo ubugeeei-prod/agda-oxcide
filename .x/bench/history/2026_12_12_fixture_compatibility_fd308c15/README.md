@@ -28,7 +28,7 @@ The [standard-library rerun](../2026_12_12_size_context_defaults/README.md)
 also measured 1,074 acceptances and zero incomplete checks on macOS.
 
 The collection ran with the hydrated development checker on a
-[Blacksmith Testbox](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48910825067)
+[Blacksmith Testbox](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48910825067)
 with 32 AMD EPYC vCPUs, 113 GiB RAM, and Linux 6.6.141 x86-64. It used
 OxCaml 5.4.0-ox9, 20 concurrent jobs, a 30-second deadline per source,
 and a 65,536-byte capture limit per stream. The fixture revisions,

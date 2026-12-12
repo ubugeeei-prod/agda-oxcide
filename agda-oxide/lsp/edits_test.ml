@@ -257,7 +257,7 @@ let () =
         :: List.map Json.render edits
       in
       Snap.check ~file:".snap/fill_goals.snap"
-        ~path:"agda-oxcide/lsp/.snap/fill_goals.snap"
+        ~path:"agda-oxide/lsp/.snap/fill_goals.snap"
         (String.concat "\n" lines ^ "\n"));
   it "should report lexical exhaustion while formatting as a resource error"
     (fun () ->

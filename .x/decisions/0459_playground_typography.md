@@ -113,7 +113,7 @@ the example cannot show wraparound yet.
 The Wasm worker was built with Wasm_of_ocaml `6.4.1+ox` and Binaryen 126 from
 the local Nix store. Then `pnpm check`, `pnpm unit` (7 input method cases),
 `pnpm build`, and `pnpm test` (6 Chromium cases against the build under
-`/agda-oxcide/`) passed. The browser cases cover these checks:
+`/agda-oxide/`) passed. The browser cases cover these checks:
 
 - On load, the status reads "1 error". The panel shows `15:18` and
   `Vec A n !=< Vec A (n + 0)`, with one error squiggle. Selecting the entry

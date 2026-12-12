@@ -51,16 +51,16 @@ bytes and uses 69.0 M instructions with output sent to the null device.
 as many instructions as the single-root case, including startup in both.
 Four workers cut wall time to 31.30 ms while still executing about
 1.47 billion instructions. The import cache lives in the elaboration session.
-Each root goes through [`Check.from_syntax`](../../../../agda-oxcide/semantics/check/check.ml#L183),
-which makes a session, and its [import cache miss](../../../../agda-oxcide/semantics/elab/elab.ml#L215)
+Each root goes through [`Check.from_syntax`](../../../../agda-oxide/semantics/check/check.ml#L183),
+which makes a session, and its [import cache miss](../../../../agda-oxide/semantics/elab/elab.ml#L215)
 reads, lexes, parses, and checks the dependency.
 
 **Document edits.** In the in-process workspace benchmark the byte-identical
 updates executed zero scans, parses, and checks. Each changed update
 executed all three and allocated 2.09 MiB of OCaml heap on this fixture.
 Isolated elaboration and type checking allocated 1.62 MiB, or 78% of
-the allocation of a fresh check. [Workspace query dependencies](../../../../agda-oxcide/workspace/workspace.ml#L125)
-are at document granularity, and [synchronization](../../../../agda-oxcide/lsp/sync.ml#L77)
+the allocation of a fresh check. [Workspace query dependencies](../../../../agda-oxide/workspace/workspace.ml#L125)
+are at document granularity, and [synchronization](../../../../agda-oxide/lsp/sync.ml#L77)
 runs both check and lint after each update.
 
 | In-process workload | Median wall (µs/op) | OCaml heap bytes/op |
@@ -104,8 +104,8 @@ instruction counts are more stable.
 ## Reproduce
 
 ```sh
-opam exec --switch=. -- dune build --profile release agda-oxcide/bin/agx.exe .x/bench/bench.exe
-agx=_build/default/agda-oxcide/bin/agx.exe
+opam exec --switch=. -- dune build --profile release agda-oxide/bin/agx.exe .x/bench/bench.exe
+agx=_build/default/agda-oxide/bin/agx.exe
 bench=_build/default/.x/bench/bench.exe
 stdlib=.x/fixtures/git/standard_library/src
 mkdir -p .tools/reproduce_bottlenecks

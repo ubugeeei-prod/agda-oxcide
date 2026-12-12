@@ -8,7 +8,7 @@ Bruijn index. `assumption` therefore skips inaccessible names and names
 shadowed by an inner entry, using the `seen` accumulator.
 
 The colocated specification in
-[`prove.agda`](../../agda-oxcide/prove/prove.agda) models names as lists
+[`prove.agda`](../../agda-oxide/prove/prove.agda) models names as lists
 of character codes, contexts innermost first, and the goal operations as
 abstract `accepts` and `opens` functions. It proves:
 

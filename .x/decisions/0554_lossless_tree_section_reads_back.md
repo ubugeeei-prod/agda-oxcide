@@ -11,7 +11,7 @@ the pinned corpora.
 
 ## What is proved
 
-[`lossless_dump.agda`](../../agda-oxcide/syntax/dump/lossless_dump.agda)
+[`lossless_dump.agda`](../../agda-oxide/syntax/dump/lossless_dump.agda)
 models the leaf rows of the dump's tree section. `Lex.tree` puts one leaf
 per token under the root, and `Lossless_dump` prints one row per leaf: a
 label (tree kind, lexer kind, half-open range), the bytes of that range

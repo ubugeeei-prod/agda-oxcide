@@ -20,7 +20,7 @@ consumes fewer steps.
 
 ## Method
 
-Release builds of `agda-oxcide/bin/agx.exe` at `011fadf` and the same
+Release builds of `agda-oxide/bin/agx.exe` at `011fadf` and the same
 tree with this change, measured on a dedicated Blacksmith testbox
 (`blacksmith-32vcpu-ubuntu-2404`, AMD EPYC, Linux 6.6) as in the
 [variable operand comparison](../2026_12_11_variable_operands/README.md):
