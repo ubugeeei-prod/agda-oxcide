@@ -872,3 +872,13 @@ Both binaries printed identical output for the 2,099 definitions of
 Data.Nat.Properties. Other builds were active during the
 [samples](history/2026_12_12_partial_indices/samples.csv), so the
 difference does not establish a speedup.
+
+## Index dependencies
+
+[Decision 0791](../decisions/0791_index_dependencies.md) follows type
+dependencies before refining a variable. Median wall time over ten
+alternating fresh-process pairs after two warmups was 413.03 ms for
+`fa568826` and 411.90 ms with dependency checking on Darwin arm64.
+The pinned OxCaml dev builds both checked 2,099 Data.Nat.Properties
+definitions with identical output. [Raw times](history/2026_12_12_index_dependencies/samples.csv)
+show overlapping ranges during concurrent builds.

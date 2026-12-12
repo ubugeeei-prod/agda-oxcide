@@ -122,6 +122,31 @@ let product_field e ctx slot field projection =
         | _ -> None)
     | _ -> None
 
+(* Substitution must leave a telescope that can be put in dependency
+   order. For example, solving [A := F x] is circular when [x : A].
+   Follow the current types, since earlier refinements may already
+   have changed dependencies. Queue each level at most once. *)
+let depends_through_types e (ctx : ctx) slot term =
+  match term with
+  | Con _ | Def _ | Lit _ | Meta _ -> false
+  | _ ->
+      let seen = Array.make ctx.level false in
+      let pending = Stack.create () in
+      let enqueue level =
+        if not seen.(level) then (
+          seen.(level) <- true;
+          Stack.push level pending)
+      in
+      let visit term = iter_free_levels ctx.level enqueue term in
+      visit term;
+      let types = Array.of_list ctx.types in
+      while (not seen.(slot)) && not (Stack.is_empty pending) do
+        Core.tick e.core;
+        let level = Stack.pop pending in
+        visit (Core.quote e.core ctx.level types.(ctx.level - 1 - level))
+      done;
+      seen.(slot)
+
 (* First-order unification of datatype indices over the flexible slots. *)
 let rec unify_indices ~strict e ctx ~flexible equations =
   match equations with
@@ -141,7 +166,8 @@ let rec unify_indices ~strict e ctx ~flexible equations =
         | _ -> outcome
       in
       let solve slot value =
-        if mentions e ctx slot value then
+        let term = Core.quote e.core ctx.level value in
+        if Core.free_in (ctx.level - 1 - slot) term then
           if occurs_strongly_rigid e slot value then Impossible
           else
             blocked
@@ -149,6 +175,12 @@ let rec unify_indices ~strict e ctx ~flexible equations =
                  (Printf.sprintf "%s occurs in %s"
                     (show e ctx (VRigid (slot, [])))
                     (show e ctx value))
+        else if depends_through_types e ctx slot term then
+          blocked
+          @@ Stuck
+               (Printf.sprintf "%s depends on %s through a variable type"
+                  (show e ctx value)
+                  (show e ctx (VRigid (slot, []))))
         else
           unify_indices ~strict e
             (refine e ctx ~flexible slot value)
