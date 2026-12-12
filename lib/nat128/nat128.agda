@@ -180,3 +180,182 @@ module Division where
 
   example : divide (start ▻ true ▻ true ▻ false ▻ true) 3 ≡ just (pair 4 1)
   example = refl
+
+-- The multiply_add pass used by div_mod, specialized to multiplier two.
+-- The implementation uses base 256 and 16 big-endian digits. Keep both
+-- parameters general so that each suffix can pass its carry to the left.
+module Limbs (base : Nat) where
+  open Division using (shift; shift-bound; advance; set-bit; reduced-after;
+                       restore; assoc; swap; distribute)
+
+  record Digit : Set where
+    constructor digit
+    field
+      raw : Nat
+      bounded : (raw < base) ≡ true
+  open Digit
+
+  infixl 5 _▹_
+  data Buffer : Nat → Set where
+    empty : Buffer zero
+    _▹_ : ∀ {n} → Buffer n → Digit → Buffer (suc n)
+
+  decode : ∀ {n} → Buffer n → Nat
+  decode empty = 0
+  decode (xs ▹ x) = decode xs * base + raw x
+
+  limit : Nat → Nat
+  limit zero = 1
+  limit (suc n) = limit n * base
+
+  spill : Bool → Nat → Nat
+  spill false k = 0
+  spill true k = k
+
+  reverse : ∀ {x y : Nat} → x ≡ y → y ≡ x
+  reverse refl = refl
+
+  chain : ∀ {x y z : Nat} → x ≡ y → y ≡ z → x ≡ z
+  chain refl p = p
+
+  -- A digit doubled with its incoming bit is below twice the base.
+  -- At base 256, the low digit and outgoing bit describe the low
+  -- eight bits and the single remaining high bit of that integer.
+  record Split (v : Nat) : Set where
+    constructor split
+    field
+      high : Bool
+      low : Digit
+      equation : v ≡ spill high base + raw low
+
+  split-digit : ∀ x b → Split (shift (raw x) b)
+  split-digit (digit x lt) b with shift x b < base in cmp
+  ... | true = split false (digit (shift x b) cmp) refl
+  ... | false = split true (digit (shift x b - base) (reduced-after x base b lt cmp))
+    (reverse (restore (shift x b) base cmp))
+
+  -- Moving the high bit into the next digit leaves the value unchanged.
+  fuse : ∀ q x b c y → shift x b ≡ spill c base + y →
+    shift (q * base + x) b ≡ shift q c * base + y
+  fuse q x b false y eq rewrite advance (q * base + x) q base x b refl | eq = refl
+  fuse q x b true y eq
+    rewrite advance (q * base + x) q base x b refl | eq | set-bit q
+          | assoc base (shift q false * base) y
+          | swap base (shift q false * base) y = refl
+
+  extend : ∀ n c q x y → q ≡ spill c (limit n) + x →
+    q * base + y ≡ spill c (limit (suc n)) + (x * base + y)
+  extend n false q x y refl = refl
+  extend n true q x y refl
+    rewrite distribute (limit n) x base | assoc (limit n * base) (x * base) y = refl
+
+  record Pass (n v : Nat) : Set where
+    constructor pass
+    field
+      carry : Bool
+      output : Buffer n
+      conservation : v ≡ spill carry (limit n) + decode output
+
+  -- Process the least significant digit first. The result keeps the
+  -- original width and accounts for the final carry at weight base^n.
+  run : ∀ {n} (xs : Buffer n) b → Pass n (shift (decode xs) b)
+  run empty false = pass false empty refl
+  run empty true = pass true empty refl
+  run {suc n} (xs ▹ x) b with split-digit x b
+  ... | split c y eq with run xs c
+  ...   | pass top ys p = pass top (ys ▹ y)
+    (chain (fuse (decode xs) (raw x) b c (raw y) eq)
+      (extend n top (shift (decode xs) c) (decode ys) (raw y) p))
+
+  widen : ∀ x k extra → (x < k) ≡ true → (x < k + extra) ≡ true
+  widen zero (suc k) extra lt = refl
+  widen (suc x) (suc k) extra lt = widen x k extra lt
+
+  offset : ∀ a x k → (x < k) ≡ true → (a + x < a + k) ≡ true
+  offset zero x k lt = lt
+  offset (suc a) x k lt = offset a x k lt
+
+  append-bound : ∀ q k x → (q < k) ≡ true → (x < base) ≡ true →
+    (q * base + x < k * base) ≡ true
+  append-bound zero (suc k) x h lt = widen x base (k * base) lt
+  append-bound (suc q) (suc k) x h lt rewrite assoc base (q * base) x =
+    offset base (q * base + x) (k * base) (append-bound q k x h lt)
+
+  bounded-buffer : ∀ {n} (xs : Buffer n) → (decode xs < limit n) ≡ true
+  bounded-buffer empty = refl
+  bounded-buffer {suc n} (xs ▹ x) =
+    append-bound (decode xs) (limit n) (raw x) (bounded-buffer xs) (bounded x)
+
+  beyond : ∀ k r → (k + r < k) ≡ false
+  beyond zero r = refl
+  beyond (suc k) r = beyond k r
+
+  -- The caller can read the output on success. A set carry reports
+  -- overflow. This decision agrees exactly with checked arithmetic.
+  result : ∀ {n v} → Pass n v → Maybe Nat
+  result (pass false ys _) = just (decode ys)
+  result (pass true ys _) = nothing
+
+  checked-pass : ∀ {n v} (p : Pass n v) → result p ≡ checked (limit n) v
+  checked-pass {n} (pass false ys refl)
+    rewrite exact (limit n) (decode ys) (bounded-buffer ys) = refl
+  checked-pass {n} (pass true ys refl)
+    rewrite overflow (limit n) (limit n + decode ys) (beyond (limit n) (decode ys)) = refl
+
+  -- Connect the limb pass to the restoring division invariant. The
+  -- buffer stores the current remainder and has space for the prefix
+  -- including the next bit. Hence the actual pass has no final carry.
+  open Division using (scan; Bits; _▻_; capacity; invariant; remainder-fits)
+  open Division.State using (remainder)
+
+  division-pass : ∀ {n} (xs : Buffer n) d (prefix : Bits) b extra →
+    decode xs ≡ remainder (scan (suc d) prefix) →
+    limit n ≡ capacity (prefix ▻ b) + extra →
+    result (run xs b) ≡ just (shift (remainder (scan (suc d) prefix)) b)
+  division-pass {n} xs d prefix b extra stored space
+    rewrite checked-pass (run xs b) | stored | space =
+    exact (capacity (prefix ▻ b) + extra) _
+      (widen _ (capacity (prefix ▻ b)) extra
+        (shift-bound _ (capacity prefix) b
+          (remainder-fits (suc d) prefix _ (invariant d prefix))))
+
+module Bytes where
+  open Limbs 256
+  open Division using (shift)
+
+  Word : Set
+  Word = Buffer 16
+
+  bit : Bool → Nat
+  bit false = 0
+  bit true = 1
+
+  multiply-add : ∀ x b → x * 2 + bit b ≡ shift x b
+  multiply-add zero false = refl
+  multiply-add zero true = refl
+  multiply-add (suc x) b rewrite multiply-add x b = refl
+
+  -- One iteration of the loop decomposes the temporary into the
+  -- outgoing carry and the byte to write back.
+  byte-equation : ∀ x b →
+    Digit.raw x * 2 + bit b ≡
+    spill (Split.high (split-digit x b)) 256 + Digit.raw (Split.low (split-digit x b))
+  byte-equation x b =
+    chain (multiply-add (Digit.raw x) b) (Split.equation (split-digit x b))
+
+  -- Each multiply_add temporary is at most 511. This is why a single
+  -- bit suffices for the carry even when the low byte is 255.
+  intermediate : ∀ x b → (Digit.raw x * 2 + bit b < 512) ≡ true
+  intermediate x b rewrite multiply-add (Digit.raw x) b =
+    Division.shift-bound (Digit.raw x) 256 b (Digit.bounded x)
+
+  shift-word : ∀ (xs : Word) b → Pass 16 (shift (decode xs) b)
+  shift-word xs b = run xs b
+
+  -- The low byte passes its top bit to the high byte.
+  crosses-byte : result (run (empty ▹ digit 0 refl ▹ digit 255 refl) true) ≡ just 511
+  crosses-byte = checked-pass (run (empty ▹ digit 0 refl ▹ digit 255 refl) true)
+
+  -- With one byte available, shifting 128 sets the final carry.
+  overflows : result (run (empty ▹ digit 128 refl) false) ≡ nothing
+  overflows = checked-pass (run (empty ▹ digit 128 refl) false)
