@@ -311,6 +311,11 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
         | Null -> flexible st meta domain codomain inverse (Meta other) spine)
     | VBlocked (id, spine, _) ->
         flexible st meta domain codomain inverse (Def id) spine
+    | VDef (id, spine)
+      when st.faces.path >= 0 && id <> erased && awaits_arguments st id ->
+        (* A checked definition waiting for an interval can discard
+           arguments when eta comparison supplies the point. *)
+        flexible st meta domain codomain inverse (Def id) spine
     | VDef (id, spine) ->
         rename_spine st meta domain codomain inverse (Def id) spine
     | VCon (constructor, fields) ->

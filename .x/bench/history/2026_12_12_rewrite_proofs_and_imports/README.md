@@ -263,3 +263,14 @@ and left none incomplete. Foundations.Pointed.Base and
 Foundations.Pointed.Properties changed from rejection to acceptance.
 No internal errors occurred. 776 files stopped at Foundations.HLevels
 line 422.
+
+## Occurrences under partial definitions
+
+The 2,099-definition control took a median 389.70 ms at 9830d81f
+and 390.57 ms with the extra occurrence check, a 0.2% increase.
+[Raw milliseconds](occurrence_ms.csv)
+
+All 1,091 eight-worker Cubical outcomes were unchanged, including 71
+acceptances and no incomplete checks or internal errors. 776 files
+moved from the retract at line 422 of Foundations.HLevels to the
+mixed projection clauses at line 716.

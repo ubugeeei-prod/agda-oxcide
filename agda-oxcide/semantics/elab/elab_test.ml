@@ -504,6 +504,25 @@ test x y i = elim (squash x y i)
 |}
         )
         "unsolved metavariable");
+  it "should retry a path occurrence after a later argument fixes it" (fun () ->
+      let source body =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+same : {A : Set} {x : A} → x ≡p x
+same {x = x} i = x
+postulate
+  choose : {A : Set} {x : A} → (f : A → A) → f x ≡p x → (z : A) → z ≡p x → A
+eta : {A : Set} {x y : A} → x ≡p y → x ≡p y → x ≡p y
+eta q p i = |}
+        ^ body
+        ^ {|
+test : {A : Set} {x y : A} → x ≡p y → x ≡p y → x ≡p y
+test q p = choose (eta q) same p same
+|}
+      in
+      accepts ~options:cubical (source "p i");
+      rejects ~options:cubical (source "q i") "!=<");
   it "should infer an overloaded successor over a recursive path" (fun () ->
       let congruence =
         interval
