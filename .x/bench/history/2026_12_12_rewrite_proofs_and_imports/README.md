@@ -147,3 +147,13 @@ Foundations.StrictEquiv, Foundations.Univalence and Functions.Involution
 now check, with no losses. The intermediate build exposed 33 internal
 errors on projected primitives. There were none after preserving the
 projection. 749 files stopped at Foundations.Transport line 219.
+
+## Forced level maxima
+
+The same 2,099-definition control took a median 391.13 ms at 0bb85dec
+and 390.96 ms with multiple raised components and offset subtraction.
+[Raw milliseconds](raised_ms.csv)
+
+The eight-worker standard library run at 0bb85dec checked 1,079 of
+1,187, rejected 108 and left none incomplete. The file names and all
+outcomes agree with the qualified imports run.

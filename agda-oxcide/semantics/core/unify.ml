@@ -1671,6 +1671,35 @@ and unify_level st solving level left right =
           | _ -> false)
       | _ -> false
     in
+    (* In [max(?m + k, i + a, ...) = target], discard a rigid component
+       only when the target contains the same variable at a strictly
+       greater offset. Equal offsets could mask a smaller solution.
+       Reuse [assign] to subtract k from every target component. *)
+    let raised_maximum (constant, atoms) ((_, targets) as target) =
+      let raised i a =
+        List.exists
+          (fun (atom, b) ->
+            tick st;
+            match atom with VRigid (j, []) -> i = j && a < b | _ -> false)
+          targets
+      in
+      let rec remaining meta = function
+        | [] -> (
+            match meta with
+            | Some entry -> assign (0, [ entry ]) target
+            | None -> false)
+        | ((VFlex _, _) as entry) :: rest when Option.is_none meta ->
+            remaining (Some entry) rest
+        | (VRigid (i, []), a) :: rest when raised i a -> remaining meta rest
+        | _ -> false
+      in
+      constant = 0
+      && List.compare_length_with atoms 2 >= 0
+      && List.for_all
+           (function VRigid (_, []), _ -> true | _ -> false)
+           targets
+      && remaining None atoms
+    in
     let all_zero (constant, atoms) =
       constant = 0
       && List.for_all (fun (_, offset) -> offset = 0) atoms
@@ -1696,8 +1725,8 @@ and unify_level st solving level left right =
     else if absorb_level_maximum st level left right then ()
     else if assign left_view right_view then ()
     else if assign right_view left_view then ()
-    else if raised_maximum st level left right left_view right_view then ()
-    else if raised_maximum st level right left right_view left_view then ()
+    else if raised_maximum left_view right_view then ()
+    else if raised_maximum right_view left_view then ()
     else if right_view = (0, []) && all_zero left_view then
       zero_atoms (snd left_view)
     else if left_view = (0, []) && all_zero right_view then
@@ -1705,19 +1734,6 @@ and unify_level st solving level left right =
     else if has_flexible left_view || has_flexible right_view then
       postpone st solving level left right
     else raise Mismatch
-
-(* [max(i + a, ?j) = i + b] with a < b forces [?j = i + b].
-   At equal offsets the maximum only gives an upper bound. *)
-and raised_maximum st level maximum target left right =
-  match (left, right) with
-  | ( (0, [ (VFlex (meta, spine), 0); (VRigid (i, []), a) ]),
-      (0, [ (VRigid (j, []), b) ]) )
-  | ( (0, [ (VRigid (i, []), a); (VFlex (meta, spine), 0) ]),
-      (0, [ (VRigid (j, []), b) ]) )
-    when i = j && a < b ->
-      solve st level meta spine target maximum target;
-      true
-  | _ -> false
 
 (* [a = a ⊔ b] constrains [b] without choosing it. The reciprocal equation
    [b = a ⊔ b] makes [a = b] necessary. Bare metas carry no local arguments,
