@@ -166,10 +166,13 @@ let fixtures_from_manifest () =
   | Error message -> fail message
   | exception Failure message -> fail message
 
+let sorted_entries directory =
+  Sys.readdir directory |> Array.to_list |> List.sort String.compare
+
 let rec files path =
   if path = ".x/fixtures" then []
   else if Sys.is_directory path then
-    Sys.readdir path |> Array.to_list |> List.sort String.compare
+    sorted_entries path
     |> List.concat_map (fun name ->
            if List.mem name [ ".git"; "_build"; "__pycache__" ] then []
            else files (Filename.concat path name))
@@ -667,21 +670,18 @@ let pinned_agda agda =
    skipped. *)
 let feature_cases () =
   let root = Feature_case.root in
-  let sorted directory =
-    Sys.readdir directory |> Array.to_list |> List.sort String.compare
-  in
   let errors = ref [] in
   let cases =
     if not (Sys.file_exists root) then []
     else
-      sorted root
+      sorted_entries root
       |> List.concat_map (fun entry ->
              let directory = Filename.concat root entry in
              if entry = "README.md" then []
              else if not (Sys.is_directory directory) then
                fail ("not a feature chapter directory: " ^ directory)
              else
-               sorted directory
+               sorted_entries directory
                |> List.filter_map (fun name ->
                       if
                         suffix ".agdai" name || name = "_build"
@@ -756,9 +756,17 @@ type feature_run = {
   started : float;
 }
 
-(* Check a case and the siblings it imports in a private copy of their
-   chapter, so Agda's interface files never enter the source tree and
-   concurrent checks never share them. *)
+(* Keep the declared imports at their relative paths. Each case gets a
+   private include tree so Agda never shares or publishes its interfaces. *)
+let copy_oracle_inputs ~root ~directory paths =
+  List.iter
+    (fun path ->
+      let target = Filename.concat directory path in
+      make_directory (Filename.dirname target);
+      Out_channel.with_open_bin target (fun channel ->
+          output_string channel (read_file (Filename.concat root path))))
+    paths
+
 let start_feature agda scratch cases index (case : Feature_case.case) =
   let directory = Printf.sprintf "%s/%04d" scratch index in
   let paths =
@@ -766,14 +774,7 @@ let start_feature agda scratch cases index (case : Feature_case.case) =
     | Ok paths -> paths
     | Error message -> fail message
   in
-  List.iter
-    (fun path ->
-      let target = Filename.concat directory path in
-      make_directory (Filename.dirname target);
-      Out_channel.with_open_bin target (fun channel ->
-          output_string channel
-            (read_file (Filename.concat Feature_case.root path))))
-    paths;
+  copy_oracle_inputs ~root:Feature_case.root ~directory paths;
   let descriptor =
     Unix.openfile
       (Filename.concat directory "agda.log")
@@ -984,9 +985,6 @@ let check_owned_oracle agda ~version =
      metavariables, and sized recursion accepted; wrong_type and \
      split_order_stuck rejected for the expected reasons";
   let rejected = owned ^ "/rejected" in
-  let sorted directory =
-    Sys.readdir directory |> Array.to_list |> List.sort String.compare
-  in
   let count = ref 0 in
   List.iter
     (fun category ->
@@ -1010,8 +1008,8 @@ let check_owned_oracle agda ~version =
             if not (contains output ("error: " ^ error)) then
               fail (path ^ " was not rejected with " ^ error);
             incr count))
-        (sorted directory))
-    (sorted rejected);
+        (sorted_entries directory))
+    (sorted_entries rejected);
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
 
@@ -1212,14 +1210,8 @@ let run_upstream agda ~directory case =
         | Error message -> fail message)
   in
   Exec.with_directory (fun scratch ->
-      let copy path =
-        let destination = Filename.concat scratch path in
-        make_directory (Filename.dirname destination);
-        Out_channel.with_open_bin destination (fun channel ->
-            output_string channel
-              (read_file (Filename.concat upstream_test_root path)))
-      in
-      List.iter copy (path :: case.dependencies);
+      copy_oracle_inputs ~root:upstream_test_root ~directory:scratch
+        (path :: case.dependencies);
       let source = Unix.realpath (Filename.concat scratch path) in
       let result =
         Exec.run ~timeout:60. ~max_output:1_048_576

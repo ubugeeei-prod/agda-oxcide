@@ -15,6 +15,13 @@ let meet_other_proof trace =
     Unix.sleepf 0.01
   done
 
+let oracle_source () =
+  if Sys.argv.(1) = "--numeric-version" then (
+    print_endline "2.8.0";
+    exit 0);
+  Array.find_opt (fun arg -> Filename.check_suffix arg ".agda") Sys.argv
+  |> Option.get
+
 let mock_child () =
   match (Sys.getenv_opt "AGX_VERIFY_MOCK", Filename.basename Sys.argv.(0)) with
   | Some mode, "cargo" ->
@@ -23,17 +30,26 @@ let mock_child () =
          else "Downloading crates ...");
       print_endline "{\"packages\":[]}";
       exit (if mode = "cargo_error" then 9 else 0)
+  | Some "imports", "agda" ->
+      let source = oracle_source () in
+      let root = Filename.dirname (Filename.dirname source) in
+      let read relative =
+        In_channel.with_open_bin
+          (Filename.concat root relative)
+          In_channel.input_all
+      in
+      equal_string ~expected:"module Subject where\n"
+        (read "Succeed/Subject.agda");
+      equal_string ~expected:"module Base where\r\n" (read "Common/Base.agda");
+      require
+        (not (Sys.file_exists (Filename.concat root "Common/Other.agda")))
+        "copied an undeclared import";
+      exit 0
   | ( Some
         (("grouped" | "wrong_summary" | "wrong_subject" | "missing_subject") as
          mode),
       "agda" ) ->
-      if Sys.argv.(1) = "--numeric-version" then (
-        print_endline "2.8.0";
-        exit 0);
-      let source =
-        Array.find_opt (fun arg -> Filename.check_suffix arg ".agda") Sys.argv
-        |> Option.get
-      in
+      let source = oracle_source () in
       let code =
         if mode = "wrong_summary" then "UnequalTerms" else "UnsolvedConstraints"
       in
@@ -50,13 +66,7 @@ let mock_child () =
         (( "warnings" | "missing_warning" | "import_warning" | "wrong_warning"
          | "wrong_position" ) as mode),
       "agda" ) ->
-      if Sys.argv.(1) = "--numeric-version" then (
-        print_endline "2.8.0";
-        exit 0);
-      let source =
-        Array.find_opt (fun arg -> Filename.check_suffix arg ".agda") Sys.argv
-        |> Option.get
-      in
+      let source = oracle_source () in
       Printf.printf "%s:1.1-4: warning: -W[no]EmptyField\n" source;
       (match mode with
       | "warnings" ->
@@ -289,6 +299,16 @@ let () =
                       ( "Common/Base.agda,Common/Base.agda",
                         "duplicate source or dependency" );
                     ])));
+      it "should copy only declared oracle inputs at their relative paths"
+        (fun () ->
+          with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"
+            "Subject.agda\tCommon/Base.agda\n" (fun verify ->
+              let common = ".x/fixtures/git/agda/test/Common" in
+              Unix.mkdir common 0o700;
+              Out_channel.with_open_bin (common ^ "/Base.agda") (fun channel ->
+                  output_string channel "module Base where\r\n");
+              Out_channel.with_open_bin (common ^ "/Other.agda") (fun _ -> ());
+              ignore (verify "imports" 0)));
       it "should require a grouped error to end in the selected source"
         (fun () ->
           with_upstream_oracle ~suite:"Fail" ~inventory:"rejected"
