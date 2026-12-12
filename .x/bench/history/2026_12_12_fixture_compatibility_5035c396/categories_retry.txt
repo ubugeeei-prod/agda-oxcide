@@ -1,0 +1,2 @@
+checked .x/fixtures/git/agda_categories/src/Categories/Category/Instance/Monoidals.agda (2 definitions)
+checked .x/fixtures/git/agda_categories/src/Categories/NaturalTransformation/NaturalIsomorphism/Monoidal.agda (1153 definitions)

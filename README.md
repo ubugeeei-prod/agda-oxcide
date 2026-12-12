@@ -54,20 +54,18 @@ There are 94 unsupported cases, 1 exhausted, 2 other mismatches,
 
 | Compatibility corpus | Modules accepted | Incomplete | Measured revision |
 | --- | ---: | ---: | --- |
-| Agda standard library | 1,084 / 1,187 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/standard_library.json) |
-| Cubical | 105 / 1,091 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/cubical.json) |
-| agda-categories | 423 / 502 | 66 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda_categories.json) |
-| agda2hs libraries | 17 / 103 | 81 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda2hs.json) |
-| Agda primitive modules | 10 / 36 | 0 | [`8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/agda.json) |
-| **Total** | **1,639 / 2,919** | **147** | [Full report](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/all/results.json) |
+| Agda standard library | 1,084 / 1,187 | 0 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/standard_library.json) |
+| Cubical | 105 / 1,091 | 0 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/cubical.json) |
+| agda-categories | 430 / 502 | 57 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/agda_categories.json) |
+| agda2hs libraries | 17 / 103 | 81 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/agda2hs.json) |
+| Agda primitive modules | 10 / 36 | 0 | [`5035c396`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/agda.json) |
+| **Total** | **1,646 / 2,919** | **138** | [Full report](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/all/results.json) |
 
-The 147 incomplete checks include 66 timeouts and 81 out-of-range literals.
-All 18 previously accepted modules that timed out passed a
-[separate retry without the deadline](.x/bench/history/2026_12_12_fixture_reruns/README.md).
-The [standard library and Cubical reruns](.x/bench/history/2026_12_12_fixture_reruns/README.md)
-at `931f3514` and `b6fbbcdd` retained all 2,278 verdicts.
+The 138 incomplete checks include 57 timeouts and 81 out-of-range literals.
+Both previously accepted modules that timed out passed a
+[separate retry without the deadline](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/categories_retry.txt).
 
-[Run conditions and changes since `fd308c15`](.x/bench/history/2026_12_12_fixture_compatibility_8a1857c4/README.md)
+[Run conditions and changes since `8a1857c4`](.x/bench/history/2026_12_12_fixture_compatibility_5035c396/README.md)
 · [Remaining failures](agda-oxide/roadmap.md#where-the-standard-library-fixture-stands)
 
 ### Native test coverage
