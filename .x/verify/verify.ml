@@ -627,9 +627,19 @@ let emit_check_rule ~alias ~action sources =
   Printf.printf " (action (chdir %%{workspace_root}\n  %s)))\n" action
 
 let self_rule () =
+  (* Each checker already parallelizes across sources. Run the modes in
+     sequence so that they do not compete for the same domains. *)
+  let checks =
+    [ "reference"; "cached"; "native"; "projection" ]
+    |> List.map (fun mode ->
+           Printf.sprintf
+             "(run %%{exe:../agda-oxcide/bin/agx.exe} check --safe --eval-mode \
+              %s %%{sources})"
+             mode)
+    |> String.concat "\n   "
+  in
   emit_check_rule ~alias:"self"
-    ~action:
-      "(ignore-stdout (run %{exe:../agda-oxcide/bin/agx.exe} check %{sources}))"
+    ~action:("(ignore-stdout (progn\n   " ^ checks ^ "))")
     (List.map (with_extension ".agda") (implementations ()))
 
 (* Upstream Agda accepts each entrypoint of a fixture. *)

@@ -535,6 +535,20 @@ let () =
                     "the authored library dependency crossed the boundary";
                   Sys.remove "lib/dune")
                 [ "test"; "mutate"; "bench"; "exec" ]));
+      it "should self-check safe specifications with every evaluator" (fun () ->
+          with_specifications (fun _ ->
+              Unix.mkdir "lib" 0o700;
+              let rules = (run_with_exit 0 [ "check-rules" ]).stdout in
+              List.iter
+                (fun path -> require (contains rules path) ("missing " ^ path))
+                [ "../.x/x.agda"; "../agda-oxcide/syntax/lex/lex.agda" ];
+              List.iter
+                (fun mode ->
+                  let check =
+                    "check --safe --eval-mode " ^ mode ^ " %{sources}"
+                  in
+                  require (contains rules check) ("missing " ^ check))
+                [ "reference"; "cached"; "native"; "projection" ]));
       it "should ensure that proof discovery includes the processor" (fun () ->
           with_specifications (fun directory ->
               let agda = Filename.concat directory "agda" in
