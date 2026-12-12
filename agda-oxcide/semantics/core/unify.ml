@@ -2504,6 +2504,22 @@ let rec equate_argument st ~(variable_type @ local) level type_ left right =
           (instantiate st codomain fresh)
           (apply st left_value fresh)
           (apply st right_value fresh)
+    | ( VDef (id, [ EApp _; EApp _; EApp family; EApp _ ]),
+        (VRigid _ | VDef _ | VBlocked _ | VLam _),
+        (VRigid _ | VDef _ | VBlocked _ | VLam _) )
+      when id = st.faces.path && st.faces.endpoints.zero >= 0 ->
+        (* Compare checked paths in the family at a fresh interval
+           variable. A path constructor needs its boundary wrapper and
+           cannot be applied like a neutral or a lambda. *)
+        let fresh = VRigid (level, []) in
+        let variable_type variable =
+          if variable = level then
+            (global st st.faces.endpoints.zero).type_value
+          else variable_type variable
+        in
+        equate_argument st ~variable_type (level + 1) (apply st family fresh)
+          (apply st left_value fresh)
+          (apply st right_value fresh)
     | VDef (data, spine), VCon _, (VRigid _ | VDef _ | VBlocked _)
     | VDef (data, spine), (VRigid _ | VDef _ | VBlocked _), VCon _
       when eta_record_type st data spine ->

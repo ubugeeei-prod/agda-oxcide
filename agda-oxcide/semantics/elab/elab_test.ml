@@ -473,6 +473,27 @@ let () =
     \  renaming (primIMin to _∧_; primIMax to _∨_; primINeg to ~_;\n\
     \            itIsOne to 1=1)\n"
   in
+  it "should compare paths at the type of their interior points" (fun () ->
+      let paths fields =
+        interval
+        ^ {|
+open import Agda.Builtin.Unit
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+same : {A : Set} {x : A} → x ≡p x
+same {x = x} i = x
+record R : Set where
+|}
+        ^ fields
+        ^ {|
+test : (x y : R) (p q : x ≡p y) → p ≡p q
+test x y p q = same
+|}
+      in
+      accepts ~options:cubical (paths "  field value : ⊤");
+      rejects ~options:cubical (paths "  field value : ℕ") "!=<";
+      rejects ~options:cubical
+        (paths "  no-eta-equality\n  field value : ⊤")
+        "!=<");
   it "should prune a neutral path but retain a matchable constructor" (fun () ->
       let path =
         interval

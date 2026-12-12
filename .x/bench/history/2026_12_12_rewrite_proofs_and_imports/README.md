@@ -350,3 +350,16 @@ from 178.26 ms with single field inversion to 178.65 ms with the
 local signature continuation, a 0.2% increase. The second executable
 also includes the concurrent Boolean lowering guard.
 [Raw milliseconds](generated_ms.csv)
+
+## Checked path conversion
+
+Ten alternating CLI pairs after two warmups retained all 195
+definitions in Cubical.Foundations.HLevels. Median time changed
+from 229.12 ms at afca7227 to 228.58 ms with typed path comparison.
+[Raw milliseconds](pathunit_ms.csv)
+
+Together with the generated signature change, seven more Cubical
+modules passed, including Unit.Properties and InfNat.Properties.
+The eight-worker run accepted 100 of 1,091 and rejected 991, with
+no incomplete checks, internal errors or regressions. 665 rejections
+reach the square endpoint mismatch in Equiv.Properties.
