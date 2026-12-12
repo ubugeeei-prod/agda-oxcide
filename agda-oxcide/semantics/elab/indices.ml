@@ -175,7 +175,7 @@ let rec unify_indices ~strict e ctx ~flexible equations =
       let reflexive () =
         if (not strict) && Options.without_k e.options then
           blocked
-          @@ Reflexive
+          @@ Needs_generalization
                (Printf.sprintf
                   "cannot eliminate the reflexive equation %s = %s without K"
                   (show e ctx left) (show e ctx right))
@@ -194,15 +194,29 @@ let rec unify_indices ~strict e ctx ~flexible equations =
              && max x y >= flexible ->
           if x > y then solve_field x y field projection right
           else solve_field y x field projection left
-      | VCon (left, left_fields), VCon (right, right_fields) ->
+      | VCon (left, left_fields), VCon (right, right_fields) -> (
           if left <> right then Impossible
+          else if strict || not (Options.without_k e.options) then
+            unify_indices ~strict e ctx ~flexible
+              (List.rev_append (List.combine left_fields right_fields) rest)
           else
             let equations =
-              if Options.without_k e.options then
-                constructor_equations e ctx left left_fields right_fields rest
-              else List.rev_append (List.combine left_fields right_fields) rest
+              constructor_equations e ctx left left_fields right_fields rest
             in
-            unify_indices ~strict e ctx ~flexible equations
+            let info = constructor_of e left in
+            match datatype_of e info.datatype with
+            | Some { indices; _ }
+              when indices > 0 && Array.length info.index_fields = 0 -> (
+                (* Field equations can expose a clash, but success alone
+                   does not justify injectivity at a fixed index. Even a
+                   nullary constructor such as [refl] needs its indices
+                   checked in the dependent equation telescope. *)
+                match unify_indices ~strict e ctx ~flexible equations with
+                | Unified _ ->
+                    Needs_generalization
+                      "cannot apply constructor injectivity without K"
+                | outcome -> outcome)
+            | _ -> unify_indices ~strict e ctx ~flexible equations)
       | VLit left, VLit right -> (
           if
             (* A text literal can be a slice of a longer string, so equal
@@ -287,6 +301,7 @@ let open_constructor e (outer : ctx) constructor parameters =
    solve any metavariables in the declaration being split. *)
 let rec checks_symbolic e (ctx : ctx) value expected =
   match (value, Core.force e.core expected) with
+  | VLit (Nat _), VDef (data, []) -> builtin e "NATURAL" = Some data
   | VRigid (slot, []), expected ->
       Core.convertible e.core ctx.level (slot_type ctx slot) expected
   | VCon (constructor, fields), (VDef (data, spine) as expected) ->
@@ -326,6 +341,9 @@ let rec solve_symbolic e (ctx : ctx) base = function
         else solve_symbolic e (refine e ctx ~flexible:base slot value) base rest
       in
       match (read left, read right) with
+      | VLit (Nat x), VLit (Nat y) when x = y ->
+          (* Natural literals denote closed constructor trees. *)
+          solve_symbolic e ctx base rest
       | VRigid (x, []), VRigid (y, []) when x = y -> None
       | VRigid (x, []), VRigid (y, []) when x >= base && y >= base ->
           if x > y then solve x (VRigid (y, [])) else solve y (VRigid (x, []))
@@ -524,7 +542,7 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                   in
                   let outcome =
                     match outcome with
-                    | Reflexive _ -> (
+                    | Needs_generalization _ -> (
                         match
                           dependent_equations e ctx data parameters equations
                         with
@@ -544,7 +562,8 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                     outcome
                   with
                   | Impossible -> Excluded
-                  | Stuck reason | Reflexive reason -> Undecided reason
+                  | Stuck reason | Needs_generalization reason ->
+                      Undecided reason
                   | Unified ctx ->
                       let value =
                         List.fold_left (Core.apply e.core)

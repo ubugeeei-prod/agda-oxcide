@@ -765,7 +765,7 @@ type unification =
   | Unified of ctx
   | Impossible
   | Stuck of string
-  | Reflexive of string
+  | Needs_generalization of string
 
 let fail e token message =
   let position = Lex.token e.tokens token in

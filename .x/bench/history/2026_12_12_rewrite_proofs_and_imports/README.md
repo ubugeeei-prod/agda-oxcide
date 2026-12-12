@@ -511,3 +511,10 @@ The 2,099-definition control took a median 470.00 ms at 8a1857c4 and
 increase. Concurrent corpus checks and builds contributed substantial
 variation. The new checks also cover declarations that have no uses.
 [Raw milliseconds](annvars_ms.csv)
+
+## Indexed constructor injectivity
+
+The 2,099-definition control took a median 528.08 ms at 7598f71e and
+502.27 ms with symbolic validation of fixed indices. Concurrent builds
+and corpus checks increased variability, so the difference does not
+establish a speedup. [Raw milliseconds](syminj_ms.csv)

@@ -46,6 +46,41 @@ bad : {n : ℕ} (P : diag n ≡ diag n → Set) →
 bad P base refl = base
 |}
         "cannot eliminate the reflexive equation n = n without K");
+  it "should require injectivity evidence even for a nullary constructor"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let loop =
+        {|
+loop : {A : Set} {x : A} (p : _≡_ {A = x ≡ x} refl refl) → p ≡ refl
+loop refl = refl
+|}
+      in
+      rejects ~options loop "cannot apply constructor injectivity without K";
+      accepts ~options:"{-# OPTIONS --safe --with-K #-}\n" loop;
+      accepts ~options
+        {|
+loop : (p : _≡_ {A = zero ≡ zero} refl refl) → p ≡ refl
+loop refl = refl
+|});
+  it "should check the instantiated index before accepting payload injectivity"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let data = "data D (n : ℕ) : ℕ → Set where\n  c : ℕ → D n n\n" in
+      accepts ~options
+        (data
+       ^ {|
+inj : {x y : ℕ} → _≡_ {A = D zero zero} (c x) (c y) → x ≡ y
+inj refl = refl
+|}
+        );
+      rejects ~options
+        (data
+       ^ {|
+inj : {n x y : ℕ} → _≡_ {A = D n n} (c x) (c y) → x ≡ y
+inj refl = refl
+|}
+        )
+        "cannot apply constructor injectivity without K");
   it "should skip the arguments that an inner constructor's indices fix"
     (fun () ->
       (* [n] occurs in [suc n] and as the hidden argument of [_∷_], which
