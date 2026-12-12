@@ -14,6 +14,16 @@ suc-injective refl = refl
 deep : ∀ {m n} → suc (suc m) ≡ suc (suc n) → m ≡ n
 deep refl = refl
 |});
+  it "should permit reflexive index deletion only at a strict split without K"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --two-level --without-K #-}\n" in
+      let family sort =
+        "data Eq (A : Set) (x : A) : A → " ^ sort ^ " where\n"
+        ^ "  r : Eq A x x\nelim : {A : Set} {x : A} → Eq A x x → ℕ\n"
+        ^ "elim r = 0\n"
+      in
+      accepts ~options (family "SSet");
+      rejects ~options (family "Set") "cannot eliminate the reflexive equation");
   it "should use linear indices while preserving the restriction without K"
     (fun () ->
       let options = "{-# OPTIONS --safe --without-K #-}\n" in
@@ -314,16 +324,23 @@ bad () refl
       rejects (nested "ℕ") "not absurd");
   it "should report a resource limit when the next record needs a deeper split"
     (fun () ->
-      let nested depth carrier =
-        let rec box n =
-          if n = 0 then carrier else "Box (" ^ box (n - 1) ^ ")"
-        in
+      let boxes =
         "record End : Set where\nrecord Box (A : Set) : Set where\n"
-        ^ "  field get : A\nelim : " ^ box depth ^ " → ⊥\nelim ()\n"
+        ^ "  field get : A\n"
+      in
+      let rec box n carrier =
+        if n = 0 then carrier else "Box (" ^ box (n - 1) carrier ^ ")"
+      in
+      let nested depth carrier =
+        boxes ^ "elim : " ^ box depth carrier ^ " → ⊥\nelim ()\n"
       in
       accepts (nested 31 "⊥");
       accepts (nested 32 "⊥");
       rejects (nested 32 "End") "not absurd";
+      (* An omitted branch starts the same search on its argument. *)
+      accepts
+        (boxes ^ "data D : Set where\n  ok : D\n  bad : " ^ box 32 "⊥"
+       ^ " → D\nelim : D → ℕ\nelim ok = 0\n");
       List.iter
         (fun depth ->
           match check (nested depth "⊥") with
@@ -331,6 +348,16 @@ bad () refl
               Test.assert_eq ~expected:Check.Resource diagnostic.kind
           | Ok _ -> Test.fail "record emptiness exceeded the depth budget")
         [ 33; 34 ]);
+  it "should keep a record field with a stuck equation potentially inhabited"
+    (fun () ->
+      rejects
+        {|
+record Box (A : Set) : Set where
+  field get : A
+bad : (f : ℕ → ℕ) (n m : ℕ) → Box (f n ≡ f m) → ℕ
+bad f n m ()
+|}
+        "not absurd");
   it "should allow an absurd IsOne pattern only on the empty face" (fun () ->
       let options = "{-# OPTIONS --cubical #-}\n" in
       let interval = "open import Agda.Primitive.Cubical\n" in
@@ -569,6 +596,28 @@ module _ {p@(x , u) q@(y , v) : Σ ℕ (λ _ → ℕ)} where
   not-enough refl = refl
 |}
         )
+        "!=<");
+  it "should preserve the first refinement when solving fields in reverse order"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      let triple =
+        {|
+record Triple : Set where
+  constructor triple
+  field left middle right : ℕ
+open Triple
+|}
+      in
+      accepts ~options
+        (triple
+       ^ {|
+same : {p q : Triple} → right p ≡ right q → middle p ≡ middle q → left p ≡ left q → p ≡ q
+same refl refl refl = refl
+|}
+        );
+      rejects ~options
+        (triple
+       ^ "bad : {p q : Triple} → right p ≡ right q → p ≡ q\nbad refl = refl\n")
         "!=<");
   it "should define a record slot that one field equation determines" (fun () ->
       (* Matching makes [Y] the value [lift (lower X)], which mentions no
