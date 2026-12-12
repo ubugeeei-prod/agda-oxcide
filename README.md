@@ -52,10 +52,9 @@ There are 89 unsupported cases, 0 exhausted, 2 other mismatches,
 
 ### Pinned package coverage
 
-The [agda2hs rerun at `d2439b88`](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md#agda2hs)
-accepted **20 / 103** modules, up from 17. All 81 checks that previously
-stopped at the literal limit completed. The table keeps the last run of
-all five packages together.
+The [agda2hs rerun at `f584101b`](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md#agda2hs)
+accepted **46 / 103** modules, up from 20 at `d2439b88`. All 103 checks
+finished. The table keeps the last run of all five packages together.
 
 | Compatibility corpus | Modules accepted | Incomplete | Measured revision |
 | --- | ---: | ---: | --- |
@@ -75,22 +74,23 @@ Both previously accepted modules that timed out passed a
 
 ### Native test coverage
 
-The [instrumented test run at `d2439b88`](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md)
+The [instrumented test run at `f584101b`](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md)
 covered 114 implementations with zero skipped instrumentation points.
 
 | Metric | Reached | Coverage |
 | --- | ---: | ---: |
-| Lines | 35,181 / 36,464 | 96.48% |
-| Branch outcomes | 17,584 / 19,315 | 91.04% |
+| Lines | 35,510 / 36,811 | 96.47% |
+| Branch outcomes | 17,829 / 19,588 | 91.02% |
 
-[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48965734380)
-ran 4,173 named tests. All 138 audited modules have tests and safe Agda
+[CI at the same revision](https://github.com/ubugeeei-prod/agda-oxide/actions/runs/48968756014)
+ran 4,296 named tests. All 138 audited modules have tests and safe Agda
 specifications. Refinement of the native implementation remains open.
 
-The [mutation tests](.x/bench/history/2026_12_12_branch_coverage_d2439b88/README.md#mutation-testing)
+The [mutation tests](.x/bench/history/2026_12_12_branch_coverage_f584101b/README.md#mutation-testing)
 detected **161 / 166 (96.99%)** changes to bounded natural arithmetic and
-**169 / 248 (68.15%)** changes to index splitting. Neither run excluded
-any mutations or timed out.
+**177 / 261 (67.82%)** changes to index splitting. Neither run excluded
+any mutations or timed out. The [size-change tests](.x/decisions/0774_size_change_boundaries.md)
+detected **310 / 334** changes, with 19 survivors and 5 timeouts.
 
 ### Performance
 
