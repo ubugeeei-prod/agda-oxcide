@@ -39,7 +39,7 @@ reads or writes shared mutable state cannot satisfy.
 | `copatterns` | Definitions by the fields of a record result |
 | `positivity` | Strict positivity of datatypes and records |
 | `termination` | Call matrices from case trees for `lib/size_change` |
-| `generalization` | Generalizable variables as metavariables, hidden arguments |
+| `generalization` | Generalizable variables as metavariables, hidden and instance arguments |
 | `telescopes` | Parameters of modules, datatypes, and records: generalized variables, patterns, openings |
 | `definitions` | Signatures, function definitions, postulates |
 | `datatypes` | Datatype headers, parameters, constructors, universe fit |
@@ -60,6 +60,12 @@ the type its position requires; once solved, the type of the solution must
 agree, which is what determines universe levels. Constructors take their
 parameters from the expected datatype, so overloaded constructor names resolve
 by type.
+
+[Generalizable variables](../../../.x/decisions/0736_variable_modalities.md)
+are checked in the preceding scope even if no signature uses them. At
+each use, dependencies are fresh. An ordinary variable becomes a hidden
+argument and an instance stays an instance. Both preserve erasure and
+relevance.
 
 [Instance search](../../../.x/decisions/0483_instance_search.md) follows
 Agda's: the candidates of the goal's class are the context's instance
@@ -91,10 +97,12 @@ A binder written with a dot, `.(x : A)` or `.A → B`, and a record field
 declared `.f : A`, are irrelevant. An irrelevant argument is checked like any
 other and then replaced by one canonical value, so all irrelevant arguments are
 convertible. An irrelevant variable can only be used inside another irrelevant
-argument. The projection of an irrelevant field cannot be used at all, as
-upstream gives it only with an unsafe option; the field is reached by matching
-on the record's constructor, and the kernel holds the canonical value in it,
-so eta-equality does not compare it. Clauses cannot match on an irrelevant
+argument. Projecting an irrelevant field requires the unsafe
+[`--irrelevant-projections` option](../../../.x/decisions/0734_irrelevant_projections_and_with.md)
+at the use site, including for an imported field. The projection is allowed
+inside an irrelevant definition or argument. The kernel stores the
+canonical value in the field, so eta-equality does not compare it.
+Clauses cannot match on an irrelevant
 argument, except in the clauses that define an irrelevant field of the result.
 
 ## Clauses
@@ -264,8 +272,7 @@ feature whose syntax is already accepted.
   reaches an unsupported path constructor.
 
 Other unsupported cases include floating-point literals, `INLINE` on a
-coinductive constructor, nested mixed projection clauses, and irrelevant
-generalizable variables.
+coinductive constructor, and nested mixed projection clauses.
 
 The [without-K cases](../../../.x/fixtures/owned/features/ch32_without_k/README.md)
 exercise reflexive equations and ordinary constructor injectivity.
