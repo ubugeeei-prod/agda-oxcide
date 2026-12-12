@@ -861,3 +861,14 @@ the control. After two warmup pairs, ten alternating fresh-process
 `agx check` pairs on Darwin arm64 took a median 17.615 ms at `e25c8958`
 and 17.635 ms with instance binders (+0.11%).
 [Raw times in milliseconds](history/2026_12_12_record_instances/samples.csv).
+
+## Partial constructor indices
+
+[Decision 0790](../decisions/0790_partial_constructor_indices.md) checks
+constructor saturation. Ten alternating fresh-process pairs after two
+warmups on Darwin arm64 with the pinned OxCaml dev build took median
+wall times of 404.225 ms at `dd052f76` and 396.195 ms with the check.
+Both binaries printed identical output for the 2,099 definitions of
+Data.Nat.Properties. Other builds were active during the
+[samples](history/2026_12_12_partial_indices/samples.csv), so the
+difference does not establish a speedup.

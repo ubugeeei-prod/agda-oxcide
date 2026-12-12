@@ -5,6 +5,7 @@
 # Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
+PartiallyAppliedConstructorInIndex.agda	SplitError.UnificationStuck	@19:3: typing: cannot decide whether the constructor d applies: suc ≟ plus x
 Issue292.agda	UnsolvedConstraints	@36:19: typing: cannot decide whether the constructor refl applies: Bool ≟ Bool2
 Issue292c.agda	UnsolvedConstraints	@41:19: typing: cannot decide whether the constructor refl applies: Unit1 ≟ Unit2
 Issue292e.agda	UnsolvedConstraints	@38:16: typing: cannot decide whether the constructor refl applies: D true ≟ D false

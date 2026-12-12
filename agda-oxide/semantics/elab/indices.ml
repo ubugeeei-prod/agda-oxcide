@@ -246,7 +246,11 @@ let rec unify_indices ~strict e ctx ~flexible equations =
             solve_field x y field projection other_field other_projection right
           else
             solve_field y x other_field other_projection field projection left
-      | VCon (left, left_fields), VCon (right, right_fields) -> (
+      (* A partial constructor is a function. Only use disjointness and
+         injectivity after both constructors have received all fields. *)
+      | VCon (left, left_fields), VCon (right, right_fields)
+        when List.length left_fields = (constructor_of e left).fields
+             && List.length right_fields = (constructor_of e right).fields -> (
           if left <> right then Impossible
           else if strict || not (Options.without_k e.options) then
             unify_indices ~strict e ctx ~flexible

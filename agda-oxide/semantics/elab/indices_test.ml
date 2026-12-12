@@ -4,6 +4,26 @@ open Source_cases
 
 let () =
   describe "indices" @@ fun it ->
+  it "should compare partial constructor indices as functions" (fun () ->
+      let family =
+        {|
+data N : Set where
+  z : N
+  s : N → N
+  plus : N → N → N
+data D : (N → N) → Set where
+  c : D s
+  d : (x : N) → D (plus x)
+  e : D (λ x → s x)
+|}
+      in
+      rejects
+        (family ^ "f : D s → N\nf c = z\nf e = s z\n")
+        "cannot decide whether the constructor d applies";
+      accepts (family ^ "p : s ≡ (λ x → s x)\np = refl\n");
+      rejects
+        (family ^ "no : plus z ≡ plus (s z) → ⊥\nno ()\n")
+        "cannot decide whether the constructor refl applies");
   it "should ensure that injectivity peels equal constructors" (fun () ->
       accepts
         {|
