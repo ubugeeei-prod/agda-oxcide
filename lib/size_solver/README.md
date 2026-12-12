@@ -17,6 +17,8 @@ become unsolvable only once others are solved (Agda issue 2096).
 The graph work is bounded. Reaching the bound raises `Resource_exhausted`,
 distinct from an unsolvable problem.
 
-The safe model proves the algebra of the comparisons on edges and the
-equivalence of a strict and a non-strict edge whose offsets differ by one.
-It does not prove the solver correct.
+The safe model proves the algebra of edge comparisons, the equality of
+normalized weights for two forms of a finite bound, and agreement between
+forward and reversed collection of simplified comparisons. The collection
+proof covers both output order and rejection. The graph and the solver's
+solution strategy remain outside the model.

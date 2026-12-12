@@ -4,6 +4,8 @@ module size_solver where
 
 open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Maybe using (Maybe; nothing; just)
 
 ------------------------------------------------------------------------
 -- Comparisons on edges
@@ -47,3 +49,58 @@ weight le n = n
 
 strict-is-predecessor : ∀ n → weight lt (suc n) ≡ weight le n
 strict-is-predecessor n = refl
+
+------------------------------------------------------------------------
+-- Collecting simplified constraints
+
+infixr 5 _++_
+
+_++_ : {A : Set} → List A → List A → List A
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+rev-append : {A : Set} → List A → List A → List A
+rev-append [] ys = ys
+rev-append (x ∷ xs) ys = rev-append xs (x ∷ ys)
+
+rev-append-suffix : {A : Set} (xs ys zs : List A) →
+  rev-append xs (ys ++ zs) ≡ rev-append xs ys ++ zs
+rev-append-suffix [] ys zs = refl
+rev-append-suffix (x ∷ xs) ys zs = rev-append-suffix xs (x ∷ ys) zs
+
+undo-rev-append : {A : Set} (xs ys : List A) →
+  rev-append (rev-append xs ys) [] ≡ rev-append ys xs
+undo-rev-append [] ys = refl
+undo-rev-append (x ∷ xs) ys = undo-rev-append xs (x ∷ ys)
+
+-- A batch is one comparison's simplification result. `nothing` means
+-- an inconsistency, and `just []` means the comparison was trivial.
+collect-forward : {A : Set} → List (Maybe (List A)) → List A → Maybe (List A)
+collect-forward [] acc = just acc
+collect-forward (nothing ∷ _) acc = nothing
+collect-forward (just batch ∷ rest) acc = collect-forward rest (acc ++ batch)
+
+collect-reversed : {A : Set} → List (Maybe (List A)) → List A → Maybe (List A)
+collect-reversed [] acc = just (rev-append acc [])
+collect-reversed (nothing ∷ _) acc = nothing
+collect-reversed (just batch ∷ rest) acc =
+  collect-reversed rest (rev-append batch acc)
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+collect-invariant : {A : Set} (batches : List (Maybe (List A))) (acc : List A) →
+  collect-reversed batches acc ≡ collect-forward batches (rev-append acc [])
+collect-invariant [] acc = refl
+collect-invariant (nothing ∷ rest) acc = refl
+collect-invariant (just batch ∷ rest) acc =
+  trans (collect-invariant rest (rev-append batch acc))
+    (cong (collect-forward rest)
+      (trans (undo-rev-append batch acc) (rev-append-suffix acc [] batch)))
+
+collect-equivalent : {A : Set} (batches : List (Maybe (List A))) →
+  collect-reversed batches [] ≡ collect-forward batches []
+collect-equivalent batches = collect-invariant batches []

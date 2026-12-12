@@ -13,3 +13,9 @@ The [solver comparison](../bench/history/2026_12_12_linear_size_constraints/READ
 records CPU time and heap allocation at four input sizes. The colocated test
 covers a list that mixes surviving and trivial comparisons, with and without
 a trailing inconsistency.
+
+The safe specification proves `collect-equivalent` for any sequence of
+simplification results. Its invariant relates a forward prefix to the
+reverse accumulator after each batch. The theorem establishes agreement of
+the two collection models, including rejection, without assuming anything
+about the size comparisons themselves.
