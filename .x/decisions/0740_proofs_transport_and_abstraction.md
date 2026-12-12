@@ -1,4 +1,4 @@
-# Prove rules for transport, abstraction, generalization and record eta
+# Prove rules for function transport and elaboration
 
 ## Function transport
 
@@ -71,3 +71,19 @@ Agda 2.8.0 and agx check the result using the existing six occurrence
 labels and their semiring operations. Proving that graph closure computes
 the sum of all relevant walks is separate work. Explicit directives and
 coinductive records use separate rules.
+
+## Applying explicit arguments
+
+The existing telescope model in `elab/expression.agda` counts explicit
+and hidden binders in a consumed prefix. The empty telescope alone does
+not settle what happens when hidden binders follow the last argument.
+Use the total number of explicit binders as the arity.
+
+Agda 2.8.0 and agx check three laws. `consume-size` accounts for each
+consumed binder by a written argument or an inserted metavariable.
+`Application.overflow` proves failure exactly when the arity is exceeded.
+`Application.in-stages` proves that after a successful first application,
+applying another group to the remaining telescope gives the same total
+consumption or failure as applying both groups together. These statements
+cover visibility and counts only. They leave named arguments, instance
+search and expected-type constraints to the executable checks.
