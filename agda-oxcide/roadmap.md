@@ -52,16 +52,15 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-The 2026-12-12 run at `fd308c15` checked 1,074 of the 1,187 modules under
-`src` of the pinned standard library. The remaining 113 checks returned
+The 2026-12-12 rerun through `8a14ffff` checked 1,079 of the 1,187 modules under
+`src` of the pinned standard library. The remaining 108 checks returned
 ordinary diagnostics. The table groups roots by their first diagnostic,
 including diagnostics from imports.
-[Raw outcomes](../.x/bench/history/2026_12_12_size_context_defaults/standard_library.json)
+[Raw outcomes](../.x/bench/history/2026_12_12_rewrite_proofs_and_imports/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 21 | unsupported `NON_TERMINATING` pragma | `IO.Base:87` |
-| 5 | qualified module is out of scope | `Codata.Musical.Colist:58` |
 | 5 | conversion fails at a hidden function argument | `Data.List.Relation.Binary.Subset.Setoid.Properties:83` |
 | 5 | a reflexive index equation cannot be eliminated without K | `Data.Rational.Properties:93` |
 | 5 | an index equation blocks the `refl` constructor | `Data.Vec.Relation.Unary.AllPairs.Properties:88` |
@@ -69,6 +68,13 @@ including diagnostics from imports.
 | 5 | a pattern scrutinee's datatype is unresolved | `Text.Regex.Properties:69` |
 
 Each root can expose further diagnostics after its first failure is fixed.
+
+The [Cubical rerun](../.x/bench/history/2026_12_12_rewrite_proofs_and_imports/cubical.json)
+accepted 80 of 1,091 modules. Of the 1,011 rejections, 541 stopped in
+`Equiv.Properties` at a [disagreement between Agda's ordinary and internal
+checks](../.x/decisions/0705_square_endpoint_oracle.md), 94 in
+`Unit.Properties` at a generated clause and 83 in `Category.Base` at
+termination checking. Neither library had incomplete checks.
 
 - [x] Operator sections, notations from `syntax` declarations, instance
   arguments that are passed explicitly, `rewrite` followed by `with`, the
