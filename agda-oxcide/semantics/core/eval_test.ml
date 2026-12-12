@@ -123,6 +123,130 @@ let () =
     (bool, true_, false_)
   in
 
+  it "should return call arguments and constructor fields through slot aliases"
+    (fun () ->
+      let trial mode =
+        let st = create ~eval_mode:mode () in
+        let nat, zero, suc, _ = naturals st in
+        bind_naturals st ~zero ~suc;
+        let fn = add st "select" set (function_ ()) in
+        (* Split on an alias of the first argument. Bind the last argument
+         only after the split. The successor field precedes the old slots. *)
+        let split yes =
+          Bind
+            (Bound
+               ( Var 0,
+                 Bind
+                   (Split
+                      {
+                        slot = 1;
+                        data = nat;
+                        index_refinements = None;
+                        branches =
+                          [:
+                            Some (0, Bind (Body (Var 0)));
+                            Some (1, Bind (Bound (Var 1, Body (Var yes))));
+                          :];
+                      }) ))
+        in
+        install st fn (split 0);
+        let num n = VLit (Nat n) in
+        let apply s x = Eval.apply_global s fn [ x; num 8; num 42 ] in
+        let before = remaining_steps st in
+        let values =
+          List.map (apply st)
+            [ num 0; num 18; VCon (suc, [ num 9 ]); VCon (zero, []) ]
+        in
+        assert_eq ~expected:(List.map num [ 42; 17; 9; 42 ]) values;
+        equal_int ~expected:4 (before - remaining_steps st);
+        let hits_before = projection_hits st in
+        let original = fork st ~fuel:8 in
+        equal_int ~expected:0 (projection_hits original);
+        install st fn (split 1);
+        assert_eq ~expected:(num 42) (apply st (num 18));
+        assert_eq ~expected:(num 17) (apply original (num 18));
+        let neutral = VRigid (0, []) in
+        let misses = [ Eval.apply_global st fn [ num 0 ]; apply st neutral ] in
+        equal_int ~expected:(if mode = Projection then 4 else 0) hits_before;
+        equal_int
+          ~expected:(if mode = Projection then 5 else 0)
+          (projection_hits st);
+        st.fuel <- 0;
+        raises ~expected:"body step"
+          ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+          (fun () -> ignore (apply st (num 0)));
+        st.depth <- st.max_depth;
+        raises ~expected:"call depth"
+          ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+          (fun () -> ignore (apply st (num 18)));
+        misses
+      in
+      assert_eq ~expected:(trial Reference) (trial Projection));
+  it
+    "should defer extra arguments, unsolved metas and computed aliases to the \
+     evaluator" (fun () ->
+      let trial mode =
+        let st = create ~eval_mode:mode () in
+        let nat, zero, suc, _ = naturals st in
+        bind_naturals st ~zero ~suc;
+        let fn = add st "pick" set (function_ ()) in
+        let g = add st "other" set (function_ ()) in
+        install st g (Body (Lit (Nat 19)));
+        install st fn
+          (Bind
+             (Split
+                {
+                  slot = 0;
+                  data = nat;
+                  index_refinements = None;
+                  branches =
+                    [:
+                      Some (0, Bind (Body (Var 0)));
+                      Some (1, Bound (Def g, Body (Var 0)));
+                    :];
+                }));
+        let num n = VLit (Nat n) in
+        let call args = Eval.apply_global st fn args in
+        let identity = Eval.eval st [] (Lam (explicit "x", Var 0)) in
+        assert_eq ~expected:(num 9) (call [ num 0; identity; num 9 ]);
+        let fuel = remaining_steps st in
+        assert_eq ~expected:(num 19) (call [ num 2 ]);
+        equal_int ~expected:2 (fuel - remaining_steps st);
+        let meta = fresh_meta st in
+        let blocked = call [ VFlex (meta, []); num 42 ] in
+        (match blocked with
+        | VBlocked (_, _, m) when m = meta -> ()
+        | _ -> fail "expected blocked split");
+        st.metas.(meta).solution <- Some (num 0);
+        assert_eq ~expected:(num 42) (Eval.force st blocked);
+        equal_int ~expected:0 (projection_hits st);
+        remaining_steps st
+      in
+      equal_int ~expected:(trial Reference) (trial Projection));
+  it "should fall back beyond the projection plan slot bound" (fun () ->
+      let st = create ~eval_mode:Projection () in
+      let bool, yes, _ = booleans st in
+      let fn = add st "last" set (function_ ()) in
+      let call n =
+        let leaf = Some (0, Body (Var 0)) in
+        let split =
+          Split
+            {
+              slot = 0;
+              data = bool;
+              index_refinements = None;
+              branches = [: leaf; leaf :];
+            }
+        in
+        let args =
+          List.init n (function 0 -> VCon (yes, []) | i -> VLit (Nat i))
+        in
+        install st fn (List.fold_left (fun tree _ -> Bind tree) split args);
+        assert_eq ~expected:(VLit (Nat (n - 1))) (Eval.apply_global st fn args)
+      in
+      call 32;
+      call 33;
+      equal_int ~expected:1 (projection_hits st));
   let text_primitive st name operation =
     Def (add st name set (Primitive (Text_operation operation)))
   in

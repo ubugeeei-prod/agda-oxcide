@@ -48,14 +48,22 @@ eviction and source edits. The native mapping contains only immediate data
 and becomes executable after encoding finishes. If mappings are unavailable,
 the same handle interprets the residual. [API](jit.mli) · [Word selection](../../lib/word_select/word_select.mli)
 
-`agx check --eval-mode reference|cached|native FILE` selects an independent
-experiment inside type checking. The default is `reference`. The other modes
+`agx check --eval-mode reference|cached|native|projection FILE` selects an independent
+experiment inside type checking. The default is `reference`. The cached and native modes
 recognize Boolean case trees returning a global type. After eight concrete
 calls a native plan can propose the target id. The evaluator verifies the
 proposal against the selected leaf and then evaluates the target in its
 current environment. Open, blocked, opaque and rewrite-sensitive applications
 follow the ordinary evaluator. Every accepted shortcut charges the reference
 body step. [Core evaluation](../semantics/core/eval.ml)
+
+Projection mode specializes an applied case tree that splits on a concrete
+constructor and returns a local variable. It resolves variable aliases when
+preparing the plan, then reads the selected value directly from the current
+arguments or constructor fields. Builtin Nat literals can supply the predecessor.
+Partial and extra applications, blocked heads, active constructor rewrites, and
+computed aliases use the reference evaluator. The same body step and depth
+check apply. This mode interprets the plan inside the kernel.
 
 The AOT comparison still covers 10,080 closed Nat and 3,250 closed Bool
 entries. Native and interpreted residuals also have independent conformance

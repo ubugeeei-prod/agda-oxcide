@@ -169,3 +169,6 @@ val resource_diagnostic : string -> diagnostic
 val eval_hits : t -> int * int
 (** Cached family reductions and the subset whose native candidate was
     confirmed. *)
+
+val projection_hits : t -> int
+(** Completed constructor splits returning a local value in projection mode. *)

@@ -469,9 +469,8 @@ let no_faces =
     endpoints = { zero = -1; one = -1; min = -1; max = -1 };
   }
 
-(* An optional acceleration of a single checked shape of case-tree reduction.
-   Cache entries are private to a checking state and are discarded on a fork. *)
-type eval_mode = Reference | Cached | Native
+(* Acceleration state belongs to one evaluator and starts empty on a fork. *)
+type eval_mode = Reference | Cached | Native | Projection
 
 type family_plan = {
   tree : tree;
@@ -489,17 +488,45 @@ type family_cache = {
   mutable native_hits : int;
 }
 
-let family_cache = function
-  | Reference -> None
-  | (Native | Cached) as mode ->
-      Some { mode; slots = Array.make 16 None; hits = 0; native_hits = 0 }
+type projection_source = Argument of int | Constructor_field of int
+type projection_arm = { arity : int; fields : int; result : projection_source }
 
-let fresh_families = function
-  | None -> None
-  | Some cache -> family_cache cache.mode
+type projection_plan = {
+  argument : int;
+  datatype : int;
+  arms : projection_arm option iarray;
+}
+
+type projection_cache = {
+  trees : tree array;
+  plans : projection_plan option array;
+  mutable reductions : int;
+}
+
+type evaluation_cache =
+  | Uncached
+  | Families of family_cache
+  | Projections of projection_cache
+
+let evaluation_cache = function
+  | Reference -> Uncached
+  | Projection ->
+      Projections
+        {
+          trees = Array.make 256 Unreachable;
+          plans = Array.make 256 None;
+          reductions = 0;
+        }
+  | (Native | Cached) as mode ->
+      Families { mode; slots = Array.make 16 None; hits = 0; native_hits = 0 }
+
+let fresh_evaluation_cache = function
+  | Uncached -> Uncached
+  | Families cache -> evaluation_cache cache.mode
+  | Projections _ -> evaluation_cache Projection
 
 type t = {
-  families : family_cache option;
+  evaluation : evaluation_cache;
   mutable globals : global array;
   mutable global_count : int;
   max_globals : int;
@@ -618,7 +645,7 @@ let create ?(eval_mode = Reference) ?(max_steps = 100_000_000)
     invalid_arg "Core.create: invalid resource limit";
   let st =
     {
-      families = family_cache eval_mode;
+      evaluation = evaluation_cache eval_mode;
       globals = [||];
       global_count = 0;
       max_globals;
@@ -721,7 +748,7 @@ let fork st ~fuel =
     metas.(id) <- { solution; origin; birth; frozen; kept; irrelevant_goal }
   done;
   {
-    families = fresh_families st.families;
+    evaluation = fresh_evaluation_cache st.evaluation;
     globals;
     global_count = st.global_count;
     max_globals = st.max_globals;
@@ -849,6 +876,12 @@ let global st id =
 
 let global_count st = st.global_count
 let remaining_steps st = st.fuel
+
+let projection_hits st =
+  match st.evaluation with
+  | Projections cache -> cache.reductions
+  | Uncached | Families _ -> 0
+
 let depth st = st.depth
 let restore_depth st depth = st.depth <- depth
 

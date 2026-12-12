@@ -5,6 +5,39 @@ let () =
   describe "check" @@ fun it ->
   let check text = Check.run (Source.of_string text) in
 
+  it "should project the right constructor field at the reference checking cost"
+    (fun () ->
+      let header =
+        {|open import Agda.Builtin.Nat
+open import Agda.Builtin.Equality
+data Choice : Set where
+  left right : Nat → Nat → Choice
+pick : Choice → Nat
+pick (left x _) = x
+pick (right _ y) = y
+a : pick (left 17 42) ≡ 17
+a = refl
+b : pick (right 17 42) ≡ 42
+b = refl
+|}
+      in
+      let check mode ?max_steps extra =
+        Check.run ~eval_mode:mode ?max_steps (Source.of_string (header ^ extra))
+      in
+      let reference = Result.get_ok (check Core.Reference "") in
+      let projected = Result.get_ok (check Core.Projection "") in
+      require (Check.projection_hits projected >= 2) "missing projected fields";
+      let left = Check.remaining_steps reference in
+      equal_int ~expected:left (Check.remaining_steps projected);
+      let used = 100_000_000 - left in
+      Test.assert_eq
+        ~expected:
+          (Result.get_error (check Core.Reference ~max_steps:(used - 1) ""))
+        (Result.get_error (check Core.Projection ~max_steps:(used - 1) ""));
+      let bad = "bad : pick (right 17 42) ≡ 17\nbad = refl\n" in
+      Test.assert_eq
+        ~expected:(Result.get_error (check Core.Reference bad))
+        (Result.get_error (check Core.Projection bad)));
   it
     "should confirm native type-family reductions with reference fuel and \
      diagnostics" (fun () ->

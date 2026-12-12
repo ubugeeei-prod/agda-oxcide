@@ -270,15 +270,15 @@ end = struct
 
   let encode (state : session) limit finish =
     let state =
-      match state.core.families with
-      | None -> state
-      | Some _ ->
+      match state.core.evaluation with
+      | Core.Uncached -> state
+      | Families _ | Projections _ ->
           {
             state with
             core =
               {
                 state.core with
-                families = Core.fresh_families state.core.families;
+                evaluation = Core.fresh_evaluation_cache state.core.evaluation;
               };
           }
     in

@@ -347,6 +347,123 @@ let family_target st cache id tree = function
       | None -> -1)
   | _ -> -1
 
+(* Resolve de Bruijn variables to positions in the original argument list or
+   the constructor's stored fields. Only Bind and variable aliases are free
+   steps of [run]. Each projected arm ends at exactly one Body. *)
+module Case_projection = struct
+  let limit = 32
+
+  (* Most evaluated definitions have no such leaf. Classify them without
+     allocating a symbolic environment on cache collisions. *)
+  let rec terminal budget = function
+    | (Bind next | Bound (Var _, next)) when budget > 0 ->
+        terminal (budget - 1) next
+    | tree -> tree
+
+  let returns_variable = function
+    | Some (fields, branch) when fields >= 0 && fields <= limit -> (
+        match terminal limit branch with Body (Var _) -> true | _ -> false)
+    | _ -> false
+
+  let compile tree =
+    let rec bindings env size arity tree finish =
+      match tree with
+      | Bind next when size < limit ->
+          bindings (Argument arity :: env) (size + 1) (arity + 1) next finish
+      | Bound (Var i, next) when size < limit && i >= 0 && i < size ->
+          bindings (List.nth env i :: env) (size + 1) arity next finish
+      | _ -> finish env size arity tree
+    in
+    bindings [] 0 0 tree (fun env size arity -> function
+      | Split { slot; data; branches; _ }
+        when slot >= 0 && slot < size && Iarray.length branches <= limit -> (
+          let arm = function
+            | Some (fields, branch) when fields >= 0 && fields <= limit - size
+              ->
+                let env =
+                  List.init fields (fun i -> Constructor_field i) @ env
+                in
+                bindings env (size + fields) arity branch (fun env size arity ->
+                  function
+                  | Body (Var i) when i >= 0 && i < size ->
+                      Some { arity; fields; result = List.nth env i }
+                  | _ -> None)
+            | _ -> None
+          in
+          match List.nth env (size - 1 - slot) with
+          | Argument argument ->
+              let arms = Iarray.map arm branches in
+              if Iarray.exists Option.is_some arms then
+                Some { argument; datatype = data; arms }
+              else None
+          | Constructor_field _ -> None)
+      | _ -> None)
+
+  let plan cache id tree =
+    let slot = id land (Array.length cache.trees - 1) in
+    if cache.trees.(slot) == tree then cache.plans.(slot)
+    else
+      let plan =
+        match terminal limit tree with
+        | Split { branches; _ }
+          when Iarray.length branches <= limit
+               && Iarray.exists returns_variable branches ->
+            compile tree
+        | _ -> None
+      in
+      cache.trees.(slot) <- tree;
+      cache.plans.(slot) <- plan;
+      plan
+
+  let rec get xs i =
+    match xs with
+    | [] -> Null
+    | x :: rest -> if i = 0 then This x else get rest (i - 1)
+
+  let arm st plan arguments constructor =
+    let info = constructor_info st constructor in
+    if
+      info.datatype <> plan.datatype
+      || info.ordinal < 0
+      || info.ordinal >= Iarray.length plan.arms
+    then Null
+    else
+      match Iarray.get plan.arms info.ordinal with
+      | Some arm
+        when arm.fields = info.fields
+             && List.compare_length_with arguments arm.arity = 0 ->
+          This arm
+      | _ -> Null
+
+  let reduce st cache id tree arguments =
+    if st.rewriting.constructor_heads || List.is_empty arguments then Null
+    else
+      match plan cache id tree with
+      | None -> Null
+      | Some plan -> (
+          match get arguments plan.argument with
+          | This (VCon (constructor, fields)) -> (
+              match arm st plan arguments constructor with
+              | This arm when List.compare_length_with fields arm.fields = 0
+                -> (
+                  match arm.result with
+                  | Argument i -> This (List.nth arguments i)
+                  | Constructor_field i -> This (List.nth fields i))
+              | _ -> Null)
+          | This (VLit (Nat n))
+            when n >= 0 && st.nat_zero >= 0 && st.nat_suc >= 0 -> (
+              let zero = n = 0 in
+              match
+                arm st plan arguments (if zero then st.nat_zero else st.nat_suc)
+              with
+              | This arm when arm.fields = if zero then 0 else 1 -> (
+                  match arm.result with
+                  | Argument i -> This (List.nth arguments i)
+                  | Constructor_field _ -> This (VLit (Nat (n - 1))))
+              | _ -> Null)
+          | _ -> Null)
+end
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -447,9 +564,16 @@ and apply_definition st id definition arguments =
           | Null ->
               enter st;
               let value =
-                match st.families with
-                | None -> run st id tree [] 0 arguments arguments
-                | Some cache ->
+                match st.evaluation with
+                | Uncached -> run st id tree [] 0 arguments arguments
+                | Projections cache -> (
+                    match Case_projection.reduce st cache id tree arguments with
+                    | Null -> run st id tree [] 0 arguments arguments
+                    | This value ->
+                        tick st;
+                        cache.reductions <- cache.reductions + 1;
+                        value)
+                | Families cache ->
                     let target = family_target st cache id tree arguments in
                     if target < 0 then run st id tree [] 0 arguments arguments
                     else (

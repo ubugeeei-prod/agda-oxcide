@@ -57,7 +57,9 @@ returns status 0. Use `agx run --arg false FILE` or `--arg true` to specialize a
 
 `agx check --eval-mode cached FILE` enables the Boolean type-family cache.
 The `native` mode also compiles hot selections and confirms the selected type
-in the evaluator. The default is `reference`.
+in the evaluator. Use `--eval-mode projection` to specialize constructor splits
+whose selected arm returns a function argument or constructor field. The
+default is `reference`.
 
 `agx build object FILE` writes the verified host object for the same entry
 to standard output. The object exports `agx_entry`, a zero-argument function

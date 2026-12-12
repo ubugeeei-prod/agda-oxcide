@@ -2677,3 +2677,34 @@ module ConstructorReadback where
   cycle rules zero constructor-id self rewrite self = refl
   cycle rules (suc remaining) constructor-id self rewrite self =
     cycle rules remaining constructor-id self
+
+-- Specializing a constructor split to a local result. A symbolic environment
+-- keeps the origins of its slots. Reading an origin gives the same value as
+-- first materializing the whole environment and reading the corresponding slot.
+module CaseProjection {V Origin : Set} (read : Origin → V) where
+  open import Agda.Builtin.List using (List; []; _∷_)
+
+  data Slot {A : Set} : List A → Set where
+    here : ∀ {x xs} → Slot (x ∷ xs)
+    there : ∀ {x xs} → Slot xs → Slot (x ∷ xs)
+
+  get : ∀ {A xs} → Slot {A} xs → A
+  get (here {x}) = x
+  get (there i) = get i
+
+  materialize : List Origin → List V
+  materialize [] = []
+  materialize (x ∷ xs) = read x ∷ materialize xs
+
+  slot : ∀ {xs} → Slot xs → Slot (materialize xs)
+  slot here = here
+  slot (there i) = there (slot i)
+
+  projection : ∀ {xs} (i : Slot xs) → get (slot i) ≡ read (get i)
+  projection here = refl
+  projection (there i) = projection i
+
+  -- A Bound (Var i) introduces another reference to the very same origin.
+  alias : ∀ {xs} (i : Slot xs) → get (here {x = read (get i)} {materialize xs}) ≡ get (slot i)
+  alias here = refl
+  alias (there i) = alias i

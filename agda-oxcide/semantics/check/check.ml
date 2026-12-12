@@ -597,6 +597,8 @@ let run ?eval_mode ?library ?max_bytes ?max_steps ?solve ?path ?load source =
         (from_syntax ?eval_mode ?library ?max_steps ?solve ?path ?load))
 
 let eval_hits checked =
-  match checked.session.core.families with
-  | None -> (0, 0)
-  | Some cache -> (cache.hits, cache.native_hits)
+  match checked.session.core.evaluation with
+  | Core.Families cache -> (cache.hits, cache.native_hits)
+  | Uncached | Projections _ -> (0, 0)
+
+let projection_hits checked = Core.projection_hits checked.session.core

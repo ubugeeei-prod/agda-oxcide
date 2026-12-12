@@ -658,12 +658,13 @@ let mode_options settings = function
       [
         ( "--eval-mode",
           Arg.Symbol
-            ( [ "reference"; "cached"; "native" ],
+            ( [ "reference"; "cached"; "native"; "projection" ],
               function
               | "cached" -> settings.eval_mode <- Core.Cached
               | "native" -> settings.eval_mode <- Core.Native
+              | "projection" -> settings.eval_mode <- Core.Projection
               | _ -> settings.eval_mode <- Core.Reference ),
-          "MODE Select Boolean type-family evaluation (default: reference)" );
+          "MODE Select the type-checking evaluator (default: reference)" );
         ( "--jobs",
           Arg.Int
             (fun value ->

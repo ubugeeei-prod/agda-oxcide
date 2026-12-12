@@ -57,7 +57,7 @@ let () =
           let result = check mode in
           equal_string ~expected:baseline.stdout result.stdout;
           equal_string ~expected:baseline.stderr result.stderr)
-        [ "cached"; "native" ]);
+        [ "cached"; "native"; "projection" ]);
   it "should dispatch a Boolean-indexed main only after checking both arms"
     (fun () ->
       let body =
@@ -93,6 +93,11 @@ f true = true
 choose : Bool → Nat
 choose false = 0
 choose true = 7
+select : Bool → Nat → Nat → Nat
+select false x y = x
+select true x y = y
+warm : select false 17 42 ≡ 17
+warm = refl
 F : Bool → Set
 F false = Bool
 F true = Nat
@@ -104,6 +109,8 @@ F true = Nat
 {-# REWRITE flip #-}
 kernel-result : choose false ≡ 7
 kernel-result = refl
+projected : select false 17 42 ≡ 42
+projected = refl
 type-result : F false
 type-result = 7
 |}
@@ -114,7 +121,7 @@ type-result = 7
           (fun mode ->
             ignore
               (run_with_exit ~input 0 [ "check"; "--eval-mode"; mode; "-" ]))
-          [ "reference"; "cached"; "native" ];
+          [ "reference"; "cached"; "native"; "projection" ];
         let result = run_with_exit ~input 1 (command @ [ "-" ]) in
         equal_string ~expected:"" result.stdout;
         containing result.stderr
