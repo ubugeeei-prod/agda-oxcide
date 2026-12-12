@@ -59,6 +59,28 @@ let () =
            \  field\n\
            \    fst : A\n\
            \    snd : B\n"));
+  it "should list instance constructors in declaration order" (fun () ->
+      equal
+        [
+          ("Unit", 10);
+          ("unit", 9);
+          ("Flag", 10);
+          ("marked", 9);
+          ("clear", 9);
+          ("Nested", 10);
+          ("nested", 9);
+        ]
+        (outline
+           "record Unit : Set where\n\
+           \  instance constructor unit\n\
+            data Flag : Set where\n\
+           \  instance\n\
+           \    marked : Flag\n\
+           \  clear : Flag\n\
+            data Nested : Set where\n\
+           \  instance\n\
+           \    instance\n\
+           \      nested : Nested\n"));
   it "should enter modules and blocks in source order" (fun () ->
       equal
         [

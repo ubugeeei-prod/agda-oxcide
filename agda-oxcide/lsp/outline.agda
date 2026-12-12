@@ -50,6 +50,19 @@ outlines-++ (d ∷ ds) es
 block-transparent : ∀ ds es → outlines (block ds ∷ es) ≡ outlines (ds ++ es)
 block-transparent ds es rewrite outlines-++ ds es = refl
 
+grouped : ℕ → List Decl → Decl
+grouped zero ds = block ds
+grouped (suc depth) ds = block (grouped depth ds ∷ [])
+
+-- Nested instance groups preserve the order of their members and following
+-- declarations.
+grouped-transparent : ∀ depth ds es →
+  outlines (grouped depth ds ∷ es) ≡ outlines (ds ++ es)
+grouped-transparent zero ds es = block-transparent ds es
+grouped-transparent (suc depth) ds es
+  rewrite block-transparent (grouped depth ds ∷ []) es =
+    grouped-transparent depth ds es
+
 -- A name comes before every one of its members.
 named-first : ∀ name members es →
   outlines (named name members ∷ es) ≡ name ∷ outlines (members ++ es)

@@ -55,17 +55,18 @@ let symbols document =
             List.iter (fun name -> emit name kind) names
         | _ -> ()
       in
-      let constructor (declaration : Parse.declaration) =
+      let rec constructor (declaration : Parse.declaration) =
         match declaration.decl with
-        | Parse.Block (_, inner) ->
-            List.iter (signatures constructor_kind) inner
+        | Parse.Block (_, inner) -> List.iter constructor inner
         | _ -> signatures constructor_kind declaration
       in
-      let member (declaration : Parse.declaration) =
+      let rec member (declaration : Parse.declaration) =
         match declaration.decl with
         | Parse.Record_constructor name -> emit name constructor_kind
         | Parse.Block (Parse.Field, fields) ->
             List.iter (signatures field_kind) fields
+        | Parse.Block (Parse.Instance_block, members) ->
+            List.iter member members
         | _ -> ()
       in
       let rec visit (declaration : Parse.declaration) =
