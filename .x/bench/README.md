@@ -839,3 +839,14 @@ binary had one warmup. Both accepted exactly 1,547 definitions with
 byte-identical output. The module repeated 256 pairs of functions, one
 unpacking a relevant nested record and one passing a named irrelevant
 field to an irrelevant argument. Agda 2.8.0 accepted the same module.
+
+## Symbolic index domains
+
+[Decision 0782](../decisions/0782_symbolic_index_domains.md) checks
+the domains of equations after a blocked index. On Darwin arm64 with
+the pinned OxCaml dev build, ten alternating fresh-process pairs after
+two warmup pairs gave median wall times of 389.465 ms at `e9223510`
+and 391.635 ms with this change (+0.56%). Each `agx check` accepted
+the same 2,099 definitions of Data.Nat.Properties with identical output.
+The [raw times in milliseconds](history/2026_12_12_symbolic_index_domains/samples.csv)
+include startup and imports. This is a correctness change.

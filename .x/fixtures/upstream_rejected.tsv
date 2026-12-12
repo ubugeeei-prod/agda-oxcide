@@ -5,6 +5,10 @@
 # Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
+Issue292.agda	UnsolvedConstraints	@36:19: typing: cannot decide whether the constructor refl applies: Bool ≟ Bool2
+Issue292c.agda	UnsolvedConstraints	@41:19: typing: cannot decide whether the constructor refl applies: Unit1 ≟ Unit2
+Issue292e.agda	UnsolvedConstraints	@38:16: typing: cannot decide whether the constructor refl applies: D true ≟ D false
+Issue1435-helper-absurd.agda	UnsolvedConstraints	@26:29: typing: cannot decide whether the constructor refl applies: C (Box B) ≟ C (Box A)
 Issue2989.agda	SplitOnIrrelevant	@30:16: typing: cannot match on an irrelevant argument
 AbsentRHSRequiresAbsurdPattern.agda	AbsentRHSRequiresAbsurdPattern	typing: this clause has no right-hand side and no absurd pattern
 IncompletePatternMatching.agda	CoverageIssue	typing: incomplete pattern matching: no clause covers (zero) (suc _)
@@ -177,7 +181,7 @@ NotLeqSort.agda	ConstructorDoesNotFitInData	@5:9: typing: this constructor does 
 
 # Blocked index equations and elimination without K
 Issue1025.agda	SplitError.UnificationStuck	@15:10: typing: cannot decide whether the constructor refl applies: cannot apply constructor injectivity without K
-Issue1435-helper.agda	SplitError.UnificationStuck	@28:29: typing: cannot decide whether the constructor refl applies: C (Box B) ≟ C (Box A)
+Issue1435-helper.agda	SplitError.UnificationStuck	@27:29: typing: cannot decide whether the constructor refl applies: C (Box B) ≟ C (Box A)
 Issue160.agda	SplitError.UnificationStuck	@13:7: typing: cannot decide whether the constructor refl applies: f b ≟ f a
 Issue292d.agda	SplitError.UnificationStuck	@33:5: typing: cannot decide whether the constructor d₂ applies: i₁ ≟ i₂
 Issue413.agda	SplitError.UnificationStuck	@14:9: typing: cannot decide whether the constructor isℕ applies: Bool ≟ ℕ

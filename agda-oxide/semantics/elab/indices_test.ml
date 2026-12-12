@@ -534,6 +534,27 @@ J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →
     {y : A} (p : x ≡ y) → P y p
 J P base refl = base
 |});
+  it "should use only homogeneous clashes after a blocked type equation"
+    (fun () ->
+      let family =
+        {|
+data F (A : Set) (x : A) : (B : Set) → B → ℕ → Set₁ where
+  tag : F A x A x zero
+data Flag : Set where on : Flag
+|}
+      in
+      rejects
+        (family ^ "bad : F Flag on ℕ zero zero → ℕ\nbad ()\n")
+        "cannot decide whether the constructor tag applies: Nat ≟ Flag";
+      accepts
+        (family
+       ^ {|
+independent : F Flag on ℕ zero (suc zero) → ℕ
+independent ()
+same : F ℕ zero ℕ (suc zero) zero → ℕ
+same ()
+|}
+        ));
   it "should find a clash beside a reflexive equation without K" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       let absurd left right =

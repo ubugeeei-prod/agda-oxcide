@@ -562,6 +562,53 @@ let datatype_sort_is e data matches =
   in
   sort 0 (Core.global e.core data).type_value
 
+(* After a blocked equation, inspect later domains in the symbolic
+   telescope. Distinct constructors of [D i] clash even with [i]
+   unknown. At a variable type [B], neither endpoint determines the
+   datatype of the equation. *)
+let unify_telescope ~strict e ctx ~flexible data parameters equations =
+  let rec comparable (ctx : ctx) index solved type_ pending = function
+    | [] -> List.rev pending
+    | ((left, _) as pair) :: rest -> (
+        Core.tick e.core;
+        match Core.force e.core type_ with
+        | VPi (_, domain, body) ->
+            let pending =
+              if index <= solved then pending
+              else
+                match Core.force e.core domain with
+                | VDef (id, _) when Option.is_some (datatype_of e id) ->
+                    pair :: pending
+                | _ -> pending
+            in
+            let value =
+              if index < solved then refresh e ctx left
+              else VRigid (ctx.level + index - solved, [])
+            in
+            comparable ctx (index + 1) solved
+              (Core.instantiate e.core body value)
+              pending rest
+        | _ -> raise (Internal "index telescope arity"))
+  in
+  let rec loop ctx solved = function
+    | [] -> Unified ctx
+    | [ _ ] as last -> unify_indices ~strict e ctx ~flexible last
+    | pair :: rest -> (
+        match unify_indices ~strict e ctx ~flexible [ pair ] with
+        | Unified ctx -> loop ctx (solved + 1) rest
+        | Impossible -> Impossible
+        | (Stuck _ | Needs_generalization _) as blocked -> (
+            let type_ =
+              List.fold_left (instantiate_pi e)
+                (Core.global e.core data).type_value parameters
+            in
+            let later = comparable ctx 0 solved type_ [] equations in
+            match unify_indices ~strict e ctx ~flexible later with
+            | Impossible -> Impossible
+            | _ -> blocked))
+  in
+  loop ctx 0 equations
+
 (* What a split of [variable] would give for each constructor of its
    datatype: [None] when its type is not a defined datatype. This only
    unifies indices; it has no effect on the state. *)
@@ -596,7 +643,8 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
                   in
                   let equations = List.combine indices targets in
                   let outcome =
-                    unify_indices ~strict e ctx ~flexible equations
+                    unify_telescope ~strict e ctx ~flexible data parameters
+                      equations
                   in
                   let outcome =
                     match outcome with
