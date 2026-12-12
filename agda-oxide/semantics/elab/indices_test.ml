@@ -555,6 +555,15 @@ same : F ℕ zero ℕ (suc zero) zero → ℕ
 same ()
 |}
         ));
+  it "should keep a solved prefix when a later type equation blocks" (fun () ->
+      accepts
+        {|
+postulate A B : Set
+data F : (X : Set) → Set → X → Set₁ where
+  tag : F ℕ A zero
+test : F ℕ B (suc zero) → ℕ
+test ()
+|});
   it "should find a clash beside a reflexive equation without K" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       let absurd left right =
