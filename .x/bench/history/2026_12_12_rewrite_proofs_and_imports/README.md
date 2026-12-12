@@ -157,3 +157,14 @@ and 390.96 ms with multiple raised components and offset subtraction.
 The eight-worker standard library run at 0bb85dec checked 1,079 of
 1,187, rejected 108 and left none incomplete. The file names and all
 outcomes agree with the qualified imports run.
+
+## Glue transport filler
+
+The same 2,099-definition control took a median 392.58 ms at 15a3a342
+and 391.72 ms with the filler comparison. [Raw milliseconds](filler_ms.csv)
+
+The eight-worker Cubical run accepted 41 of 1,091, rejected 1,050
+and left none incomplete. Foundations.Transport and
+Foundations.CartesianKanOps now check. No files regressed relative
+to 0bb85dec and there were no internal errors. The next common
+diagnostic was at Foundations.Path line 167 in 744 files.

@@ -954,34 +954,36 @@ and face_forall st id names line arguments =
   match force st line with
   | VLam (_, closure) -> (
       let size = rigid_bound st line in
-      let zero = VDef (names.endpoints.zero, []) in
-      let rec visit value =
-        tick st;
-        enter st;
-        let value = force st value in
-        let result =
-          match interval_view st value with
-          | Interval_meet (x, y) -> combine names.endpoints.min x y
-          | Interval_join (x, y) -> combine names.endpoints.max x y
-          | Interval_complement (VRigid (slot, [])) when slot = size ->
-              Some zero
-          | _ -> (
-              match value with
-              | VRigid (slot, []) when slot = size -> Some zero
-              | _ -> if rigid_bound st value <= size then Some value else None)
-        in
-        st.depth <- st.depth - 1;
-        result
-      and combine op x y =
-        match visit x with
-        | None -> None
-        | Some x -> Option.map (fun y -> apply_global st op [ x; y ]) (visit y)
-      in
       let body = instantiate st closure (VRigid (size, [])) in
-      match visit body with
+      match uniform_face st names size body with
       | Some result -> result
       | None -> interval_stuck id arguments [ force st body ])
   | line -> interval_stuck id arguments [ line ]
+
+and uniform_face st names size body =
+  let zero = VDef (names.endpoints.zero, []) in
+  let rec visit value =
+    tick st;
+    enter st;
+    let value = force st value in
+    let result =
+      match interval_view st value with
+      | Interval_meet (x, y) -> combine names.endpoints.min x y
+      | Interval_join (x, y) -> combine names.endpoints.max x y
+      | Interval_complement (VRigid (slot, [])) when slot = size -> Some zero
+      | _ -> (
+          match value with
+          | VRigid (slot, []) when slot = size -> Some zero
+          | _ -> if rigid_bound st value <= size then Some value else None)
+    in
+    st.depth <- st.depth - 1;
+    result
+  and combine op x y =
+    match visit x with
+    | None -> None
+    | Some x -> Option.map (fun y -> apply_global st op [ x; y ]) (visit y)
+  in
+  visit body
 
 (* On the glue face the equivalence maps the partial type to the base. *)
 and glue_image st equiv_fun la lt base family equiv element =

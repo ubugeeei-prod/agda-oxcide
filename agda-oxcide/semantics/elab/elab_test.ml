@@ -976,6 +976,32 @@ round i x = prim^glue {φ = i} {T = λ _ → Bool} {e = λ _ → e} (λ { (i = i
         (program
        ^ "test : (i : I) (x y : G i) → round i x ≡p y\ntest i x y j = y\n")
         "at the endpoint i0");
+  it "should compare the interior of both Glue transport compositions"
+    (fun () ->
+      let filler outer inner =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Glue
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+open import Agda.Builtin.Sigma
+eq : ℕ ≃ ℕ
+fst eq n = n
+fst (equiv-proof (snd eq) n) = n , (λ _ → n)
+snd (equiv-proof (snd eq) n) (m , p) i = p (~ i) , (λ j → p (~ i ∨ j))
+G : I → Set
+G i = primGlue ℕ {φ = ~ i ∨ i} (λ _ → ℕ) (λ _ → eq)
+fill : (i : I) → ℕ → G i
+fill i n = primTransp (λ j → G (i ∧ j)) (~ i) n
+test : (i : I) (n : ℕ) (p : n ≡p n) → fill i n ≡p fill i n
+test i n p _ = prim^glue {φ = ~ i ∨ i} {T = λ _ → ℕ} {e = λ _ → eq} (λ _ → n)
+  (primHComp (λ k → λ { (i = i0) → n ; (i = i1) → |}
+        ^ outer ^ {| })
+    (primHComp (λ k → λ { (i = i0) → |} ^ inner
+        ^ " ; (i = i1) → n }) n))\n"
+      in
+      accepts ~options:cubical (filler "n" "n");
+      rejects ~options:cubical (filler "p k" "n") "at the endpoint i0";
+      rejects ~options:cubical (filler "n" "p k") "at the endpoint i0");
   it "should transport through the two endpoint equivalences" (fun () ->
       let line =
         interval

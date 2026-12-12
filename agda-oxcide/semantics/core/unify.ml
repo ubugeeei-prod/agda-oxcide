@@ -731,10 +731,10 @@ and unify st solving level left right =
                || use_injectivity st level id spine blocker other))
         then postpone st solving level left right
     | VDef (id, spine), ((VRigid _ | VDef _) as other)
-      when st.faces.path >= 0 && glue_eta st level id spine other ->
+      when st.faces.path >= 0 && glue_eta st solving level id spine other ->
         ()
     | ((VRigid _ | VDef _) as other), VDef (id, spine)
-      when st.faces.path >= 0 && glue_eta st level id spine other ->
+      when st.faces.path >= 0 && glue_eta st solving level id spine other ->
         ()
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then
@@ -903,7 +903,7 @@ and unify_glue st solving level names left right =
 
 (* Reconstructing a Glue element from its image is eta only when
    the given side agrees with that element on the whole extent. *)
-and glue_eta st level id spine other =
+and glue_eta st solving level id spine other =
   match spine with
   | EApp image
     :: EApp side
@@ -927,9 +927,123 @@ and glue_eta st level id spine other =
                         (apply st (at side) (VDef (erased, [])))
                         (at element))
                     maps)
+          | VDef (composition, _) -> (
+              match other with
+              | VDef (transport, [ EApp base; EApp psi; EApp family; EApp _ ])
+                when (global st transport).definition
+                     = Primitive (Kan (Transport, names))
+                     && (global st composition).definition
+                        = Primitive (Kan (Homogeneous_composition, names)) -> (
+                  match
+                    trial ~commit:solving st (fun () ->
+                        compare_glue_transport st solving level names transport
+                          composition family psi base prefix side image)
+                  with
+                  | Fits -> true
+                  | Different -> false
+                  | Waits ->
+                      postpone st solving level (VDef (id, spine)) other;
+                      true)
+              | _ -> false)
           | _ -> false)
       | _ -> false)
   | _ -> false
+
+(* Agda's [doGlueKanOp] in eliminated position. When the uniform face
+   is exactly the extent and the final face is its two endpoints, the
+   partial fibre is total or empty on each final face. Compare the two
+   compositions there without constructing an open fibre extension. *)
+and compare_glue_transport st solving level names transport composition family
+    psi base prefix side image =
+  let endpoints = names.endpoints in
+  let zero = VDef (endpoints.zero, []) and one = VDef (endpoints.one, []) in
+  let fresh = VRigid (level, []) in
+  let proof = VDef (erased, []) in
+  let check = unify st false level in
+  let kit, la, lt, a, phi, t, e =
+    match force st (apply st family fresh) with
+    | VDef (head, [ EApp e; EApp t; EApp phi; EApp a; EApp lt; EApp la ]) -> (
+        match (global st head).definition with
+        | Primitive (Kan (Glue_type kit, _)) -> (kit, la, lt, a, phi, t, e)
+        | _ -> raise Mismatch)
+    | _ -> raise Mismatch
+  in
+  (match uniform_face st names level phi with
+  | None -> raise Mismatch
+  | Some extent -> check extent psi);
+  let at point value =
+    substitute_faces st endpoints (level + 1) [ (level, point) ] value
+  in
+  check (at false phi) one;
+  let boundary =
+    apply_global st endpoints.max
+      [ psi; apply_global st names.negation [ psi ] ]
+  in
+  check (at true phi) boundary;
+  let target = List.map (fun v -> EApp (at true v)) [ e; t; phi; a; lt; la ] in
+  unify_glue st false level endpoints prefix target;
+  let hcomp value =
+    match force st value with
+    | VDef (id, [ EApp x; EApp u; EApp face; EApp carrier; EApp l ])
+      when id = composition ->
+        unify st solving level l (at true la);
+        check carrier (at true a);
+        check face boundary;
+        (u, x)
+    | _ -> raise Mismatch
+  in
+  let outer, inner = hcomp image in
+  let system, start = hcomp inner in
+  let env = List.init level (fun i -> VRigid (level - i - 1, [])) in
+  let forward r value =
+    let line body =
+      let family =
+        VLam (explicit "j", { env; body = quote st (level + 1) body })
+      in
+      VLam
+        ( explicit "j",
+          {
+            env = [ family; r ];
+            body = App (Var 1, App (App (Def endpoints.max, Var 0), Var 2));
+          } )
+    in
+    apply_global st transport [ line la; line a; r; value ]
+  in
+  let initial =
+    glue_image st kit.equiv_fun (at false la) (at false lt) (at false a)
+      (at false t) (at false e) base
+  in
+  check start (forward zero initial);
+  let maps =
+    match face_maps st boundary with
+    | Some maps -> maps
+    | None -> raise Mismatch
+  in
+  List.iter
+    (fun map ->
+      let restrict = substitute_faces st endpoints (level + 1) map in
+      let partial u = apply st (restrict u) proof in
+      let wall u = apply st (apply st (restrict u) fresh) proof in
+      let compare = unify st false (level + 1) in
+      let result = restrict inner in
+      match interval_endpoint st (force st (restrict psi)) with
+      | Some Interval_one ->
+          let current =
+            glue_image st kit.equiv_fun (restrict la) (restrict lt) (restrict a)
+              (restrict t) (restrict e) (restrict base)
+          in
+          compare (wall system) (restrict (forward fresh current));
+          compare (partial side) (restrict base);
+          compare (wall outer) result
+      | Some Interval_zero ->
+          compare (wall system) (restrict start);
+          let final = partial (at true e) in
+          let contract = project st (project st final 1 kit.snd) 0 kit.proof in
+          let centre = project st (apply st contract result) 0 kit.fst in
+          compare (partial side) (project st centre 0 kit.fst);
+          compare (wall outer) (apply st (project st centre 1 kit.snd) fresh)
+      | _ -> raise Mismatch)
+    maps
 
 and path_application st id =
   match (global st id).definition with
