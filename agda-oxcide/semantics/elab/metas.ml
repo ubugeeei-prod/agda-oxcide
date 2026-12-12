@@ -796,7 +796,11 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     if
       resolved || found
       || Core.solved_count e.core <> solved
-      || ((not defer) && Core.try_stuck_family e.core)
+      || (not defer)
+         && Core.postponed e.core <> []
+         && Core.try_stuck_family
+              ~projection:(Ids.find_opt e.session.fields)
+              e.core
     then settle_and_retry ()
   in
   settle_and_retry ();

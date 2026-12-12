@@ -330,3 +330,14 @@ to 389.80 ms. Both changes were below 0.2%.
 The eight-worker Cubical run kept 80 of 1,091 accepted and 1,011
 rejected with no incomplete checks. Category.Base advanced from
 termination of a sibling field call to a projection inverse.
+
+## Single field inverse
+
+The 2,099-definition control took a median 389.21 ms with projected
+path calls and 392.42 ms with single field inversion, a 0.8% increase.
+[Raw milliseconds](inverse_ms.csv)
+
+The eight-worker Cubical run accepted 93 of 1,091 modules, up from
+80. Twelve Categories modules and WildCat.Instances.NonWild now check.
+No outcomes regressed and no checks were incomplete. 590 files now
+reach the square endpoint mismatch in Equiv.Properties.

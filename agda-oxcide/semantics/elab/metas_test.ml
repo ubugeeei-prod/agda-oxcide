@@ -201,6 +201,19 @@ t = test
       accepts (source "(p .fst .snd , x)");
       rejects (source "(x , x)") "unsolved metavariable");
 
+  it "should reconstruct a record from its only projection with eta" (fun () ->
+      let use fields =
+        "record R : Set where\n" ^ fields
+        ^ {|
+postulate
+  use : (g : ℕ → R) → ((r : R) → g (R.key r) ≡ r) → ℕ
+test : ℕ
+test = use _ (λ _ → refl)
+|}
+      in
+      accepts (use "  field key : ℕ");
+      rejects (use "  no-eta-equality\n  field key : ℕ") "unsolved metavariable";
+      rejects (use "  field key value : ℕ") "unsolved metavariable");
   it "should read a field that a match determined from its variable" (fun () ->
       (* [refl : fst x ≡ fst y] refines [y] to [(fst x , snd y)], where
          Agda eta-expands both variables and binds the second field of [y]

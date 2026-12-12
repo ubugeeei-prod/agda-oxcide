@@ -2765,7 +2765,7 @@ let retry st =
 
 (* Once the ordinary equations have settled, try the remaining family
    equations that upstream solves by inverting an eta record constructor. *)
-let try_stuck_family st =
+let try_stuck_family ?(projection = fun _ -> None) st =
   let rec field_variables = function
     | [] -> Some []
     | field :: rest -> (
@@ -2783,6 +2783,24 @@ let try_stuck_family st =
     if st.metas.(meta).kept || st.metas.(meta).frozen then false
     else
       match (spine, value) with
+      | EApp argument :: _, VRigid (variable, []) -> (
+          (* Invert [?g (r .field) = r] only if this projection supplies
+             the whole record by eta. Reuse the ordinary pattern inverse
+             to abstract the field and check the scope of the solution. *)
+          match force st argument with
+          | VRigid (source, [ EProj (0, id) ]) as field when source = variable
+            -> (
+              match projection id with
+              | Some (data, 0) when eta_record st data ->
+                  let info = datatype_info st data in
+                  info.defined
+                  && Array.length info.projections = 1
+                  && info.projections.(0) = id
+                  && (not (irrelevant_field info 0))
+                  && assign st level meta spine
+                       (VCon (info.constructors.(0), [ field ]))
+              | _ -> false)
+          | _ -> false)
       | EApp argument :: rest, (VDef _ | VPi _) -> (
           match (force st argument, value) with
           | VCon (constructor, fields), VDef (data, _)
@@ -2840,6 +2858,9 @@ let try_stuck_family st =
   in
   let rec search = function
     | [] -> false
+    | equation :: rest when waits_on_guard st equation ->
+        tick st;
+        search rest
     | equation :: rest ->
         tick st;
         let depth = st.depth in

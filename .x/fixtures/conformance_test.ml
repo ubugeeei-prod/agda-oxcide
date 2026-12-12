@@ -151,6 +151,9 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/HLevels.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 195) );
+    ( ".x/fixtures/git/cubical/Cubical/Categories/Category/Base.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 61) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
       Rejected_snapshot "cubical_equiv_properties" );
