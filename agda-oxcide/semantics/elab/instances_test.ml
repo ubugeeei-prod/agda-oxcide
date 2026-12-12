@@ -1264,6 +1264,73 @@ same : (x : A) → (x == x) ≡ true → Bool
 same x _ = true
 |}
         "No instance of type Eq A was found");
+  let defaults =
+    {|
+record Default (A : Set) : Set where
+  field value : A
+
+get : {A : Set} → {{d : Default A}} → A
+get {{d}} = Default.value d
+|}
+  in
+  it "should use a generalized instance only after binding its signature"
+    (fun () ->
+      rejects
+        (defaults
+       ^ {|
+variable
+  A : Set
+  {{d}} : Default A
+agrees : Default.value d ≡ get
+agrees = refl
+|}
+        )
+        "No instance of type Default";
+      rejects
+        (defaults
+       ^ {|
+variable
+  A : Set
+  .{{d}} : Default A
+postulate observe : {A : Set} → .(Default A) → A
+postulate law : observe d ≡ get
+|}
+        )
+        "No instance of type Default";
+      accepts
+        (defaults
+       ^ {|
+variable {{d}} : Default ℕ
+inside : Default.value d ≡ Default.value d → ℕ
+inside {{d}} _ = get
+law : inside {{record { value = 4 }}} refl ≡ 4
+law = refl
+|}
+        ));
+  it "should search a generalized instance field under module parameters"
+    (fun () ->
+      let source =
+        defaults
+        ^ {|
+
+record Package : Set₁ where
+  field
+    A : Set
+    {{d}} : Default A
+
+module M (k : ℕ) where
+  variable p : Package
+  agrees : Default.value (Package.d p) ≡ get
+  agrees = refl
+
+law : (k : ℕ) → k ≡ k
+law k = M.agrees k {record { A = ℕ ; d = record { value = k } }}
+|}
+      in
+      accepts source;
+      rejects
+        (source ^ "outside : ℕ\noutside = get\n")
+        "No instance of type Default");
   let class_ =
     "record C (A : Set) : Set where\n  field c : A\nopen C {{...}}\n"
   in

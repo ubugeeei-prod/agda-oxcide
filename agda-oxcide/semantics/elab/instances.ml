@@ -510,18 +510,15 @@ let collect e ctx ~relevant head =
   locals 0 ctx.binders ctx.types ctx.env ctx.bound;
   List.iter
     (fun (meta, level, type_, binder) ->
-      if level <= ctx.level && usable_erasure e binder then (
+      if level <= ctx.level && usable_erasure e binder then
         let rec applied slot term =
           if slot = level then term
           else applied (slot + 1) (App (term, Var (ctx.level - 1 - slot)))
         in
-        let term = applied 0 (Meta meta) in
-        if
-          binder.visibility = Instance
-          && relevant_candidate e ~relevant binder.irrelevant
-          && matches type_
-        then add (local term type_);
-        fields 0 term type_ binder.irrelevant))
+        (* While generalizing the signature, only instance fields are
+           candidates. Instance hiding takes effect in the bound context
+           of the definition. *)
+        fields 0 (applied 0 (Meta meta)) type_ binder.irrelevant)
     e.session.bound_generalized;
   List.iter
     (fun scoped ->

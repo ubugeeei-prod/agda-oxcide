@@ -349,6 +349,9 @@ measures checking positivity on upstream's occurrence graph. The
 measures reading constructor types as written, POLARITY pragmas, and sized
 indices.
 
+The [generalized instance comparison](history/2026_12_12_generalized_instances/README.md)
+checks instance fields in signatures under module parameters.
+
 ### Cubical positivity
 
 For [decision 0745](../decisions/0745_cubical_positivity.md), compare
