@@ -23,7 +23,7 @@ ex22_reject_surrogate_char_literal	reject	rejected	ch19_built_ins/ex22_reject_su
 ex23_equality_binding	accept	accepted
 ex24_equality_variant	accept	accepted
 ex25_reject_equality_two_constructors	reject	rejected	ch19_built_ins/ex25_reject_equality_two_constructors.agda:12:1: typing: EQUALITY needs a datatype with exactly one constructor
-ex26_erase_equality	accept	rejected	ch19_built_ins/ex26_erase_equality.agda:10:1: typing: module not found: Agda.Builtin.Equality.Erase
+ex26_erase_equality	accept	accepted
 ex27_trust_me	accept	rejected	ch19_built_ins/ex27_trust_me.agda:13:1: typing: module not found: Agda.Builtin.TrustMe
 ex28_reject_trust_me_safe	reject	rejected	ch19_built_ins/ex28_reject_trust_me_safe.agda:10:1: typing: module not found: Agda.Builtin.TrustMe
 ex29_renamed_sorts	accept	unsupported	ch19_built_ins/ex29_renamed_sorts.agda:1:1: typing: unsupported: option --two-level

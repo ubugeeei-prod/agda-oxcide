@@ -16,7 +16,7 @@ ex15_irrelevant_projections	reject	rejected	ch33_safe_agda/ex15_irrelevant_proje
 ex16_rewriting	reject	rejected	ch33_safe_agda/ex16_rewriting.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --rewriting
 ex17_cubical_compatible_k	reject	rejected	ch33_safe_agda/ex17_cubical_compatible_k.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K
 ex18_without_k_flat_split	reject	rejected	ch33_safe_agda/ex18_without_k_flat_split.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --without-K and --flat-split
-ex19_erase_equality	reject	rejected	ch33_safe_agda/ex19_erase_equality.agda:10:1: typing: module not found: Agda.Builtin.Equality.Erase
+ex19_erase_equality	reject	rejected	ch33_safe_agda/ex19_erase_equality.agda:10:1: typing: [CoInfectiveImport] Importing module Agda.Builtin.Equality.Erase not using the --without-K flag from a module which does.
 ex20_allow_exec	reject	rejected	ch33_safe_agda/ex20_allow_exec.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --allow-exec
 ex21_no_load_primitives	reject	rejected	ch33_safe_agda/ex21_no_load_primitives.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --no-load-primitives
 ex22_cumulativity	reject	rejected	ch33_safe_agda/ex22_cumulativity.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --cumulativity
