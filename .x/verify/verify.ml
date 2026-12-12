@@ -1014,7 +1014,7 @@ let check_owned_oracle agda ~version =
     !count
 
 type 'a upstream_case = {
-  file : string;
+  source : string;
   expected : 'a;
   dependencies : string list;
   flags : string option;
@@ -1026,68 +1026,71 @@ type upstream_rejection = { agda : agda_rejection; agx_reason : string }
 let upstream_test_directory = "git/agda/test"
 let upstream_test_root = Filename.concat ".x/fixtures" upstream_test_directory
 
-let upstream_cases ~directory ~inventory ~expectation_description expectation =
-  let inventory = Filename.concat ".x/fixtures" inventory in
-  let valid_component component =
-    component <> "" && component <> "." && component <> ".."
-    && String.for_all
-         (function
-           | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-' | '.' -> true
-           | _ -> false)
-         component
-  in
+let upstream_component component =
+  component <> "" && component <> "." && component <> ".."
+  && String.for_all
+       (function
+         | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-' | '.' -> true
+         | _ -> false)
+       component
+
+let upstream_dependencies ~source fields =
   let valid_path path =
     suffix ".agda" path
-    && List.for_all valid_component (String.split_on_char '/' path)
+    && List.for_all upstream_component (String.split_on_char '/' path)
   in
+  match fields with
+  | [] -> Ok []
+  | [ paths ] ->
+      let paths = String.split_on_char ',' paths in
+      if not (List.for_all valid_path paths) then
+        Error "expected relative Agda paths in the dependency column"
+      else if
+        List.mem source paths
+        || List.length paths
+           <> List.length (List.sort_uniq String.compare paths)
+      then Error "duplicate source or dependency"
+      else Ok paths
+  | _ -> Error "expected at most one dependency column"
+
+(* Resolve all paths relative to Agda's test root once, so the Dune rules
+   and the oracle cannot disagree about which suite owns a case. *)
+let upstream_cases ~directory ~inventory ~expectation_description expectation =
+  let inventory = Filename.concat ".x/fixtures" inventory in
   let seen = Hashtbl.create 32 in
+  let parse index line =
+    let invalid message =
+      fail (Printf.sprintf "%s:%d: %s" inventory (index + 1) message)
+    in
+    if String.trim line = "" || String.starts_with ~prefix:"#" line then None
+    else
+      match String.split_on_char '\t' line with
+      | file :: fields when upstream_component file && suffix ".agda" file ->
+          let source = directory ^ "/" ^ file in
+          let expected, rest =
+            match expectation fields with
+            | Some fields -> fields
+            | None -> invalid expectation_description
+          in
+          let dependencies =
+            match upstream_dependencies ~source rest with
+            | Ok paths -> paths
+            | Error message -> invalid message
+          in
+          if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
+          Hashtbl.add seen file ();
+          let flag_file = with_extension ".flags" source in
+          let flags =
+            if Sys.file_exists (Filename.concat upstream_test_root flag_file)
+            then Some flag_file
+            else None
+          in
+          Some { source; expected; dependencies; flags }
+      | _ -> invalid "expected an upstream Agda filename"
+  in
   let cases =
     String.split_on_char '\n' (read_file inventory)
-    |> List.mapi (fun index line ->
-           let invalid message =
-             fail (Printf.sprintf "%s:%d: %s" inventory (index + 1) message)
-           in
-           if String.trim line = "" || String.starts_with ~prefix:"#" line then
-             None
-           else
-             match String.split_on_char '\t' line with
-             | file :: fields when valid_component file && suffix ".agda" file
-               ->
-                 let expected, rest =
-                   match expectation fields with
-                   | Some fields -> fields
-                   | None -> invalid expectation_description
-                 in
-                 let dependencies =
-                   match rest with
-                   | [] -> []
-                   | [ paths ] -> String.split_on_char ',' paths
-                   | _ -> invalid "expected at most one dependency column"
-                 in
-                 if not (List.for_all valid_path dependencies) then
-                   invalid
-                     "expected relative Agda paths in the dependency column";
-                 if
-                   List.mem (directory ^ "/" ^ file) dependencies
-                   || List.length dependencies
-                      <> List.length
-                           (List.sort_uniq String.compare dependencies)
-                 then invalid "duplicate source or dependency";
-                 if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
-                 Hashtbl.add seen file ();
-                 let flag_file =
-                   directory ^ "/" ^ Filename.remove_extension file ^ ".flags"
-                 in
-                 let flags =
-                   if
-                     Sys.file_exists
-                       (Filename.concat upstream_test_root flag_file)
-                   then Some flag_file
-                   else None
-                 in
-                 Some { file; expected; dependencies; flags }
-             | _ -> invalid "expected an upstream Agda filename")
-    |> List.filter_map Fun.id
+    |> List.mapi parse |> List.filter_map Fun.id
   in
   if cases = [] then fail (inventory ^ " has no cases");
   cases
@@ -1169,21 +1172,14 @@ let upstream_rejections () =
           (agda_rejection codes)
     | _ -> None)
 
-let upstream_rules ~directory ~arguments cases =
+let upstream_rules ~arguments cases =
+  let root = "../" ^ upstream_test_directory in
+  let path relative = root ^ "/" ^ relative in
+  let dep relative = "%{dep:" ^ path relative ^ "}" in
   List.iter
     (fun case ->
-      let dependencies =
-        List.map
-          (fun path -> "../" ^ upstream_test_directory ^ "/" ^ path)
-          case.dependencies
-        |> String.concat " "
-      in
-      let flags =
-        match case.flags with
-        | None -> "-"
-        | Some path ->
-            Printf.sprintf "%%{dep:../%s/%s}" upstream_test_directory path
-      in
+      let dependencies = String.concat " " (List.map path case.dependencies) in
+      let flags = Option.fold ~none:"-" ~some:dep case.flags in
       Printf.printf
         "(rule\n\
         \ (alias runtest)\n\
@@ -1191,16 +1187,14 @@ let upstream_rules ~directory ~arguments cases =
         \ (action\n\
         \  (run %%{exe:../check_outcome_test.exe} \
          %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
-        \   ../%s\n\
-        \   %%{dep:../%s/%s/%s}\n\
+        \   %s\n\
+        \   %s\n\
         \   %s%s)))\n\n"
-        dependencies upstream_test_directory upstream_test_directory directory
-        case.file flags (arguments case.expected))
+        dependencies root (dep case.source) flags (arguments case.expected))
     cases
 
-let run_upstream agda ~directory case =
-  let path = directory ^ "/" ^ case.file in
-  let original = Filename.concat upstream_test_root path in
+let run_upstream agda case =
+  let original = Filename.concat upstream_test_root case.source in
   let flags =
     match case.flags with
     | None -> Upstream_flags.default
@@ -1211,15 +1205,16 @@ let run_upstream agda ~directory case =
   in
   Exec.with_directory (fun scratch ->
       copy_oracle_inputs ~root:upstream_test_root ~directory:scratch
-        (path :: case.dependencies);
-      let source = Unix.realpath (Filename.concat scratch path) in
+        (case.source :: case.dependencies);
+      let path = Filename.concat scratch case.source in
+      let source = Unix.realpath path in
       let result =
         Exec.run ~timeout:60. ~max_output:1_048_576
           ([
              agda;
              "--no-libraries";
              "-i";
-             Filename.concat scratch directory;
+             Filename.dirname path;
              "-i";
              scratch;
              source;
@@ -1232,7 +1227,7 @@ let check_upstream_acceptances agda ~version =
   let cases = upstream_acceptances () in
   List.iter
     (fun case ->
-      let path, source, result = run_upstream agda ~directory:"Succeed" case in
+      let path, source, result = run_upstream agda case in
       let output = result.stdout ^ "\n" ^ result.stderr in
       if result.status <> Exec.Exited 0 then
         fail (Printf.sprintf "%s: expected Agda acceptance\n%s" path output);
@@ -1308,7 +1303,7 @@ let check_upstream_rejections agda ~version =
   let cases = upstream_rejections () in
   List.iter
     (fun case ->
-      let path, source, result = run_upstream agda ~directory:"Fail" case in
+      let path, source, result = run_upstream agda case in
       let output = result.stdout ^ result.stderr in
       let expected = case.expected.agda in
       if
@@ -2234,7 +2229,7 @@ let verification () =
       feature_rules ();
       0
   | "upstream-accepted-rules" ->
-      upstream_rules ~directory:"Succeed"
+      upstream_rules
         ~arguments:(fun warnings ->
           "\n   accept"
           ^ String.concat ""
@@ -2245,7 +2240,7 @@ let verification () =
         (upstream_acceptances ());
       0
   | "upstream-rejected-rules" ->
-      upstream_rules ~directory:"Fail"
+      upstream_rules
         ~arguments:(fun case -> Printf.sprintf "\n   reject %S" case.agx_reason)
         (upstream_rejections ());
       0

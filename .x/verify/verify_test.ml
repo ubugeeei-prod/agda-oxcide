@@ -258,7 +258,10 @@ let () =
                     (contains result.stdout
                        "(deps (sandbox always) \
                         ../git/agda/test/Common/Base.agda \
-                        ../git/agda/test/Fail/Imports/Helper.agda)")
+                        ../git/agda/test/Fail/Imports/Helper.agda)"
+                    && contains result.stdout
+                         "%{dep:../git/agda/test/Fail/Subject.agda}"
+                    && contains result.stdout {|reject "typing: mismatch"|})
                     result.stdout;
                   Out_channel.with_open_bin ".x/fixtures/upstream_accepted.tsv"
                     (fun channel ->
@@ -295,10 +298,21 @@ let () =
                       require (contains result.stderr expected) result.stderr)
                     [
                       ("../Other.agda", "expected relative Agda paths");
+                      ( "Common/Base.agda\tExtra.agda",
+                        "expected at most one dependency column" );
                       ("Fail/Subject.agda", "duplicate source or dependency");
                       ( "Common/Base.agda,Common/Base.agda",
                         "duplicate source or dependency" );
                     ])));
+      it "should identify the inventory line of a repeated source" (fun () ->
+          with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"
+            "# An inventory\nSubject.agda\n\nSubject.agda\tCommon/Base.agda\n"
+            (fun verify ->
+              let result = verify "imports" 1 in
+              require
+                (contains result.stderr
+                   "upstream_accepted.tsv:4: duplicate case Subject.agda")
+                result.stderr));
       it "should copy only declared oracle inputs at their relative paths"
         (fun () ->
           with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"
