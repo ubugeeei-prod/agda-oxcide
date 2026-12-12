@@ -111,6 +111,66 @@ Deletion = ∀ (A : Set) (x : A) (p : x ≡ x) → p ≡ refl
 -- This file is checked with --without-K, so no proof of Deletion is given.
 -- The executable cases check that such a match is rejected under the flag.
 
+-- A constructor with no fields can still retain a path in its index.
+-- Mark fixes the parameter x. At index y it has the same information
+-- as x ≡ y, even when y happens to be x at the point of use.
+module FixedEndpoint (A : Set) (x : A) where
+  data Mark : A → Set where
+    mark : Mark x
+
+  encode : ∀ {y} → x ≡ y → Mark y
+  encode refl = mark
+
+  decode : ∀ {y} → Mark y → x ≡ y
+  decode mark = refl
+
+  recover : ∀ {y} (p : x ≡ y) → decode (encode p) ≡ p
+  recover refl = refl
+
+  recover-mark : ∀ {y} (m : Mark y) → encode (decode m) ≡ m
+  recover-mark mark = refl
+
+  ap : ∀ {B C : Set} (f : B → C) {u v} → u ≡ v → f u ≡ f v
+  ap f refl = refl
+
+  join : ∀ {B : Set} {u v w : B} → u ≡ v → v ≡ w → u ≡ w
+  join refl q = q
+
+  reverse : ∀ {B : Set} {u v : B} → u ≡ v → v ≡ u
+  reverse refl = refl
+
+  -- Keep the second endpoint p free so that path induction is legal.
+  recover-loop : ∀ {p : x ≡ x} (q : refl ≡ p) →
+    join (ap decode (ap encode q)) (recover p) ≡ q
+  recover-loop refl = refl
+
+  -- Deleting the empty field list as if it settled the whole equation
+  -- would also settle arbitrary second loops at x (decision 0742).
+  deletion-implies-loop : ((r : mark ≡ mark) → r ≡ refl) →
+    (q : _≡_ {A = x ≡ x} refl refl) → q ≡ refl
+  deletion-implies-loop delete q with recover-loop q
+  ... | roundtrip rewrite delete (ap encode q) = reverse roundtrip
+
+  recover-equation : ∀ {m : Mark x} (r : mark ≡ m) →
+    join (ap encode (ap decode r)) (recover-mark m) ≡ r
+  recover-equation refl = refl
+
+  -- Conversely, evidence for the residual obligation suffices.
+  loop-implies-deletion : ((q : _≡_ {A = x ≡ x} refl refl) → q ≡ refl) →
+    (r : mark ≡ mark) → r ≡ refl
+  loop-implies-deletion solve r with recover-equation r
+  ... | roundtrip rewrite solve (ap decode r) = reverse roundtrip
+
+-- At a closed constructor index, reconstruction discharges the equation.
+module ClosedEndpoint where
+  open FixedEndpoint ℕ 0
+
+  delete-zero : (r : mark ≡ mark) → r ≡ refl
+  delete-zero refl = refl
+
+  second-zero : (q : _≡_ {A = (0 ≡ 0)} refl refl) → q ≡ refl
+  second-zero = deletion-implies-loop delete-zero
+
 -- A record with eta-equality has a value exactly when each field has one, so
 -- one empty field makes the record empty and an absurd pattern may stand for
 -- it. A datatype is different: its constructors are looked at, not what they
