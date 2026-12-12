@@ -300,8 +300,27 @@ let () =
                          each cells [@nontail]))))
             [ [ 1; 1 ]; [ 2; 0 ]; [ columns ]; [ -1 ] ])
         [ 3; 20_000 ];
-      invalid_argument (fun () ->
-          ignore (matrix_rows ~rows:(-1) ~columns:2 (fun _ _ -> ()))));
+      (* A zero cell count cannot expose negative dimensions through allocation. *)
+      List.iter
+        (fun (rows, columns) ->
+          invalid_argument (fun () ->
+              ignore (matrix_rows ~rows ~columns (fun _ _ -> ()))))
+        [ (-1, 2); (-1, 0); (0, -1) ]);
+  it "should bound sparse columns independently of the number of entries"
+    (fun () ->
+      let columns = max_int lsr 17 in
+      let sparse =
+        matrix_rows ~rows:1 ~columns (fun _ emit ->
+            emit 0 le;
+            emit (columns - 1) lt)
+      in
+      assert_eq ~expected:le (get sparse 0 0);
+      assert_eq ~expected:unknown (get sparse 0 (columns - 2));
+      assert_eq ~expected:lt (get sparse 0 (columns - 1));
+      raises ~expected:"Size_change.Resource_exhausted"
+        ~matches:(function Resource_exhausted -> true | _ -> false)
+        (fun () ->
+          ignore (matrix_rows ~rows:1 ~columns:(columns + 1) (fun _ _ -> ()))));
   (* The definition of composition, cell by cell: [best] over the middle
      parameters in increasing order, from unknown. *)
   let reference_compose ~first ~second =
@@ -334,6 +353,12 @@ let () =
       in
       compare 3;
       compare wide);
+  it "should visit the last dense column in a sparse product" (fun () ->
+      let first = of_rows [ [ le; lt ] ] in
+      let second =
+        matrix_rows ~rows:1 ~columns:16_385 (fun _ emit -> emit 0 le)
+      in
+      require (equal first (compose ~first ~second)) "lost a dense column");
   it "should compare matrices by their dimensions and cells" (fun () ->
       let square = of_rows [ [ lt; le ]; [ unknown; le ] ] in
       require (equal square (of_rows [ [ lt; le ]; [ unknown; le ] ])) "same";
@@ -396,6 +421,8 @@ let () =
       require (uses_dense_rows ~rows:100_000 ~columns:0) "no columns";
       require (uses_dense_rows ~rows:81 ~columns:200) "within the cell budget";
       require (not (uses_dense_rows ~rows:82 ~columns:200)) "over the budget";
+      require (not (uses_dense_rows ~rows:128 ~columns:129)) "one more column";
+      require (not (uses_dense_rows ~rows:129 ~columns:128)) "one more row";
       (* Sparse rows refuse a row count that no array can index. *)
       raises ~expected:"Size_change.Resource_exhausted"
         ~matches:(function Resource_exhausted -> true | _ -> false)
@@ -461,6 +488,16 @@ let () =
         "left identity";
       require (idempotent identity) "the identity is not idempotent";
       require (not (decreases identity)) "the identity decreases");
+  it "should default to a cutoff of zero when closing mutual calls" (fun () ->
+      (* An increase by one needs the full two-step decrease back. At
+         cutoff zero the closure retains only one step of that decrease. *)
+      let cycle graph =
+        add graph ~caller:0 ~callee:1 (of_rows [ [ d (-1) ] ]);
+        add graph ~caller:1 ~callee:0 (of_rows [ [ d 2 ] ]);
+        check graph
+      in
+      assert_eq ~expected:(Some 0) (cycle (create ()));
+      assert_eq ~expected:None (cycle (create ~cutoff:1 ())));
   it "should ensure that structural recursion terminates" (fun () ->
       require (terminates [ (0, 0, [ [ lt ] ]) ]) "f (suc n) = f n";
       require (terminates [ (0, 0, [ [ lt; unknown ] ]) ]) "an ignored argument";
@@ -574,6 +611,18 @@ let () =
           ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> le)));
       invalid_argument (fun () ->
           ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> le))));
+  it "should charge replacements against the default edge budget" (fun () ->
+      let graph = create () in
+      let record depth =
+        add graph ~caller:0 ~callee:0 (of_rows [ [ d depth ] ])
+      in
+      for depth = 10_000 downto -9_999 do
+        record depth
+      done;
+      equal_int ~expected:20_000 (edges graph);
+      raises ~expected:"Size_change.Resource_exhausted"
+        ~matches:(function Resource_exhausted -> true | _ -> false)
+        (fun () -> record (-10_000)));
   it "should keep every cell and order every sparse row" (fun () ->
       (* Column 0 of dense and sparse rows, built cell by cell or by rows. *)
       let dense = of_rows [ [ lt; le ]; [ d (-1); unknown ] ] in
