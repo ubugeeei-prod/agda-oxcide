@@ -40,3 +40,4 @@ ex39_fromstring_binding	accept	accepted
 ex40_rewriting_relation	accept	accepted
 ex41_static_pragma	accept	accepted
 ex42_strictness	accept	accepted
+ex43_reject_erase_equality_function_eta	reject	rejected	ch19_built_ins/ex43_reject_erase_equality_function_eta.agda:9:1: typing: module not found: Agda.Builtin.Equality.Erase

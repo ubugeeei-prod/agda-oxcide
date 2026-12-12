@@ -48,3 +48,4 @@ wrong acceptances. Do not edit it by hand.
 40. [`ex40_rewriting_relation`](ex40_rewriting_relation.agda) — *rewriting*. `REWRITE` names the relation of rewrite rules; here it is the built-in equality, as in `Agda.Builtin.Equality.Rewrite`. Agda accepts; agx accepts.
 41. [`ex41_static_pragma`](ex41_static_pragma.agda) — *static_values*. `STATIC` marks a definition, typically an interpreter, to be normalised before compilation; type checking is unaffected. Agda accepts; agx accepts.
 42. [`ex42_strictness`](ex42_strictness.agda) — *strictness*. `primForce x f` reduces to `f x` once `x` is in weak head normal form; `primForceLemma` proves the two equal. Agda accepts; agx accepts.
+43. [`ex43_reject_erase_equality_function_eta`](ex43_reject_erase_equality_function_eta.agda) — *equality/erase_equality_function_eta*. Agda rejects with `primEraseEquality p != refl`; agx rejects: `9:1: typing: module not found: Agda.Builtin.Equality.Erase`.
