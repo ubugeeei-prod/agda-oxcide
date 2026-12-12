@@ -68,29 +68,23 @@ let field key fields =
     fields
 
 let library_declarations ~read paths =
-  let declarations = ref [] in
   let open Sexp in
-  let rec libraries dune = function
+  let rec collect dune declarations = function
     | Group (Atom "library" :: fields) -> (
+        let add ~public name = { dune; name; public; fields } :: declarations in
         match field "public_name" fields with
-        | Some name ->
-            declarations :=
-              { dune; name; public = true; fields } :: !declarations
+        | Some name -> add ~public:true name
         | None ->
-            Option.iter
-              (fun name ->
-                declarations :=
-                  { dune; name; public = false; fields } :: !declarations)
+            Option.fold ~none:declarations ~some:(add ~public:false)
               (field "name" fields))
-    | Group children -> List.iter (libraries dune) children
-    | Atom _ -> ()
+    | Group children -> List.fold_left (collect dune) declarations children
+    | Atom _ -> declarations
   in
-  List.iter
-    (fun path ->
-      List.iter (libraries path)
-        (parse_sexp ~what:path Sexp.parse_many (read path)))
-    paths;
-  !declarations
+  List.fold_left
+    (fun declarations path ->
+      let forms = parse_sexp ~what:path Sexp.parse_many (read path) in
+      List.fold_left (collect path) declarations forms)
+    [] paths
 
 (* Dune reports same-directory private libraries as external dependencies.
    Resolve those names only in the directory that declares them. *)
@@ -112,27 +106,26 @@ let permitted declarations ~test directory name =
 (* Check the [libraries] field of every declared library. *)
 let check_declared_dependencies declarations =
   let open Sexp in
-  List.iter
-    (fun { dune = path; name; fields; _ } ->
-      List.iter
-        (function
-          | Group (Atom "libraries" :: dependencies) ->
-              List.iter
-                (function
-                  | Atom dependency
-                    when permitted declarations ~test:false
-                           (Filename.dirname path) dependency ->
-                      ()
-                  | Atom dependency ->
-                      fail
-                        (Printf.sprintf
-                           "forbidden library direction: %s -> %s (%s)" name
-                           dependency path)
-                  | _ -> fail ("unsupported library dependency form: " ^ path))
-                dependencies
-          | _ -> ())
-        fields)
-    declarations
+  let check { dune; name; fields; _ } =
+    let directory = Filename.dirname dune in
+    let dependency = function
+      | Atom dependency
+        when permitted declarations ~test:false directory dependency ->
+          ()
+      | Atom dependency ->
+          fail
+            (Printf.sprintf "forbidden library direction: %s -> %s (%s)" name
+               dependency dune)
+      | _ -> fail ("unsupported library dependency form: " ^ dune)
+    in
+    List.iter
+      (function
+        | Group (Atom "libraries" :: dependencies) ->
+            List.iter dependency dependencies
+        | _ -> ())
+      fields
+  in
+  List.iter check declarations
 
 let check_libraries ~read paths =
   checked (fun () ->

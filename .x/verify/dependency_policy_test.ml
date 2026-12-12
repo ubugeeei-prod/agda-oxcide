@@ -28,6 +28,17 @@ let () =
       assert_eq ~expected:(Ok ()) (dependency "shared");
       assert_eq ~expected:(Error "forbidden external OCaml dependency: local")
         (dependency "local"));
+  it "should preserve the first reported failure across nested declarations"
+    (fun () ->
+      let earlier = "(library (name first) (libraries missing))" in
+      let nested =
+        "(subdir nested (library (name second) (libraries absent)) (library \
+         (name third) (libraries unknown)))"
+      in
+      assert_eq
+        ~expected:
+          (Error "forbidden library direction: third -> unknown (lib/b/dune)")
+        (libraries [ ("lib/a/dune", earlier); ("lib/b/dune", nested) ]));
   it "should scope private names to their directory even for tests" (fun () ->
       let check = report [ ("lib/text/dune", "(library (name helper))") ] in
       let dependency directory =

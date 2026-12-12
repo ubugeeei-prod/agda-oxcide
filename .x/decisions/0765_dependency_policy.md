@@ -20,3 +20,8 @@ The executable tests check Dune syntax, directory scope and name resolution.
 - Against `a32491f9`, the feature and both upstream rule sets were byte
   identical. The generated self-check gained exactly one input,
   `dependency_policy.agda`. The I/O audit inputs were unchanged.
+
+Use one fold over the files and nested stanzas to collect declarations.
+Prepending each declaration preserves the previous reverse discovery order,
+including which failure the user sees first. A seventh test covers this
+ordering with multiple invalid dependencies in two files.
