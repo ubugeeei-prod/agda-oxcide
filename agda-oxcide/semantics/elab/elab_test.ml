@@ -473,6 +473,20 @@ let () =
     \  renaming (primIMin to _∧_; primIMax to _∨_; primINeg to ~_;\n\
     \            itIsOne to 1=1)\n"
   in
+  it "should compare partial functions on the intersection of their faces"
+    (fun () ->
+      let system right =
+        interval
+        ^ {|
+identity : ℕ → ℕ
+identity n = n
+test : (i j : I) → Partial (i ∨ j) (ℕ → ℕ)
+test i j (i = i1) = primTransp (λ _ → ℕ) i0
+test i j (j = i1) = |}
+        ^ right ^ "\n"
+      in
+      accepts ~options:cubical (system "identity");
+      rejects ~options:cubical (system "suc") "!= suc");
   it "should check systems against partial element types" (fun () ->
       accepts ~options:cubical
         (interval

@@ -33,6 +33,7 @@ type boundary = {
   right : value;
   record : int;
   info : datatype;
+  auxiliaries : int array;
 }
 
 let projected (_, _, lhs) = match lhs with Lhs_field _ -> true | _ -> false
@@ -357,6 +358,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
           right;
           record = data;
           info;
+          auxiliaries;
         })
       boundary,
     List.filter (fun part -> part.clauses <> [])
@@ -377,7 +379,23 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
    would return the declared value without consulting any clause. Check
    fields in telescope order, using path eta at a path-valued field. *)
 let check_boundary e head
-    { outer = ctx; family; body; left; right; record; info } =
+    { outer = ctx; family; body; left; right; record; info; auxiliaries } =
+  (* Descend only through fields themselves defined by copatterns.
+     A whole no-eta value at the same type still needs conversion. *)
+  let nested auxiliary record =
+    match Ids.find_opt e.session.copattern_fields auxiliary with
+    | Some (id, fields) when id = record -> Some fields
+    | _ -> (
+        let rec leaf = function
+          | Bind tree -> leaf tree
+          | Copattern { record = id; fields } when id = record ->
+              Some (Iarray.to_array fields)
+          | _ -> None
+        in
+        match (Core.global e.core auxiliary).definition with
+        | Function { tree = Some tree; _ } -> leaf tree
+        | _ -> None)
+  in
   let check (name, expected) =
     let point =
       match builtin e name with
@@ -391,38 +409,61 @@ let check_boundary e head
           take info.parameters (arguments_of_spine spine)
       | _ -> unsupported e head "a varying record head at a path endpoint"
     in
-    let telescope =
-      ref
-        (List.fold_left (instantiate_pi e)
-           (Core.global e.core info.constructors.(0)).type_value parameters)
+    let rec compare (info : datatype) auxiliaries parameters actual expected =
+      let telescope =
+        ref
+          (List.fold_left (instantiate_pi e)
+             (Core.global e.core info.constructors.(0)).type_value parameters)
+      in
+      Array.iteri
+        (fun index projection ->
+          Core.tick e.core;
+          let field = Core.project e.core actual index projection in
+          let domain =
+            match Core.force e.core !telescope with
+            | VPi (_, domain, _) -> domain
+            | _ -> raise (Internal "record constructor telescope")
+          in
+          telescope := instantiate_pi e !telescope field;
+          if not (irrelevant_field info index) then (
+            let target = Core.project e.core expected index projection in
+            Core.set_origin e.core head;
+            try
+              match path_type e domain with
+              | None -> (
+                  match Core.force e.core domain with
+                  | VDef (data, spine) -> (
+                      match datatype_of e data with
+                      | Some ({ record = true; _ } as child) -> (
+                          match nested auxiliaries.(index) data with
+                          | Some helpers ->
+                              let depth = Core.depth e.core in
+                              Core.enter e.core;
+                              let parameters =
+                                take child.parameters (arguments_of_spine spine)
+                              in
+                              compare child helpers parameters field target;
+                              Core.restore_depth e.core depth
+                          | None -> Core.equate e.core ctx.level field target)
+                      | _ -> Core.equate e.core ctx.level field target)
+                  | VPi _ ->
+                      Core.equate_argument e.core
+                        ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+                        ctx.level domain field target
+                  | _ -> Core.equate e.core ctx.level field target)
+              | Some _ ->
+                  let fresh = VRigid (ctx.level, []) in
+                  Core.equate e.core (ctx.level + 1)
+                    (Core.apply e.core field fresh)
+                    (Core.apply e.core target fresh)
+            with Mismatch ->
+              fail e head
+                (Printf.sprintf "%s != %s at the endpoint %s of the path"
+                   (show e ctx field) (show e ctx target)
+                   (if name = "IZERO" then "i0" else "i1"))))
+        info.projections
     in
-    Array.iteri
-      (fun index projection ->
-        Core.tick e.core;
-        let field = Core.project e.core actual index projection in
-        let domain =
-          match Core.force e.core !telescope with
-          | VPi (_, domain, _) -> domain
-          | _ -> raise (Internal "record constructor telescope")
-        in
-        telescope := instantiate_pi e !telescope field;
-        if not (irrelevant_field info index) then (
-          let target = Core.project e.core expected index projection in
-          Core.set_origin e.core head;
-          try
-            match path_type e domain with
-            | None -> Core.equate e.core ctx.level field target
-            | Some _ ->
-                let fresh = VRigid (ctx.level, []) in
-                Core.equate e.core (ctx.level + 1)
-                  (Core.apply e.core field fresh)
-                  (Core.apply e.core target fresh)
-          with Mismatch ->
-            fail e head
-              (Printf.sprintf "%s != %s at the endpoint %s of the path"
-                 (show e ctx field) (show e ctx target)
-                 (if name = "IZERO" then "i0" else "i1"))))
-      info.projections
+    compare info auxiliaries parameters actual expected
   in
   List.iter check [ ("IZERO", left); ("IONE", right) ]
 

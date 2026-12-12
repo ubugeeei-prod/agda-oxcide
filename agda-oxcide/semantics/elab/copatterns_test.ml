@@ -92,6 +92,30 @@ line : (r : R) → box (value r) ≡p r
         (line ^ "value (line r i) = suc (value r)\n")
         "at the endpoint i0";
       rejects ~options (line ^ "line r i = r\n") "at the endpoint i0");
+  it "should follow only written nested projections at a path boundary"
+    (fun () ->
+      let options = "{-# OPTIONS --cubical #-}\n" in
+      let program =
+        {|
+open import Agda.Primitive.Cubical
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+record Inner : Set where
+  no-eta-equality
+  constructor box
+  field value : Bool
+record Outer : Set where
+  constructor outer
+  field child : Inner
+open Inner
+open Outer
+line : (r : Inner) → outer (box (value r)) ≡p outer r
+|}
+      in
+      accepts ~options (program ^ "line r i .child .value = value r\n");
+      rejects ~options
+        (program ^ "line r i .child .value = true\n")
+        "at the endpoint i0";
+      rejects ~options (program ^ "line r i .child = r\n") "at the endpoint i0");
   it "should ensure that a function is defined by the fields of its result"
     (fun () ->
       (* Written before the function or after it, the projection is the same. *)

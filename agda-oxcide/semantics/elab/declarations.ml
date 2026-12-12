@@ -142,7 +142,7 @@ let check_macro_type e token id =
 
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
-let rec declarations_hiding ?(keyword = false) ?before_copatterns e ctx
+let rec declarations_hiding ?(keyword = false) ?before_final_clauses e ctx
     (list : Parse.declaration list) (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
@@ -190,12 +190,17 @@ let rec declarations_hiding ?(keyword = false) ?before_copatterns e ctx
             (fun (token, clause) -> (token, clause, lhs e !ctx clause))
             (face_systems e clauses)
         in
-        (match (before_copatterns, rest, e.pending) with
+        (match (before_final_clauses, rest, e.pending) with
         | Some use, [], [ (id, _) ]
           when signature_open_count e id > 0
                && List.for_all
-                    (fun ((_, _, lhs) as clause) ->
-                      Copatterns.projected clause
+                    (fun ((_, (source : Parse.clause), lhs) as clause) ->
+                      (Copatterns.projected clause
+                      ||
+                      match source.rhs with
+                      | Some { form = Parse.Ext_lambda clauses; _ } ->
+                          List.for_all Expression.face_clause clauses
+                      | _ -> false)
                       &&
                       match lhs_root lhs with
                       | Some (name, _) -> function_of e name = Some id
@@ -1153,22 +1158,23 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.private_ <- true;
   e.nesting <- e.nesting + 1;
   let start = Core.global_count e.core in
-  (* In a local [r : R _ _], the use of [r] can determine how many
-     arguments a projected function takes. Once all names are in scope,
-     check the enclosing expression before those final field clauses.
-     Still check every field and the pending list before returning. *)
+  (* A use of a local record can determine a projected function's
+     arity. A use of a system can similarly determine a level before
+     checking overlaps substitutes endpoints into its metavariable.
+     Check the enclosing expression once and still check every clause
+     and the pending list before returning. *)
   let inner, checked =
     if shadowing || (not defer_types) || Options.cubical e.options = `None then
       (declarations e ctx list, None)
     else
       let checked = ref None in
-      let before_copatterns inner =
+      let before_final_clauses inner =
         e.defer_local_types <- defer_local_types;
         checked := Some (continue inner);
         e.defer_local_types <- true
       in
       let inner, _ =
-        declarations_hiding ~before_copatterns e ctx list ignore_anonymous
+        declarations_hiding ~before_final_clauses e ctx list ignore_anonymous
       in
       (inner, !checked)
   in

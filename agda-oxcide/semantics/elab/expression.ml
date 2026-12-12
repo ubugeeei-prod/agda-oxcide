@@ -667,7 +667,8 @@ and check_system e ctx token (clauses : Parse.lam_clause list) expected =
       fail e token
         (Printf.sprintf "%s != %s of type I" (show e ctx face)
            (show_term e ctx covered)));
-  (* Overlapping clauses agree where both faces hold. *)
+  (* Overlapping clauses agree where both faces hold. The common
+     type guides comparison of functions, including record fields. *)
   let rec agree = function
     | [] -> ()
     | (literals, term) :: rest ->
@@ -683,14 +684,19 @@ and check_system e ctx token (clauses : Parse.lam_clause list) expected =
                 let left = at term and right = at other in
                 Core.set_origin core token;
                 try Core.equate core ctx.level left right
-                with Mismatch ->
-                  fail e token
-                    (Printf.sprintf "%s != %s of type %s" (show e shared left)
-                       (show e shared right)
-                       (show e shared
-                          (refresh e shared
-                             (Core.instantiate core closure
-                                (VDef (Core.erased, []))))))))
+                with Mismatch -> (
+                  let type_ =
+                    refresh e shared
+                      (Core.instantiate core closure (VDef (Core.erased, [])))
+                  in
+                  try
+                    Core.equate_argument core
+                      ~variable_type:(stack_ fun slot -> slot_type shared slot)
+                      ctx.level type_ left right
+                  with Mismatch ->
+                    fail e token
+                      (Printf.sprintf "%s != %s of type %s" (show e shared left)
+                         (show e shared right) (show e shared type_)))))
           rest;
         agree rest
   in
