@@ -1427,3 +1427,64 @@ module Inputs where
     bad (times (at (sized-update p os) (suc (p + n))) o) ≡ true
   sized-later-bad p os n o u uo =
     bad-through Mixed o (later-mixed p os n u) (index-bad datatype o uo)
+
+------------------------------------------------------------------------
+-- Cubical occurrence sources (decision 0745)
+
+-- Work one parameter at a time. A label summarizes the walks from one
+-- source to this parameter. The enclosing use acts by multiplication.
+module CubicalSources where
+  open Semiring
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open import Agda.Builtin.List using (List; []; _∷_)
+
+  through : Occ → Occ → Bool
+  through use source = bad (times use source)
+
+  alternatives : ∀ use a b →
+    through use (plus a b) ≡ (through use a ∨ᵇ through use b)
+  alternatives use a b rewrite distrib use a b = bad-plus (times use a) (times use b)
+
+  -- Both path boundaries contribute in addition to the written fields.
+  -- This is the unindexed rule. The target family adds no field.
+  path : Occ → Occ → Occ → Occ
+  path fields l r = plus fields (plus l r)
+
+  path-bad : ∀ use fields l r → through use (path fields l r) ≡
+    (through use fields ∨ᵇ (through use l ∨ᵇ through use r))
+  path-bad use fields l r
+    rewrite alternatives use fields (plus l r) | alternatives use l r = refl
+
+  swap-boundaries : ∀ fields l r → path fields l r ≡ path fields r l
+  swap-boundaries fields l r rewrite plus-comm l r = refl
+
+  -- Summarize a parameter in the defining module. Cubical index
+  -- transport adds the index domains as generated fields.
+  indexed : Bool → Occ → List Occ → Occ
+  indexed false fields domains = fields
+  indexed true fields domains = plus fields (sum domains)
+
+  -- To the left of an arrow any used occurrence suffices for rejection.
+  negative : ∀ o → through Just-neg o ≡ used o
+  negative Mixed = refl
+  negative Just-neg = refl
+  negative Just-pos = refl
+  negative Strict-pos = refl
+  negative Guard-pos = refl
+  negative Unused = refl
+
+  negative-domains : ∀ ds → through Just-neg (sum ds) ≡ any used ds
+  negative-domains [] = refl
+  negative-domains (d ∷ ds)
+    rewrite alternatives Just-neg d (sum ds) | negative d | negative-domains ds = refl
+
+  no-extra : ∀ b → (b ∨ᵇ false) ≡ b
+  no-extra false = refl
+  no-extra true = refl
+
+  negative-indexed : ∀ enabled fields ds →
+    through Just-neg (indexed enabled fields ds) ≡
+    (used fields ∨ᵇ (enabled ∧ any used ds))
+  negative-indexed false fields ds rewrite no-extra (used fields) = negative fields
+  negative-indexed true fields ds
+    rewrite alternatives Just-neg fields (sum ds) | negative fields | negative-domains ds = refl

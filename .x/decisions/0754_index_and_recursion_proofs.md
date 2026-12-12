@@ -53,3 +53,21 @@ function on sizes refutes the unrestricted higher step.
 Agda 2.8.0 and agx check these results. Explicit splits, conversion,
 the construction of forced shapes and call graph closure are separate
 questions.
+
+## Cubical sources of occurrence labels
+
+For [0745](0745_cubical_positivity.md), `CubicalSources` in
+`elab/positivity.agda` uses the existing occurrence semiring to study
+one parameter at a time. `path-bad` shows that a violation in either
+boundary of an unindexed path constructor or in its fields suffices for
+a violation in their combined label, and conversely. Swapping the
+boundaries preserves the label under any enclosing use.
+
+`negative-indexed` characterizes use on the left of an arrow. A parameter
+occurring in the ordinary fields already makes the use bad. When index
+transport contributes generated fields, any occurrence in an index
+domain also makes the use bad.
+
+Agda 2.8.0 and agx check these laws on the supplied occurrence labels.
+Collecting those labels from actual constructor syntax, preserving them
+through imports and computing graph closure remain separate obligations.
