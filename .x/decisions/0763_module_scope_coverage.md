@@ -42,3 +42,10 @@ in scope as an instance, agx accepted `refl` for `Inst.Deep.y 7 ≡ 2`.
 Agda 2.8.0 rejects it and accepts the equality to 7. Both now agree, and
 both reject applying a parameterless parent to `{{...}}`. The native
 suite passed 25 cases plus the module system differential test.
+
+## Repeated imports
+
+Agda 2.8.0 and agx accept repeated imports of the same converter module
+and reject a conflicting import for `FROMNAT` and `FROMSTRING`. They warn
+on a repeated module in `using` and reject repeats in `hiding`, listing
+modules before ordinary names. The native imports suite passed 35 cases.

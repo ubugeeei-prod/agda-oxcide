@@ -25,6 +25,28 @@ private
 
   let modules = [ lib ] in
 
+  it "should reject a second literal converter at its import" (fun () ->
+      List.iter
+        (fun type_ ->
+          let converter = "From" ^ type_ in
+          let builtin = String.uppercase_ascii converter in
+          let definition =
+            Printf.sprintf
+              "module Own where\n\
+               open import Agda.Builtin.%s using (%s)\n\
+               from : %s → %s\n\
+               from x = x\n\
+               {-# BUILTIN %s from #-}\n"
+              type_ type_ type_ type_ builtin
+          in
+          let modules = [ ("Own", definition) ] in
+          accepts ~modules ~bare:true "import Own\nimport Own\n";
+          rejects ~modules ~bare:true
+            ("import Own\nimport Agda.Builtin." ^ converter ^ "\n")
+            ("duplicate binding for builtin " ^ builtin
+           ^ " through the import of Agda.Builtin." ^ converter))
+        [ "Nat"; "String" ]);
+
   it "should give a renamed operator its own associativity and precedence"
     (fun () ->
       accepts
@@ -525,6 +547,16 @@ d = Inner.favourite
         "not in scope: secret";
       rejects ~modules "open import Lib\nc : Colour\nc = secret\n"
         "not in scope: secret");
+  it "should distinguish repeated modules in using and hiding" (fun () ->
+      let package =
+        "module M where\n  y = 2\n  module Inner where\n    n = 1\n"
+      in
+      accepts
+        (package ^ "open M using (module Inner; module Inner)\n"
+       ^ "proof : Inner.n ≡ 1\nproof = refl\n");
+      rejects
+        (package ^ "open M hiding (y; module Inner; y; module Inner)\n")
+        "repeated names in import directive: module Inner, y");
   it "should reject a name mentioned twice in a directive" (fun () ->
       let repeated = "repeated name in import directive: red" in
       rejects ~modules "open import Lib hiding (red) using (red)\n" repeated;
