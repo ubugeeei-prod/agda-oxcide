@@ -10,11 +10,11 @@ type expectation =
   | Lossless of string
 
 let cases =
-  let generated_square =
+  let truncation =
     Check
       (Error
-         ".x/fixtures/git/cubical/Cubical/Foundations/Path.agda:167:3: typing: \
-          unsupported: a withheld term in a generated clause\n")
+         ".x/fixtures/git/cubical/Cubical/Relation/Nullary/Properties.agda:100:10: \
+          typing: unsupported: pattern matching on higher inductive types\n")
   in
   [
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda",
@@ -129,12 +129,15 @@ let cases =
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Transport.agda",
       [ ".x/fixtures/git/cubical" ],
       Check (Ok 44) );
+    ( ".x/fixtures/git/cubical/Cubical/Foundations/Path.agda",
+      [ ".x/fixtures/git/cubical" ],
+      Check (Ok 85) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
-      generated_square );
+      truncation );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
-      generated_square );
+      truncation );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );

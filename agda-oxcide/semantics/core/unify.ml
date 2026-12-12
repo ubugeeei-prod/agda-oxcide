@@ -759,6 +759,19 @@ and unify st solving level left right =
             (apply st (VDef (right, right_spine)) fresh)
         else if left <> erased then
           match (global st left).definition with
+          | Primitive Path_apply -> (
+              (* Eta can represent [p @ i @ j] as [(p @ i) j]. Expose the
+                 shorter spine's outer path application to align the two. *)
+              match List.compare_lengths left_spine right_spine with
+              | 0 -> unify_spine st solving level left_spine right_spine
+              | n when n < 0 ->
+                  unify st solving level
+                    (path_unfold st left_spine)
+                    (VDef (right, right_spine))
+              | _ ->
+                  unify st solving level
+                    (VDef (left, left_spine))
+                    (path_unfold st right_spine))
           | Primitive (Kan (Glue_type _, names)) ->
               unify_glue st solving level names.endpoints left_spine right_spine
           | _ -> unify_spine st solving level left_spine right_spine

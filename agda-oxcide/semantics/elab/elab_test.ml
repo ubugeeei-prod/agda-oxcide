@@ -473,6 +473,19 @@ let () =
     \  renaming (primIMin to _∧_; primIMax to _∨_; primINeg to ~_;\n\
     \            itIsOne to 1=1)\n"
   in
+  it "should compare nested path applications under eta" (fun () ->
+      let square point =
+        interval
+        ^ {|
+open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)
+flat : (n : ℕ) → n ≡p n
+flat n i = n
+test : (n : ℕ) (p : flat n ≡p flat n) (i : I) → p i ≡p p i
+test n p i k j = p i |}
+        ^ point ^ "\n"
+      in
+      accepts ~options:cubical (square "j");
+      rejects ~options:cubical (square "(~ j)") "at the endpoint i0");
   it "should compare partial functions on the intersection of their faces"
     (fun () ->
       let system right =

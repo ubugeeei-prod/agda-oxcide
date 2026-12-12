@@ -168,3 +168,16 @@ and left none incomplete. Foundations.Transport and
 Foundations.CartesianKanOps now check. No files regressed relative
 to 0bb85dec and there were no internal errors. The next common
 diagnostic was at Foundations.Path line 167 in 744 files.
+
+## Square eta
+
+The 2,099-definition control took a median 390.93 ms at 0dddc638
+and 393.69 ms with square eta in the [first run](paths_first_ms.csv).
+A repeat after the suite exited gave 390.94 ms and 391.67 ms
+respectively. [Repeat milliseconds](paths_ms.csv)
+
+The eight-worker Cubical run with square eta accepted 42 of 1,091,
+rejected 1,049 and left none incomplete. Only Foundations.Path
+changed outcome, from rejection to acceptance. No internal errors
+were reported. 744 files reached the unsupported truncation match
+in Relation.Nullary.Properties.

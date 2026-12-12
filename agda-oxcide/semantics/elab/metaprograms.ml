@@ -258,10 +258,21 @@ let rec unreflect r ctx value expected =
           match (r.clause, Hashtbl.find_opt r.stand_ins key) with
           | Some { slots = [||]; _ }, Some (term, type_, _, true)
             when ctx.env == r.origin.env -> (
-              match
-                Quotation.reflect_tc_term e ctx kit term
-                  (lazy (eval e ctx (Lazy.force type_)))
-              with
+              let type_ = lazy (eval e ctx (Lazy.force type_)) in
+              let reflect () =
+                match Quotation.reflect_tc_term e ctx kit term type_ with
+                | Some _ as result -> result
+                | None ->
+                    (* The field type can determine implicit arguments of
+                       a quoted function. Read back those solutions before
+                       retrying, including paths solved by eta expansion. *)
+                    Session.unify e ctx r.token (Lazy.force type_) expected;
+                    let term = quote e ctx (eval e ctx term) in
+                    Quotation.reflect_tc_term e ctx kit
+                      (Quotation.eta_contract ~paths:true e term)
+                      type_
+              in
+              match reflect () with
               | Some reflected ->
                   unreflect r ctx (eval e ctx reflected) expected
               | None -> refuse ())

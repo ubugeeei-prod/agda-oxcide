@@ -260,9 +260,14 @@ let projection e term =
 
 (* Agda's [etaContract] on lambdas, from the inside out: [λ x → f x] is [f]
    when [f] does not use [x]. *)
-let rec eta_contract e = function
+let rec eta_contract ?(paths = false) e term =
+  let eta_contract = eta_contract ~paths in
+  match term with
   | Lam (binder, body) -> (
       match eta_contract e body with
+      | App (App (App (App (App (App (Def id, _), _), _), _), path), Var 0)
+        when paths && Some id = builtin e "PATHAPPLY" && not (occurs 0 path) ->
+          lower 1 0 path
       | App (head, Var 0) as body
         when (not (occurs 0 head)) && not (projection e body) ->
           lower 1 0 head
